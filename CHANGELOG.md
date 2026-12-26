@@ -10,6 +10,7 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - Déplacer beaucoup de fichiers avec l'Explorateur n'est plus pris pour un rançongiciel. Un fichier chiffré puis déplacé reste reconnu.
 - Un programme signé qui change seulement de serveur chez Microsoft ou Akamai (ports 80 et 443) ne crée plus d'alerte « première fois vers ce pays ». Un fichier illisible n'est plus considéré comme « non signé ».
 - **Nouvelle alerte** : un outil de Windows qui lance le code d'un autre fichier (rundll32, regsvr32, mshta, wscript...) et communique avec Internet est signalé, avec ce qu'il faut vérifier.
+- **Nouvelle alerte** : une bibliothèque au nom tiré au sort lancée par rundll32 (`...\qNxeSN\qNxeSN.dll,qNxeSN`) est signalée à son lancement, et dès le démarrage de la protection si elle est installée dans une tâche planifiée, un service ou une clé de démarrage. L'analyse rapide examine aussi ces démarrages automatiques, et l'écran « Démarrage » montre la bibliothèque et sa signature au lieu de rundll32.
 
 ## 1.0.0 — 26/12/2026 — Nguba pour tout le monde sur Android
 

@@ -3777,6 +3777,7 @@ name = "nguba-privacy"
 version = "1.0.0"
 dependencies = [
  "ferrisetw",
+ "nguba-behavior",
  "serde",
  "serde_json",
  "tempfile",

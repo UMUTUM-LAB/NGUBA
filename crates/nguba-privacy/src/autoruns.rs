@@ -51,6 +51,11 @@ pub fn approved_value(enabled: bool, now: u64) -> Vec<u8> {
     v
 }
 
+/// Bibliothèque lancée par rundll32 ou regsvr32, si son chemin est complet.
+fn hosted(cmd: &str) -> Option<String> {
+    nguba_behavior::exploit::hosted_library(cmd).map(|(l, _)| l).filter(|l| l.contains(['\\', '/']))
+}
+
 /// Exécutable d'une ligne de commande ou d'un ImagePath de service.
 pub fn command_image(cmd: &str, system_root: &str) -> Option<String> {
     let mut cmd = cmd.trim().to_string();
@@ -72,6 +77,10 @@ pub fn command_image(cmd: &str, system_root: &str) -> Option<String> {
             None => cmd.split(' ').next()?.to_string(),
         }
     };
+    // rundll32 ou regsvr32 : le vrai programme est la bibliothèque lancée.
+    if let Some(lib) = hosted(&cmd) {
+        return Some(lib);
+    }
     let path = path.trim().to_string();
     (!path.is_empty()).then_some(path)
 }
@@ -128,7 +137,7 @@ pub fn parse_tasks_xml(xml: &str) -> Vec<Entry> {
             scope: "machine".into(),
             location: path.clone(),
             name: crate::file_name(&path),
-            image: command_image(&command, r"C:\Windows").or(Some(command.clone())).filter(|s| !s.is_empty()),
+            image: hosted(&full).or_else(|| command_image(&command, r"C:\Windows")).or(Some(command.clone())).filter(|s| !s.is_empty()),
             command: full,
             enabled,
             can_toggle: true,
