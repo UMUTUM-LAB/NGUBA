@@ -394,10 +394,10 @@ async fn list_allowed() -> Result<Vec<nguba_engine::allow::Allowed>, String> {
     background(|| nguba_engine::allow::list(&data_dir())).await
 }
 
-/// `action` : "restore", "delete" ou "disallow" (`id` = SHA-256). Passe par `nguba.exe` en administrateur.
+/// `action` : "restore", "delete", ou "allow" / "disallow" (`id` = SHA-256). Passe par `nguba.exe` en administrateur.
 #[tauri::command]
 async fn quarantine_action(id: String, action: String) -> Result<String, String> {
-    if !matches!(action.as_str(), "restore" | "delete" | "disallow") || id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+    if !matches!(action.as_str(), "restore" | "delete" | "disallow" | "allow") || id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("Action invalide.".into());
     }
     tauri::async_runtime::spawn_blocking(move || elevate::run_tool("nguba.exe", &["quarantine", &action, &id]))

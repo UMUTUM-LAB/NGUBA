@@ -67,6 +67,8 @@ pub fn toast_for(ev: &Value, s: &UiSettings) -> Option<(String, String)> {
             let who = ev.get("image").and_then(Value::as_str).map(file_name).unwrap_or("un programme");
             if st("level") == "block" {
                 Some(("Rançongiciel bloqué".into(), format!("{who} chiffrait vos fichiers : il a été arrêté.")))
+            } else if ev.get("actions").and_then(Value::as_array).is_some_and(|a| a.iter().any(|x| x == nguba_monitor::ALLOWED_ACTION)) {
+                None // programme autorisé par l'utilisateur : visible dans le journal seulement
             } else {
                 Some(("Comportement suspect".into(), format!("{who} modifie beaucoup de fichiers. Ouvrez le journal pour vérifier.")))
             }

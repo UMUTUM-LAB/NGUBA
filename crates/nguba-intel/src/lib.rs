@@ -601,10 +601,9 @@ impl Engine {
         let key = format!("{}|{}|{}", kind.tag(), exe.map(|e| e.to_ascii_lowercase()).unwrap_or_default(), target);
         let id = short_id(&key);
         if let Some(f) = self.state.findings.iter_mut().find(|f| f.id == id) {
-            if f.status == Status::Allowed {
-                return None;
-            }
-            let reopened = f.status == Status::Acknowledged && severity > f.severity;
+            // Jugée normale par l'utilisateur : plus d'alerte, sauf si elle devient plus
+            // grave ; elle reste comptée, donc visible dans le rapport.
+            let reopened = f.status != Status::Open && severity > f.severity;
             f.last_seen = now;
             f.count += 1;
             if severity > f.severity {
@@ -1060,6 +1059,15 @@ impl Engine {
             .values()
             .map(|p| {
                 let mine: Vec<&Finding> = self.state.findings.iter().filter(|f| f.status == Status::Open && f.exe.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(&p.exe))).collect();
+                // Un programme non signé garde une partie de son risque quand une alerte
+                // grave a été jugée normale : on peut se tromper en cliquant.
+                let kept: u32 = self
+                    .state
+                    .findings
+                    .iter()
+                    .filter(|f| f.status == Status::Allowed && f.severity >= Severity::High && f.signed != Some(true) && f.exe.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(&p.exe)))
+                    .map(|f| f.severity.weight() / 3)
+                    .sum();
                 let mut countries: Vec<(String, u32)> = p.countries.iter().map(|(k, v)| (k.clone(), *v)).collect();
                 countries.sort_by_key(|c| std::cmp::Reverse(c.1));
                 countries.truncate(8);
@@ -1069,7 +1077,7 @@ impl Engine {
                 ProgramView {
                     name: p.name.clone(),
                     exe: p.exe.clone(),
-                    risk: mine.iter().map(|f| f.severity.weight()).sum::<u32>().min(100),
+                    risk: (mine.iter().map(|f| f.severity.weight()).sum::<u32>() + kept).min(100),
                     findings: mine.len(),
                     countries,
                     ports,
@@ -1238,6 +1246,16 @@ mod tests {
         let id = bl.id.clone();
         assert!(e.set_status(&id, Status::Allowed));
         assert!(e.observe(&Observation { time: 1010, ..obs }, &Fake).iter().all(|f| f.id != id));
+        // Elle reste comptée, et le programme non signé garde une partie de son risque.
+        let f = e.state.findings.iter().find(|f| f.id == id).unwrap();
+        assert_eq!((f.count, f.last_seen, f.status), (3, 1010, Status::Allowed));
+        let risk = |e: &Engine| e.overview(1010).programs.iter().find(|p| p.name == "a.exe").unwrap().risk;
+        assert_eq!(risk(&e), 0, "signé : l'avis de l'utilisateur suffit");
+        e.state.findings.iter_mut().find(|f| f.id == id).unwrap().signed = Some(false);
+        let kept = risk(&e);
+        assert!(kept > 0);
+        assert!(e.set_status(&id, Status::Open));
+        assert!(risk(&e) > kept);
     }
 
     #[test]

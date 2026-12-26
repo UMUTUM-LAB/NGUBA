@@ -675,6 +675,7 @@ function renderResult(r, error) {
 }
 
 /* ---------- quarantaine ---------- */
+let allowedHashes = new Set();
 async function loadQuarantine() {
   try {
     const items = await invoke("list_quarantine");
@@ -697,6 +698,7 @@ async function loadQuarantine() {
     $("#q-msg").dataset.load = "1";
   }
   const allowed = await invoke("list_allowed").catch(() => []);
+  allowedHashes = new Set(allowed.map((a) => a.sha256.toLowerCase()));
   $("#q-allowed").hidden = !allowed.length;
   $("#q-allowed-table tbody").innerHTML = allowed.map((a) => `
       <tr>
@@ -706,7 +708,7 @@ async function loadQuarantine() {
         <td class="actions"><button class="btn small" data-act="disallow" data-id="${esc(a.sha256)}">Ne plus autoriser</button></td>
       </tr>`).join("");
 }
-for (const table of ["#q-table", "#q-allowed-table"]) $(table).addEventListener("click", async (ev) => {
+for (const [table, msg] of [["#q-table", "#q-msg"], ["#q-allowed-table", "#q-msg"], ["#risk-recent", "#risk-allow-msg"]]) $(table).addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-act]");
   if (!b) return;
   // Confirmation en deux clics, sans boîte de dialogue.
@@ -718,14 +720,15 @@ for (const table of ["#q-table", "#q-allowed-table"]) $(table).addEventListener(
     return;
   }
   b.disabled = true;
-  showMsg($("#q-msg"), "Windows va vous demander l'autorisation administrateur.", false);
+  showMsg($(msg), "Windows va vous demander l'autorisation administrateur.", false);
   try {
     const out = await invoke("quarantine_action", { id: b.dataset.id, action: b.dataset.act }, 0);
-    showMsg($("#q-msg"), out || "Terminé.", false);
+    showMsg($(msg), out || "Terminé.", false);
   } catch (e) {
-    showMsg($("#q-msg"), String(e), true);
+    showMsg($(msg), String(e), true);
   }
-  loadQuarantine();
+  await loadQuarantine();
+  if (table === "#risk-recent") renderRiskRecent();
   refreshStatus();
 });
 
@@ -2523,7 +2526,7 @@ function advPane(p) {
   advPaneName = p;
   if (p === "avault") loadVault();
   if (p === "aexploit") renderExploit();
-  if (p === "arisk") renderRiskRecent();
+  if (p === "arisk") { renderRiskRecent(); loadQuarantine().then(renderRiskRecent); }
   if (p === "aset") renderAdvSettings(true);
 }
 
@@ -2776,9 +2779,15 @@ $("#btn-risk-pick").addEventListener("click", async () => {
     $("#risk-out").innerHTML = `<div class="empty-state"><p>${esc(errText(e))}</p></div>`;
   }
 });
+/* « C'est mon programme » : autorise exactement ce contenu, sans passer par la quarantaine. */
+function riskAllowHtml(e) {
+  if (e.quarantine_id || !e.sha256) return "";
+  if (allowedHashes.has(e.sha256.toLowerCase())) return '<span class="tag ok">Autorisé par vous</span>';
+  return `<div class="actions"><button class="btn small" data-act="allow" data-id="${esc(e.sha256)}">C'est mon programme, l'autoriser</button></div>`;
+}
 function renderRiskRecent() {
   const ev = ((adv && adv.events) || []).filter((e) => e.event === "risky_file").slice(0, 20);
-  $("#risk-recent").innerHTML = ev.map((e) => `<li><span class="tag ${e.score >= 75 ? "" : "warn"}">${e.score}/100</span> <strong>${esc(baseName(e.path))}</strong> <span class="muted small-text">${fmtDate(e.time)}</span><div class="mono">${esc(dirName(e.path))}</div></li>`).join("");
+  $("#risk-recent").innerHTML = ev.map((e) => `<li><span class="tag ${e.score >= 75 ? "" : "warn"}">${e.score}/100</span> <strong>${esc(baseName(e.path))}</strong> <span class="muted small-text">${fmtDate(e.time)}</span><div class="mono">${esc(dirName(e.path))}</div>${riskAllowHtml(e)}</li>`).join("");
   $("#risk-recent-empty").hidden = ev.length > 0;
 }
 

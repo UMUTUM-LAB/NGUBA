@@ -872,6 +872,12 @@ jobs:
           (Get-Item $e).LastWriteTime = Get-Date
           for ($i = 0; $i -lt 30 -and (Test-Path $e); $i++) { Start-Sleep 1 }
           if (Test-Path $e) { throw "fichier non repris après retrait de l'autorisation" }
+          # Un fichier signalé mais laissé en place peut être autorisé directement.
+          & $cli quarantine allow $z; if ($LASTEXITCODE) { throw "autorisation" }
+          $zh = (Get-FileHash $z).Hash
+          if (-not ((& $cli quarantine allowed) -match $zh)) { throw "programme absent de la liste des autorisés" }
+          & $cli quarantine disallow $zh
+          & $cli quarantine allow ("0" * 64); if (-not $LASTEXITCODE) { throw "empreinte inconnue autorisée" }
           # Un programme de Program Files revient à sa place.
           $pf = "$env:ProgramFiles\NgubaEssai"; New-Item -ItemType Directory -Force $pf | Out-Null
           try { Add-MpPreference -ExclusionPath $pf } catch { Write-Host "Defender indisponible : $_" }

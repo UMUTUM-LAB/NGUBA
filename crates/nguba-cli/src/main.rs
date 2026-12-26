@@ -514,6 +514,9 @@ enum QuarantineAction {
     },
     /// Liste les fichiers autorisés après une restauration
     Allowed,
+    /// Autorise un programme signalé mais laissé en place : chemin du fichier, ou
+    /// SHA-256 d'un « programme à risque » du journal
+    Allow { fichier: String },
     /// N'autorise plus un fichier (SHA-256) : il sera de nouveau analysé
     Disallow { sha256: String },
     /// Supprime définitivement un fichier de la quarantaine
@@ -822,6 +825,15 @@ fn run() -> Result<ExitCode> {
                         println!("{}  {}  [{}]", a.sha256, a.path.display(), a.rules.join(", "));
                     }
                 }
+                QuarantineAction::Allow { fichier } => {
+                    let data = nguba_engine::data_dir();
+                    let (sha256, path, rules) = find_reported(&data, &fichier)?;
+                    if allow_content(&data, &sha256, &path, &path, rules)? {
+                        println!("{} est autorisé. NGUBA ne le signalera plus comme programme à risque tant qu'il ne change pas.", path.display());
+                    } else {
+                        println!("{} était déjà autorisé.", path.display());
+                    }
+                }
                 QuarantineAction::Disallow { sha256 } => {
                     if nguba_engine::allow::remove(&nguba_engine::data_dir(), &sha256)? {
                         println!("Ce fichier sera de nouveau analysé.");
@@ -839,19 +851,46 @@ fn run() -> Result<ExitCode> {
     }
 }
 
-/// Autorise un fichier que l'on sort de quarantaine, et demande au service
-/// d'oublier qu'il l'avait retenu comme dangereux. `true` s'il vient d'être ajouté.
+/// Autorise un fichier que l'on sort de quarantaine. `true` s'il vient d'être ajouté.
 fn allow_restored(data: &std::path::Path, e: &nguba_engine::quarantine::QuarantineEntry, to: Option<&std::path::Path>) -> std::io::Result<bool> {
+    allow_content(data, &e.sha256, to.unwrap_or(&e.original_path), &e.original_path, e.rules.clone())
+}
+
+/// Autorise un contenu, et demande au service d'oublier qu'il l'avait retenu
+/// comme dangereux. `true` s'il vient d'être ajouté.
+fn allow_content(data: &std::path::Path, sha256: &str, path: &std::path::Path, reported: &std::path::Path, rules: Vec<String>) -> std::io::Result<bool> {
     use std::io::Write;
-    let path = to.map(std::path::Path::to_path_buf).unwrap_or_else(|| e.original_path.clone());
     let added = nguba_engine::allow::add(
         data,
-        nguba_engine::allow::Allowed { sha256: e.sha256.clone(), path, rules: e.rules.clone(), added: nguba_privacy::now_secs() },
+        nguba_engine::allow::Allowed { sha256: sha256.into(), path: path.into(), rules, added: nguba_privacy::now_secs() },
     )?;
     // Lu par le service chaque minute (voir `shield::apply_forgets`).
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(data.join("posture-forget.txt"))?;
-    write!(f, "exe_sha256\t{}\nexe_path\t{}\n", e.sha256, e.original_path.to_string_lossy().to_lowercase())?;
+    write!(f, "exe_sha256\t{sha256}\nexe_path\t{}\n", reported.to_string_lossy().to_lowercase())?;
     Ok(added)
+}
+
+/// Ce que l'utilisateur veut autoriser : un fichier du disque, ou l'empreinte d'un
+/// programme à risque du journal (l'interface n'envoie que des empreintes : c'est
+/// exactement le contenu signalé qui est autorisé, même si le fichier a changé depuis).
+fn find_reported(data: &std::path::Path, what: &str) -> Result<(String, PathBuf, Vec<String>)> {
+    let is_hash = what.len() == 64 && what.chars().all(|c| c.is_ascii_hexdigit());
+    if !is_hash {
+        let path = std::path::absolute(what)?;
+        let bytes = std::fs::read(&path).with_context(|| format!("lecture de {}", path.display()))?;
+        return Ok((nguba_engine::sha256_hex(&bytes), path, vec!["Autorisé à la main".into()]));
+    }
+    for name in ["events.jsonl", "events.old.jsonl"] {
+        let Ok(text) = std::fs::read_to_string(data.join(name)) else { continue };
+        for line in text.lines().rev().filter(|l| l.contains("risky_file")) {
+            let Ok(e) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+            if e["event"] == "risky_file" && e["sha256"].as_str().is_some_and(|h| h.eq_ignore_ascii_case(what)) {
+                let path = PathBuf::from(e["path"].as_str().unwrap_or_default());
+                return Ok((what.to_lowercase(), path, vec![format!("Programme à risque ({}/100)", e["score"])]));
+            }
+        }
+    }
+    anyhow::bail!("aucun programme à risque du journal n'a cette empreinte")
 }
 
 fn ago(t: Option<u64>) -> String {

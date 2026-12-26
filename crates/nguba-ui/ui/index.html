@@ -291,7 +291,7 @@
       </table>
       <div id="q-allowed" hidden>
         <h2>Fichiers autorisés</h2>
-        <p class="muted">Vous les avez sortis de quarantaine. Un fichier modifié est de nouveau analysé.</p>
+        <p class="muted">Vous les avez sortis de quarantaine ou reconnus comme vôtres. Un fichier modifié est de nouveau analysé : après une nouvelle version, il faut l'autoriser de nouveau.</p>
         <table class="table" id="q-allowed-table">
           <thead><tr><th>Date</th><th>Emplacement</th><th>Accusé de</th><th></th></tr></thead>
           <tbody></tbody>
@@ -924,6 +924,7 @@
           </div>
           <div class="card">
             <h2>Derniers programmes signalés</h2>
+            <p class="msg" id="risk-allow-msg" hidden></p>
             <ul class="feed-list" id="risk-recent"></ul>
             <div class="empty-state" id="risk-recent-empty"><svg><use href="#i-shield"/></svg><p>Aucun programme à risque élevé n'est arrivé sur cet ordinateur.</p></div>
             <p class="muted small-text">Le score additionne des indices (code caché, injection dans d'autres programmes, espionnage du clavier, nom trompeur, absence de signature…) ; une signature numérique valide le réduit. Un score élevé n'est pas une preuve : c'est une invitation à la prudence.</p>

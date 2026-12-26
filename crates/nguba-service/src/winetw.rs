@@ -312,7 +312,7 @@ pub fn responder(quarantine: Option<nguba_engine::quarantine::Quarantine>) -> Re
             return actions;
         }
         if image.as_deref().is_some_and(|i| nguba_engine::allow::contains_file(&nguba_engine::data_dir(), i)) {
-            actions.push("programme autorisé par vous (sorti de quarantaine) : alerte seulement".into());
+            actions.push(nguba_monitor::ALLOWED_ACTION.into());
             return actions;
         }
         match kill(pid) {

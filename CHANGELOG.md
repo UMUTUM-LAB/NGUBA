@@ -12,6 +12,11 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - **Nouvelle alerte** : un outil de Windows qui lance le code d'un autre fichier (rundll32, regsvr32, mshta, wscript...) et communique avec Internet est signalé, avec ce qu'il faut vérifier.
 - **Nouvelle alerte** : une bibliothèque au nom tiré au sort lancée par rundll32 (`...\qNxeSN\qNxeSN.dll,qNxeSN`) est signalée à son lancement, et dès le démarrage de la protection si elle est installée dans une tâche planifiée, un service ou une clé de démarrage. L'analyse rapide examine aussi ces démarrages automatiques, et l'écran « Démarrage » montre la bibliothèque et sa signature au lieu de rundll32.
 
+- **Publiciel Neoreklami reconnu** (aussi nommé BPlug, Mikey ou Occamy) : par l'empreinte exacte du fichier, et par sa famille quand le même programme est recompilé sous un autre nom.
+- **Programme autorisé** : un programme sorti de quarantaine qui chiffre des fichiers n'était déjà plus arrêté, mais le journal annonçait encore « Rançongiciel bloqué » à tort. Il indique maintenant « Comportement suspect », avec la mention « programme autorisé par vous ». Un programme modifié est de nouveau surveillé comme un inconnu.
+- **« C'est mon programme, l'autoriser »** sur les programmes à risque signalés, sans passer par la quarantaine. En ligne de commande : `nguba quarantine allow <fichier>`.
+- Une alerte réseau marquée « C'est normal » reste comptée dans le rapport, revient si elle s'aggrave, et un programme non signé garde une partie de son risque.
+
 ## 1.0.0 — 26/12/2026 — Nguba pour tout le monde sur Android
 
 - **Visite guidée** à la première ouverture, puis **aide** avec recherche : questions fréquentes, mots difficiles et marches à suivre pour chaque réglage à corriger.
