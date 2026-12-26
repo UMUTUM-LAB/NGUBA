@@ -138,7 +138,11 @@ let etat = null;
 let passage = 0;
 /** Vrai sur l'écran du coffre : Android interdit alors les captures d'écran. */
 let discret = false;
-const page = () => pile[pile.length - 1];
+/** Écran de verrouillage tant que Nguba n'est pas ouverte ; la page demandée attend dessous. */
+const verrouille = () => etat !== null && etat.verrou.ferme;
+const page = () => verrouille() ? { vue: 'verrou' } : pile[pile.length - 1];
+/** Page affichée en ce moment. */
+let affichee = '';
 
 /** Texte plus gros choisi dans Nguba, en plus de celui du téléphone. */
 const TAILLES = [[100, 'Normal'], [125, 'Grand'], [150, 'Très grand']];
@@ -152,6 +156,7 @@ function aller(vue, param) {
   dessiner(true);
 }
 nguba.reculer = () => {
+  if (verrouille()) return false;
   if (pile.length < 2) return false;
   pile.pop();
   dessiner(true);
@@ -159,6 +164,7 @@ nguba.reculer = () => {
 };
 
 function dessinerOnglets() {
+  $('onglets').hidden = verrouille();
   const base = pile.map(p => p.vue).filter(v => ONGLETS.some(o => o[0] === v)).pop();
   remplacer($('onglets'), ...ONGLETS.map(([id, nom]) => h('button', { 'aria-current': id === base ? 'page' : undefined, clic: () => aller(id) },
     icone(id), nom, alertesDe(id) > 0 && h('span', { class: 'pastille', 'aria-label': pluriel(alertesDe(id), 'alerte') }, alertesDe(id)))));
@@ -189,6 +195,7 @@ async function dessiner(nouvelle = false) {
     blocs = [h('div', { class: 'carte avis danger' }, h('h2', {}, icone('alerte'), 'Impossible d\'afficher cette page'), h('p', {}, e.message), h('button', { class: 'btn', clic: () => dessiner() }, 'Réessayer'))];
   }
   if (n !== passage) return;
+  affichee = page().vue;
   const c = $('contenu');
   const haut = c.scrollTop;
   // Le lecteur d'écran garde sa place quand la page se redessine.
@@ -260,6 +267,7 @@ function heros() {
 /** Ce que l'accueil peut montrer. L'analyse, l'urgence et le SOS n'en font pas partie : ils restent toujours là. */
 const tuiles = der => [
   { id: 'maximale', icone: 'cadenas', ton: etat.maximale ? 'ok' : '', nom: 'Sécurité maximale', detail: etat.maximale ? 'Toutes les protections sont en marche' : 'Tout activer d\'un coup, le temps d\'un voyage ou d\'un doute', clic: () => aller('maximale') },
+  { id: 'verrou', icone: 'cadenas', ton: etat.verrou.actif ? 'ok' : '', nom: 'Verrou de Nguba', detail: etat.verrou.actif ? 'Code demandé à l\'ouverture' : 'Un code ou votre empreinte pour ouvrir Nguba', clic: () => aller('verrou-reglages') },
   { id: 'garde', icone: 'oeil', ton: etat.gardeActive ? 'ok' : 'attention', nom: 'Surveillance', detail: etat.gardeActive ? 'Chaque nouvelle application est analysée' : 'Arrêtée', clic: () => aller('reglages') },
   { id: 'comportements', icone: 'camera', ton: etat.gardeActive && etat.reglages.comportements ? 'ok' : 'attention', nom: 'Comportements', detail: etat.reglages.comportements ? 'Caméra, micro et droits sensibles' : 'Surveillance arrêtée', clic: () => aller('comportements') },
   { id: 'qr', icone: 'qr', nom: 'QR code', detail: 'Voir où il mène avant de l\'ouvrir', clic: () => aller('qr') },
@@ -1324,6 +1332,7 @@ VUES.reglages = async () => {
       inter('economie', 'Ménager la batterie', 'Sous 20 % de batterie, Nguba espace ses relevés'),
       inter('majAuto', 'Mise à jour automatique', 'Les listes de menaces, une fois par jour'),
       ligne({ icone: 'cadenas', ton: etat.maximale ? 'ok' : '', nom: 'Sécurité maximale', detail: etat.maximale ? 'En marche' : 'Tout activer d\'un coup', clic: () => aller('maximale') }),
+      ligne({ icone: 'cadenas', ton: etat.verrou.actif ? 'ok' : '', nom: 'Verrou de Nguba', detail: etat.verrou.actif ? 'Code demandé à l\'ouverture' : 'Un code ou votre empreinte pour ouvrir Nguba', clic: () => aller('verrou-reglages') }),
       ligne({ icone: 'cle', nom: 'Contrôler Nguba', detail: 'Vérifier que cette application n\'a pas été modifiée', clic: () => aller('controle') })),
     h('h2', {}, 'Listes de menaces'),
     h('section', { class: 'carte' }, n
@@ -1461,7 +1470,7 @@ async function rafraichir() {
   await redessiner();
 }
 /** Une page en cours de saisie n'est pas redessinée : le texte tapé serait perdu. */
-const redessiner = async () => ['compte', 'principal', 'coffre-autre', 'sos-numero', 'sos-message', 'aide', 'exporter'].includes(page().vue) ? dessinerOnglets() : dessiner();
+const redessiner = async () => verrouille() !== (affichee === 'verrou') ? dessiner(true) : verrouille() ? verrouLibre() && dessiner() : (page().vue === 'verrou-reglages' && !etat.verrou.actif) || ['compte', 'principal', 'coffre-autre', 'sos-numero', 'sos-message', 'aide', 'exporter', 'verrou-code'].includes(page().vue) ? dessinerOnglets() : dessiner();
 nguba.evenement = json => {
   const e = JSON.parse(json);
   if (e.nom === 'vue') aller(e.valeur.vue, e.valeur.param === null ? undefined : e.valeur.param);
@@ -1488,10 +1497,12 @@ async function battement() {
         const fini = etat.avancement.enCours && !nouveau.avancement.enCours;
         const a0 = etat.avancement;
         etat = nouveau;
+        const change = verrouille() !== (affichee === 'verrou');
         const seule = JSON.stringify(Object.assign({}, JSON.parse(avant), { avancement: 0 })) === JSON.stringify(Object.assign({}, nouveau, { avancement: 0 })) && a0.enCours && nouveau.avancement.enCours;
         // Pendant une analyse, seul le bouclier change : la place d'un lecteur d'écran est gardée.
-        if (seule && page().vue === 'accueil') $('heros').parentNode.replaceChild(heros(), $('heros'));
-        else if (page().vue === 'accueil' || ['comportements', 'reseau', 'ecoute', 'comptes', 'alarme', 'urgence', 'maximale'].includes(page().vue) || fini) await redessiner(); else dessinerOnglets();
+        if (change) await redessiner();
+        else if (seule && page().vue === 'accueil') $('heros').parentNode.replaceChild(heros(), $('heros'));
+        else if (page().vue === 'accueil' || ['comportements', 'reseau', 'ecoute', 'comptes', 'alarme', 'urgence', 'maximale', 'verrou'].includes(page().vue) || fini) await redessiner(); else dessinerOnglets();
       }
     }
   } catch (e) { echec(e); }
@@ -1500,6 +1511,6 @@ async function battement() {
 window.nguba = nguba;
 // Les pages d'aide (aide.js) sont chargées juste après ce fichier.
 window.addEventListener('load', () => rafraichir().then(() => {
-  if (!etat.visite) aller('visite');
+  if (!etat.visite && !verrouille()) aller('visite');
   return appel('pret');
 }).then(battement, echec));

@@ -3698,3 +3698,150 @@ A entry point outside the sections (abnormal structure)
 - PE reconnu
 - double extension
 - C:\Program Files\Outil
+
+F Verrou de Nguba
+A Nguba lock
+F Code demandé à l'ouverture
+A Code asked when Nguba opens
+F Un code ou votre empreinte pour ouvrir Nguba
+A A code or your fingerprint to open Nguba
+F Comment empêcher quelqu'un d'ouvrir Nguba ?
+A How do I stop someone from opening Nguba?
+F Dans les réglages, touchez « Verrou de Nguba » et choisissez un code. Votre empreinte peut le remplacer sur Android 10 ou plus récent. La surveillance continue quand Nguba est verrouillée. Le verrou n'empêche pas de désinstaller Nguba : gardez aussi un code sur le téléphone.
+A In the settings, tap “Nguba lock” and choose a code. Your fingerprint can replace it on Android 10 or later. Monitoring goes on while Nguba is locked. The lock does not prevent Nguba from being uninstalled: keep a code on the phone too.
+F J'ai oublié le code de Nguba
+A I forgot my Nguba code
+F Sur l'écran de verrouillage, touchez « Code oublié ». Vous pourrez enlever le verrou 24 heures plus tard, avec le code du téléphone. Votre coffre et vos mots de passe gardent leur propre mot de passe. N'effacez pas les données de Nguba : le coffre serait perdu.
+A On the lock screen, tap “Forgot code”. You can remove the lock 24 hours later, with the phone's code. Your vault and passwords keep their own password. Do not clear Nguba's data: the vault would be lost.
+F Code de Nguba
+A Nguba code
+F Mot de passe de Nguba
+A Nguba password
+F Trop d'essais. Attendez {1} s.
+A Too many attempts. Wait {1} s.
+- Enter
+F Envoyer le SOS ?
+A Send the SOS?
+F SOS lancé
+A SOS started
+F Nguba est verrouillée
+A Nguba is locked
+F La surveillance de votre téléphone continue.
+A Your phone is still being monitored.
+F Entrez votre code pour continuer.
+A Enter your code to continue.
+F Code oublié
+A Forgot code
+F Vous pouvez enlever le verrou. Android peut vous demander le code du téléphone.
+A You can remove the lock. Android may ask for the phone's code.
+F Le verrou pourra être enlevé {1}. Ouvrir Nguba avec le code ou l'empreinte annule la demande.
+A The lock can be removed {1}. Opening Nguba with the code or fingerprint cancels the request.
+F Enlever le verrou
+A Remove the lock
+F Code oublié ?
+A Forgot code?
+F Vous pourrez enlever le verrou dans 24 heures. Android peut vous demander le code du téléphone, maintenant et à ce moment-là. Ce délai laisse le temps de réagir si la demande ne vient pas de vous.
+A You can remove the lock in 24 hours. Android may ask for the phone's code, now and then. This delay leaves time to react if the request does not come from you.
+F Votre coffre et vos mots de passe gardent leur propre mot de passe.
+A Your vault and passwords keep their own password.
+F J'ai oublié mon code
+A I forgot my code
+F Sans le code
+A Without the code
+F Ouvrez Nguba pour suivre les étapes ou rétablir Internet.
+A Open Nguba to follow the steps or restore the Internet.
+F Couper Internet et tout analyser ?
+A Cut the Internet and scan everything?
+F Urgence lancée
+A Emergency started
+F demain à {1}
+A tomorrow at {1}
+F SMS partis
+A SMS sent
+F Nouveau code ou mot de passe
+A New code or password
+F Les deux codes sont différents
+A The two codes are different
+F Personne ne pourra ouvrir Nguba, voir vos alertes ou changer vos réglages sans ce code.
+A Nobody will be able to open Nguba, see your alerts or change your settings without this code.
+F Activer le verrou
+A Turn on the lock
+F Activation
+A Turning on
+F Verrou activé
+A Lock turned on
+F Au moins 6 chiffres ou lettres. Prenez un autre code que celui du téléphone, et notez-le en lieu sûr.
+A At least 6 digits or letters. Choose a different code from the phone's, and write it down somewhere safe.
+F Le verrou est activé
+A The lock is on
+F Le code est demandé à l'ouverture de Nguba.
+A The code is asked when Nguba opens.
+F Redemander le code
+A Ask for the code again
+F Tout de suite
+A Immediately
+F Après 1 minute
+A After 1 minute
+F Après 5 minutes
+A After 5 minutes
+F Temps passé hors de Nguba avant qu'elle se verrouille.
+A Time spent outside Nguba before it locks.
+F Changer le code
+A Change the code
+F La surveillance, les alertes et le blocage continuent quand Nguba est verrouillée.
+A Monitoring, alerts and blocking go on while Nguba is locked.
+F « Urgence » et « SOS » restent accessibles sans le code.
+A “Emergency” and “SOS” stay available without the code.
+F Le verrou n'empêche pas de désinstaller Nguba. Gardez aussi un code sur le téléphone.
+A The lock does not prevent Nguba from being uninstalled. Keep a code on the phone too.
+F Le coffre et les mots de passe gardent leur propre mot de passe.
+A The vault and passwords keep their own password.
+F Code actuel
+A Current code
+F Code changé
+A Code changed
+F Nguba s'ouvrira de nouveau sans code.
+A Nguba will open without a code again.
+F Enlever
+A Remove
+F Vérification
+A Checking
+F Verrou enlevé
+A Lock removed
+F Les empreintes du téléphone ont changé : utilisez votre code ou votre mot de passe
+A The phone's fingerprints have changed: use your code or password
+F Utilisez votre code ou votre mot de passe, puis activez de nouveau l'empreinte
+A Use your code or password, then turn the fingerprint on again
+F Ouvrir Nguba
+A Open Nguba
+F Utiliser le code
+A Use the code
+- window.nguba && nguba.verrouiller && nguba.verrouiller()
+F Ce téléphone ne permet pas de confirmer son code
+A This phone cannot confirm its code
+F Code de Nguba changé
+A Nguba code changed
+F Verrou de Nguba activé
+A Nguba lock turned on
+F Verrou de Nguba enlevé
+A Nguba lock removed
+F Code de Nguba refusé {1} fois
+A Nguba code refused {1} times
+F Code incorrect
+A Wrong code
+F Confirmez que ce téléphone est à vous
+A Confirm that this phone is yours
+F Verrou de Nguba enlevé après un code oublié
+A Nguba lock removed after a forgotten code
+F Code de Nguba déclaré oublié
+A Nguba code reported as forgotten
+F Le verrou de Nguba pourra être enlevé demain
+A The Nguba lock can be removed tomorrow
+F Quelqu'un a touché « Code oublié ». Si ce n'est pas vous, ouvrez Nguba avec votre code : la demande sera annulée.
+A Someone tapped “Forgot code”. If it was not you, open Nguba with your code: the request will be cancelled.
+F Choisissez au moins {1} chiffres ou lettres
+A Choose at least {1} digits or letters
+F Ce code est trop facile à deviner
+A This code is too easy to guess
+F verrou illisible
+A The lock data is unreadable

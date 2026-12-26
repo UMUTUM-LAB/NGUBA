@@ -531,6 +531,40 @@ adb shell wm size reset; adb shell wm density reset
 note "OK : grandes lettres et tablette ($TAILLE, $DENSITE)"
 nguba --es essai_langue fr
 
+# 14. Verrou : écran caché au retour, demandes refusées, essais limités, code oublié. Enlevé à la fin.
+adb shell run-as $P rm -f files/verrou.txt
+nguba --es essai_verrou poser
+attendre 30 verrou.txt '"actif":true,"ferme":false,"chiffres":true' "verrou posé"
+quitter_et_revenir() { adb shell input keyevent KEYCODE_HOME; sleep 3; nguba "$@"; }
+quitter_et_revenir --es vue reglages
+for i in $(seq 8); do ecran > /tmp/ecran.txt; ! grep -q "Nguba est verrouillée" /tmp/ecran.txt || break; sleep 3; done
+if grep -q "Nguba est verrouillée" /tmp/ecran.txt; then
+  ! grep -q "Actualiser les listes\|Apparence" /tmp/ecran.txt || rate "ÉCHEC : réglages visibles malgré le verrou"
+  note "OK : écran de verrouillage affiché"
+else note "Écran de verrouillage illisible par uiautomator : voir la capture"; fi
+capture 13-verrou
+nguba --es essai_verrou faux
+attendre 30 verrou.txt "Code incorrect | Trop d'essais" "essais limités"
+[ "$(lire verrou.txt | grep -o "Code incorrect" | wc -l)" = 5 ] || rate "ÉCHEC : nombre d'essais ($(lire verrou.txt))"
+nguba --es essai_verrou oublier
+attendre 30 verrou.txt 'oublier : .*"ferme":true.*"oubliPret":false' "code oublié : délai de 24 heures"
+[ "$(lire verrou.txt | grep -o "Nguba est verrouillée" | wc -l)" = 6 ] || rate "ÉCHEC : demande acceptée malgré le verrou ($(lire verrou.txt))"
+note "OK : demandes refusées tant que Nguba est verrouillée"
+adb shell am force-stop $P; nguba
+nguba --es essai_verrou etat
+attendre 60 verrou.txt 'etat : .*"ferme":true' "verrou gardé après un arrêt de Nguba"
+sleep 31
+nguba --es essai_verrou ouvrir
+attendre 30 verrou.txt 'ouvrir : .*"ferme":false.*"oubli":0' "ouverture par le code, demande d'oubli annulée"
+quitter_et_revenir
+nguba --es essai_verrou oublier
+attendre 30 verrou.txt 'oublier : .*"ferme":true' "verrouillée de nouveau"
+nguba --es essai_verrou vieillir
+attendre 30 verrou.txt 'vieillir : .*"oubliPret":true' "un jour plus tard"
+nguba --es essai_verrou oublier
+attendre 30 verrou.txt 'oublier : .*"actif":false' "verrou enlevé après un code oublié"
+nguba --es vue accueil
+
 # Aucune application du système ne doit être signalée.
 lire applications.json > /tmp/applications.json
 python3 -I - <<'PY' || rate "ÉCHEC : fausses alertes"

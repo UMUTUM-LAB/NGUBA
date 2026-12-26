@@ -114,12 +114,19 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        if (Verrou.revenir()) {
+            // L'ancienne page reste cachée jusqu'à ce que l'écran de verrouillage soit dessiné.
+            web.visibility = View.INVISIBLE
+            web.evaluateJavascript("window.nguba && nguba.verrouiller && nguba.verrouiller()") { web.visibility = View.VISIBLE }
+        }
+        proteger()
         Mots.ecran(true)
         Coffre.revenir()
     }
 
     override fun onStop() {
         super.onStop()
+        Verrou.quitter(choix)
         Mots.ecran(false, choix)
         Coffre.quitter(choix)
     }
@@ -164,6 +171,7 @@ class MainActivity : Activity() {
                 val r = runCatching { File(filesDir, "rapport.pdf").outputStream().use { Rapport().ecrire(it) } }
                 File(filesDir, "rapport.txt").writeText(r.fold({ "rapport écrit" }, { "erreur $it" }))
             }
+            i.getStringExtra("essai_verrou")?.let { e -> appels.execute { File(filesDir, "verrou.txt").writeText(runCatching { essaiVerrou(e) }.getOrElse { "erreur ${it.message}" }) } }
             if (i.getBooleanExtra("essai_module", false)) startActivity(ModuleJoint.installer(this))
             if (i.getBooleanExtra("essai_mots", false)) appels.execute { File(filesDir, "mots.txt").writeText(runCatching { essaiMots() }.getOrElse { "erreur $it" }) }
             if (i.getBooleanExtra("essai_mots_liste", false)) appels.execute { File(filesDir, "mots-liste.txt").writeText(runCatching { Noyau.motsListe() }.getOrElse { "erreur $it" }) }
@@ -203,6 +211,20 @@ class MainActivity : Activity() {
         Noyau.lire(Noyau.coffreExtraire(id, b.path))
         Noyau.lire(Noyau.coffreFermer())
         return if (refuse && a.readBytes().contentEquals(b.readBytes())) "intact" else "abîmé"
+    }
+
+    /** Pose, essaie ou enlève le verrou (version d'essai seulement). */
+    private fun essaiVerrou(e: String): String {
+        when (e) {
+            "poser" -> { Verrou.regler("", "274918"); Verrou.delai(0); runOnUiThread(::proteger) }
+            "faux" -> return (1..7).joinToString(" | ") { runCatching { Verrou.ouvrir("000001") }.exceptionOrNull()?.message ?: "ouvert" }
+            "ouvrir" -> { Verrou.ouvrir("274918"); envoyer("retour") }
+            "oublier" -> Verrou.oublier()
+            "vieillir" -> Verrou.vieillir()
+        }
+        // Ce que l'interface peut encore demander.
+        val refus = listOf("journal", "applications", "mots", "reglerAcces", "regler", "sos").joinToString(",") { n -> runCatching { executer(n, JSONObject()) }.exceptionOrNull()?.message ?: "permis" }
+        return "$e : ${Verrou.etat()} $refus"
     }
 
     /** Mots de passe, plusieurs coffres, puis archive reprise comme sur un téléphone neuf (version d'essai seulement). */
@@ -289,12 +311,19 @@ class MainActivity : Activity() {
                 envoyer("bulle", r.fold({ "Rapport enregistré" }, { "Rapport non enregistré : ${it.message}" }))
             }
         }
+        if (code == OUBLI && resultat == RESULT_OK) oublierVerrou()
         if (code == DESINSTALLER) desinstallerSuivante()
         if (code == CHOISIR && resultat == RESULT_OK) data?.data?.let(::verifier)
         if (code == ACCORD_VPN) {
             if (resultat == RESULT_OK) vpnAccorde() else { envoyer("bulle", apresVpn?.first); apresVpn = null }
         }
         if (code == PROCHE && resultat == RESULT_OK) data?.data?.let { u -> appels.execute { ajouterProche(u) } }
+    }
+
+    private fun oublierVerrou() {
+        Verrou.oublier()
+        proteger()
+        envoyer("retour")
     }
 
     private fun montrerQr(texte: String) = appels.execute {
@@ -396,7 +425,18 @@ class MainActivity : Activity() {
     private var choix = false
 
     /** Les écrans du coffre n'apparaissent ni dans les captures ni dans les applications récentes. */
-    private fun discret(oui: Boolean) = if (oui) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    private fun discret(oui: Boolean) {
+        pageDiscrete = oui
+        proteger()
+    }
+
+    private var pageDiscrete = false
+
+    /** Avec le verrou, Nguba n'est pas lisible dans les applications récentes. Avant Android 13, cela interdit aussi les captures. */
+    private fun proteger() {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!Verrou.actif)
+        if (pageDiscrete || Verrou.actif && Build.VERSION.SDK_INT < 33) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
 
     /** Envoie un évènement à l'interface (gardé jusqu'à ce qu'elle soit prête). */
     private fun envoyer(nom: String, valeur: Any? = null) = runOnUiThread {
@@ -446,6 +486,7 @@ class MainActivity : Activity() {
 
     private fun executer(nom: String, a: JSONObject): Any? {
         fun paquet() = a.getString("paquet")
+        if (Verrou.ferme && nom !in Verrou.PERMIS) error("Nguba est verrouillée")
         when (nom) {
             "pret" -> runOnUiThread {
                 prete = true
@@ -453,6 +494,19 @@ class MainActivity : Activity() {
                 enAttente.clear()
             }
             "etat" -> return etat()
+            "verrou" -> return Verrou.etat()
+            "verrouRegler" -> { Verrou.regler(a.optString("ancien"), a.getString("nouveau")); runOnUiThread(::proteger) }
+            "verrouEnlever" -> { Verrou.enlever(a.getString("code")); runOnUiThread(::proteger) }
+            "verrouDelai" -> Verrou.delai(a.getInt("secondes"))
+            "verrouOuvrir" -> Verrou.ouvrir(a.getString("code"))
+            "verrouEmpreinte" -> runOnUiThread { Empreinte.nguba.ouvrir(this, { Verrou.reconnu() }) { m -> m?.let { envoyer("bulle", it) }; envoyer("retour") } }
+            "verrouEmpreinteRegler" -> if (a.getBoolean("oui")) runOnUiThread { Empreinte.nguba.activer(this, "nguba") { m -> m?.let { envoyer("bulle", it) }; envoyer("retour") } } else Empreinte.nguba.oublier()
+            "verrouOublie" -> runOnUiThread {
+                val i = Verrou.confirmation(this)
+                @Suppress("DEPRECATION")
+                if (i == null) oublierVerrou() else runCatching { startActivityForResult(i, OUBLI) }.onFailure { envoyer("bulle", "Ce téléphone ne permet pas de confirmer son code") }
+            }
+            "verrouSos" -> return Sos.etat().let { s -> JSONObject().put("reste", s.opt("reste")).put("envoi", s.opt("envoi")).put("partis", s.getJSONArray("resultats").let { l -> (0 until l.length()).count { l.getJSONObject(it).optBoolean("envoye") } }) }
             "visiteFaite" -> Memoire.visite = true
             "accueil" -> Memoire.accueil = a
             "diagnostic" -> return Diagnostic.faire()
@@ -532,11 +586,11 @@ class MainActivity : Activity() {
             "motsSolidite" -> return Noyau.objet(Noyau.motsSolidite(a.getString("mot"), a.optString("aPropos")))
             "motsGenerer" -> return Noyau.lire(Noyau.motsGenerer(a.getInt("longueur"), a.getBoolean("signes")))
             "motsChanger" -> { Noyau.lire(Noyau.motsChanger(a.getString("ancien"), a.getString("nouveau"))); Memoire.journal("ok", "Mot de passe principal changé") }
-            "motsEmpreinte" -> runOnUiThread { Empreinte.ouvrir(this) { m -> m?.let { envoyer("bulle", it) }; envoyer("retour") } }
+            "motsEmpreinte" -> runOnUiThread { Empreinte.mots.ouvrir(this, Mots::ouvrirCle) { m -> m?.let { envoyer("bulle", it) }; envoyer("retour") } }
             "motsEmpreinteRegler" -> if (a.getBoolean("oui")) {
                 val cle = Noyau.lire(Noyau.motsCle()) as String
-                runOnUiThread { Empreinte.activer(this, cle) { m -> m?.let { envoyer("bulle", it) }; envoyer("retour") } }
-            } else Empreinte.oublier()
+                runOnUiThread { Empreinte.mots.activer(this, cle) { m -> m?.let { envoyer("bulle", it) }; envoyer("retour") } }
+            } else Empreinte.mots.oublier()
             "remplissage" -> runOnUiThread {
                 runCatching { startActivity(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:$packageName"))) }.onFailure { ouvrir(Settings.ACTION_SETTINGS) }
             }
@@ -708,13 +762,14 @@ class MainActivity : Activity() {
             .put("noyau", if (pret) NgubaApp.noyau() else JSONObject.NULL)
             .put("version", packageManager.getPackageInfo(packageName, 0).versionName)
             .put("avancement", Analyse.avancement())
-            .put("derniereAnalyse", Memoire.derniereAnalyse.ifEmpty { null }?.let(::JSONObject) ?: JSONObject.NULL)
-            .put("alertes", Analyse.alertes()).put("alertesFichiers", Memoire.fichiersSignales().length())
+            .put("derniereAnalyse", Memoire.derniereAnalyse.ifEmpty { null }?.takeUnless { Verrou.ferme }?.let(::JSONObject) ?: JSONObject.NULL)
+            .put("alertes", if (Verrou.ferme) 0 else Analyse.alertes()).put("alertesFichiers", if (Verrou.ferme) 0 else Memoire.fichiersSignales().length())
             .put("derniereMaj", Memoire.derniereMaj).put("nouvelleVersion", nouvelleVersion())
             .put("coffreOuvert", Coffre.ouvert).put("motsOuverts", Mots.ouvert).put("alarme", AlarmeService.etat).put("gardeActive", GardeService.active).put("reseauActif", GardeReseau.active)
             .put("visite", Memoire.visite || Memoire.derniereAnalyse.isNotEmpty()).put("accueil", Memoire.accueil)
             .put("langue", Langue.active).put("theme", theme()).put("echelle", echelle).put("leger", leger)
             .put("urgence", Memoire.urgence).put("maximale", Memoire.maximale.isNotEmpty()).put("sosPret", Sos.pret)
+            .put("verrou", Verrou.etat())
             .put("reglages", JSONObject().put("pubs", Memoire.pubs).put("alerteBanque", Memoire.alerteBanque).put("garde", Memoire.garde).put("telechargements", Memoire.telechargements)
                 .put("comportements", Memoire.comportements).put("reseau", Memoire.reseau).put("majAuto", Memoire.majAuto).put("nuit", Memoire.nuit).put("economie", Memoire.economie).put("theme", Memoire.theme)
                 .put("langue", Memoire.langue).put("taille", Memoire.taille).put("simple", Memoire.simple))
@@ -814,6 +869,7 @@ class MainActivity : Activity() {
         private const val REPRENDRE = 18
         private const val PROCHE = 19
         private const val TEXTE = 20
+        private const val OUBLI = 21
         /** Renvoi d'appel : voir s'il existe, puis tout annuler. */
         private val CODES = setOf("*#21#", "*#62#", "##002#")
     }

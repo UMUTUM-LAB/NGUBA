@@ -31,7 +31,7 @@ object Mots {
     private val horloge = Handler(Looper.getMainLooper())
     private var ecrans = 0
 
-    fun etat(): JSONObject = JSONObject().put("ouvert", ouvert).put("existe", existe).put("empreinte", Empreinte.etat())
+    fun etat(): JSONObject = JSONObject().put("ouvert", ouvert).put("existe", existe).put("empreinte", Empreinte.mots.etat())
         .put("remplissage", Remplissage.etat(ctx)).put("sauvegarde", Memoire.derniereSauvegarde)
         .put("comptes", if (ouvert) Noyau.liste(Noyau.motsListe()) else JSONArray())
 

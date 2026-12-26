@@ -7,6 +7,7 @@
 
 pub mod apk;
 pub mod app;
+pub mod applock;
 pub mod bank;
 pub mod behavior;
 pub mod calls;

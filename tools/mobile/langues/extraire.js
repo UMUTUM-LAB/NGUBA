@@ -85,7 +85,7 @@ function code(fichier) {
   blocs(null);
 }
 
-for (const f of ['app.js', 'aide.js']) interfaceWeb(f);
+for (const f of ['app.js', 'aide.js', 'verrou.js']) interfaceWeb(f);
 for (const d of ['android/app/src/main/java/com/umutumlab/nguba', 'crates/nguba-mobile/src']) for (const f of fs.readdirSync(path.join(racine, d)).sort()) code(path.join(racine, d, f));
 for (const f of ['crates/nguba-engine/src/risk.rs', 'android/sms/src/main/java/com/umutumlab/nguba/sms/Envoi.kt']) code(path.join(racine, f));
 

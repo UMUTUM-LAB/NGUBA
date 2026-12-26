@@ -231,7 +231,7 @@ object Analyse {
                 if (niveau in GRAVES && paquet !in Memoire.confiance) {
                     val malveillant = niveau == "malveillant"
                     Memoire.journal(if (malveillant) "danger" else "attention", "$nom : application ${mot(niveau)}", resume(r))
-                    val boutons = listOfNotNull(Alertes.desinstaller(ctx, paquet), if (malveillant) null else Alertes.faireConfiance(ctx, paquet))
+                    val boutons = listOfNotNull(Alertes.desinstaller(ctx, paquet), if (malveillant || Verrou.actif) null else Alertes.faireConfiance(ctx, paquet))
                     Alertes.prevenir(ctx, paquet, if (malveillant) "Application dangereuse : $nom" else "Application à vérifier : $nom", resume(r),
                         "application", if (niveau == "attention") Alertes.VERIFIER else Alertes.DANGER, paquet, *boutons.toTypedArray())
                 } else {

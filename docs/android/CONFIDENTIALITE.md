@@ -26,6 +26,7 @@ Comme pour tout site visité, GitHub et Google voient l'adresse Internet de votr
 - Les serveurs contactés par chaque application, sur 7 jours, et les totaux par jour, sur 30 jours, si la protection réseau est active. Vous pouvez les effacer.
 - Les utilisations de la caméra et du micro relevées.
 - Le coffre et les mots de passe, chiffrés par votre mot de passe. Personne ne peut les ouvrir sans lui, l'éditeur compris.
+- Si vous activez le verrou de Nguba, de quoi vérifier votre code, jamais le code lui-même. L'empreinte est vérifiée par Android : Nguba ne la voit pas.
 - Les 12 dernières photos prises par l'alarme antivol, si vous avez activé cette option.
 
 Un SMS vérifié n'est ni gardé, ni envoyé. Ces données sont dans la partie du téléphone réservée à Nguba, sauf les copies que vous faites vous-même. Désinstaller Nguba les efface ; Android peut proposer de les garder.
@@ -50,7 +51,7 @@ In force from version 1.0.0. Published by METSIEM Éric Gabriel, creator of Ngub
 
 **What leaves the phone.** A download request to GitHub for the threat lists and the new-version notice, once a day. A connection without personal content to GitHub and Google to test a network. If you turn on network protection, the site names your apps ask for go to your network's name servers, as they do without Nguba. An SOS message, with your location if you chose so, goes to the people you selected. A reply to your secret word, with the location and battery level, goes to the number that sent it. GitHub and Google see the Internet address of your connection, as with any site you visit.
 
-**What stays on the phone.** Scan results, the last 300 journal lines, your settings, servers contacted over 7 days and daily totals over 30 days if network protection is on, recorded camera and microphone use, the vault and the passwords (encrypted with your password, which nobody else can open), and the last 12 alarm photos if you turned that option on. A checked SMS is neither kept nor sent. Uninstalling Nguba erases all this, except the copies you made yourself; Android may offer to keep it.
+**What stays on the phone.** Scan results, the last 300 journal lines, your settings, servers contacted over 7 days and daily totals over 30 days if network protection is on, recorded camera and microphone use, a way to check your Nguba lock code (never the code itself, and never your fingerprint), the vault and the passwords (encrypted with your password, which nobody else can open), and the last 12 alarm photos if you turned that option on. A checked SMS is neither kept nor sent. Uninstalling Nguba erases all this, except the copies you made yourself; Android may offer to keep it.
 
 **Permissions.** All are optional. The Nguba app asks for neither your contacts, your location, your SMS nor the microphone. Only the separate "Nguba SMS" module asks for SMS and location, and it has no Internet access.
 

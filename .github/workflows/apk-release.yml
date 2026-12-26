@@ -25,7 +25,7 @@ jobs:
           grep -E '^[0-9a-f]{64}  Nguba-[0-9.]+-(arm64|armv7)\.apk$' android/apk-signees.txt > apk/SHA256SUMS-Android.txt
           cd apk
           while read -r _ NOM; do
-            curl -fsSL --retry 5 -o "$NOM" "https://raw.githubusercontent.com/UMUTUM-LAB/cubic-defender-updates/$SOURCE/$NOM"
+            curl -fsSL --retry 8 --retry-max-time 600 -o "$NOM" "https://raw.githubusercontent.com/UMUTUM-LAB/cubic-defender-updates/$SOURCE/$NOM"
           done < SHA256SUMS-Android.txt
           sha256sum -c SHA256SUMS-Android.txt
           SIGNEUR=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
@@ -38,4 +38,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" apk/*
+        # GitHub est parfois indisponible quelques minutes : chaque fichier est redemandé, sans jamais en remplacer un.
+        run: |
+          for F in apk/*; do
+            for ATTENTE in 15 30 60 120 240 0; do
+              if gh release upload "$TAG" "$F"; then break; fi
+              if [ "$ATTENTE" = 0 ]; then echo "::error::$F n'a pas pu être ajouté"; exit 1; fi
+              sleep "$ATTENTE"
+            done
+          done

@@ -87,7 +87,7 @@ Pour les reprendre : dans Nguba, « Sauvegarde », « Reprendre une sauvegarde �
             f.copyTo(t, overwrite = true)
             if (!t.renameTo(Mots.fichier)) throw IOException("copie impossible")
             // La clé gardée derrière l'empreinte était celle d'un autre fichier.
-            Empreinte.oublier()
+            Empreinte.mots.oublier()
             return "Mots de passe repris : ouvrez-les avec leur mot de passe principal"
         }
         if (!Mots.ouvert) return "Vos mots de passe actuels sont gardés. Pour y ajouter ceux de la sauvegarde, ouvrez-les puis recommencez"
