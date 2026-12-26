@@ -14,7 +14,10 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 
 - **Publiciel Neoreklami reconnu** (aussi nommé BPlug, Mikey ou Occamy) : par l'empreinte exacte du fichier, et par sa famille quand le même programme est recompilé sous un autre nom.
 - **Programme autorisé** : un programme sorti de quarantaine qui chiffre des fichiers n'était déjà plus arrêté, mais le journal annonçait encore « Rançongiciel bloqué » à tort. Il indique maintenant « Comportement suspect », avec la mention « programme autorisé par vous ». Un programme modifié est de nouveau surveillé comme un inconnu.
-- **« C'est mon programme, l'autoriser »** sur les programmes à risque signalés, sans passer par la quarantaine. En ligne de commande : `nguba quarantine allow <fichier>`.
+- **« Que faire ? » sur chaque alerte** : une fiche dit qui a signé le programme, quand il est arrivé, ce qui le lance, s'il tourne, à quoi il est connecté, et donne un avis clair. Derrière rundll32, elle vise la bibliothèque réellement exécutée.
+- **Boutons d'action** : mettre en quarantaine (son démarrage est désactivé et il est arrêté d'abord ; tout est récupérable), arrêter, couper d'Internet, ou « C'est mon programme ». Les fichiers de Windows, de Microsoft et de Nguba sont refusés. La suppression définitive reste dans la quarantaine, avec confirmation.
+- « C'est normal » demande une confirmation quand l'alerte réseau est grave.
+- En ligne de commande : `nguba program details|stop|quarantine <fichier>` et `nguba quarantine allow <fichier>`.
 - Une alerte réseau marquée « C'est normal » reste comptée dans le rapport, revient si elle s'aggrave, et un programme non signé garde une partie de son risque.
 
 ## 1.0.0 — 26/12/2026 — Nguba pour tout le monde sur Android

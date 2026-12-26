@@ -14,7 +14,7 @@ use ferrisetw::schema_locator::SchemaLocator;
 use ferrisetw::trace::UserTrace;
 use ferrisetw::EventRecord;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -206,23 +206,7 @@ impl EtwAttribution {
     }
 }
 
-/// Chemin de l'exécutable d'un processus.
-pub fn process_image(pid: u32) -> Option<PathBuf> {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
-    // SAFETY: handle vérifié puis fermé ; tampon de taille correcte.
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if h.is_null() {
-            return None;
-        }
-        let mut buf = vec![0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len);
-        CloseHandle(h);
-        (ok != 0).then(|| PathBuf::from(String::from_utf16_lossy(&buf[..len as usize])))
-    }
-}
+pub use nguba_privacy::processes::{kill, process_image};
 
 fn is_protected(pid: u32, image: Option<&Path>) -> bool {
     if pid <= 4 || pid == std::process::id() {
@@ -232,69 +216,6 @@ fn is_protected(pid: u32, image: Option<&Path>) -> bool {
     let lower = img.to_string_lossy().to_lowercase();
     let windir = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()).to_lowercase();
     lower.starts_with(&windir) || lower.ends_with("\\explorer.exe")
-}
-
-/// Processus marqué « critique » par Windows : le tuer provoque un écran bleu
-/// (CRITICAL_PROCESS_DIED). Inconnu (accès refusé...) = considéré critique.
-pub(crate) fn is_windows_critical(pid: u32) -> bool {
-    use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessBreakOnTermination};
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION};
-    if pid <= 4 {
-        return true;
-    }
-    // SAFETY: handle vérifié puis fermé ; tampon de 4 octets attendu par l'API.
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_INFORMATION, 0, pid);
-        if h.is_null() {
-            return true;
-        }
-        let mut flag: u32 = 0;
-        let mut len = 0u32;
-        let st = NtQueryInformationProcess(h, ProcessBreakOnTermination, (&mut flag as *mut u32).cast(), 4, &mut len);
-        CloseHandle(h);
-        st < 0 || flag != 0
-    }
-}
-
-/// Le processus n'existe plus (les commandes comme `reg` durent quelques millisecondes).
-fn has_exited(pid: u32) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0};
-    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
-    // SAFETY: handle vérifié puis fermé.
-    unsafe {
-        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-        if h.is_null() {
-            return GetLastError() == ERROR_INVALID_PARAMETER;
-        }
-        let done = WaitForSingleObject(h, 0) == WAIT_OBJECT_0;
-        CloseHandle(h);
-        done
-    }
-}
-
-pub(crate) fn kill(pid: u32) -> Result<(), String> {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_TERMINATE, PROCESS_SYNCHRONIZE};
-    // Garde-fou absolu : jamais d'arrêt d'un processus vital de Windows, qui
-    // ferait planter tout l'ordinateur (écran bleu puis redémarrage).
-    if has_exited(pid) {
-        return Err("déjà terminé".into());
-    }
-    if pid == std::process::id() || is_windows_critical(pid) {
-        return Err("processus vital de Windows : non arrêté (cela ferait planter l'ordinateur)".into());
-    }
-    // SAFETY: handle vérifié puis fermé.
-    unsafe {
-        let h = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, 0, pid);
-        if h.is_null() {
-            return Err("processus introuvable ou protégé".into());
-        }
-        let ok = TerminateProcess(h, 0xC0DE);
-        WaitForSingleObject(h, 3000);
-        CloseHandle(h);
-        if ok == 0 { Err("arrêt refusé".into()) } else { Ok(()) }
-    }
 }
 
 /// Réaction à un blocage : arrêt du processus, puis quarantaine de son exécutable.

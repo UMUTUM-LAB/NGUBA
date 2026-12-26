@@ -113,7 +113,7 @@
   }
 
   function actionBtns(f) {
-    const b = [];
+    const b = [whatToDoPath(f.exe).replace(" what-btn", " primary")];
     for (const a of f.actions) {
       if (a.action === "block_program") b.push(`<button class="btn small danger" data-act='${esc(JSON.stringify(a))}'>Bloquer ${esc(f.program || "le programme")}</button>`);
       if (a.action === "block_ip") b.push(`<button class="btn small" data-act='${esc(JSON.stringify(a))}'>Bloquer l'adresse</button>`);
@@ -253,6 +253,15 @@
     }
     if (t.dataset.act) return simulate(JSON.parse(t.dataset.act));
     if (t.dataset.set) {
+      // Une alerte grave ne se classe pas « normale » par réflexe.
+      const f = ov.findings.find((x) => x.id === t.dataset.id);
+      if (t.dataset.set === "allow" && f && ["high", "critical"].includes(f.severity) && !t.dataset.confirm) {
+        t.dataset.confirm = "1";
+        t.textContent = "Oui, je connais ce programme";
+        showMsg($("#in-msg"), `Cette alerte est grave. Si vous ne connaissez pas ${f.program || "ce programme"}, choisissez plutôt « Que faire ? ».`, false);
+        return;
+      }
+      showMsg($("#in-msg"), "", false);
       try { await invoke("intel_set", { id: t.dataset.id, status: t.dataset.set }); } catch (e) { showMsg($("#in-msg"), errText(e), true); }
       load();
     }

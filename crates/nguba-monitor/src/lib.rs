@@ -10,6 +10,7 @@
 //! *après* l'écriture, donc un fichier lancé dans la milliseconde qui suit
 //! peut s'exécuter avant d'être bloqué.
 
+pub mod program;
 pub mod config;
 pub mod vault;
 pub mod winevents;

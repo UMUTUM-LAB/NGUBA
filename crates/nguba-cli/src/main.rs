@@ -125,6 +125,12 @@ enum Command {
         #[command(subcommand)]
         action: FirewallAction,
     },
+    /// Fiche d'un programme signalé : détails, arrêt, quarantaine récupérable
+    #[command(alias = "programme")]
+    Program {
+        #[command(subcommand)]
+        action: ProgramAction,
+    },
     /// Voix du propriétaire (super admin de l'assistant vocal), en administrateur
     #[command(name = "voix-proprietaire")]
     OwnerVoice {
@@ -499,6 +505,20 @@ enum ScopeAction {
 }
 
 #[derive(Subcommand)]
+enum ProgramAction {
+    /// Signature, origine, démarrage automatique, processus en cours et avis de NGUBA
+    Details {
+        path: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Arrête le programme (il pourra être relancé)
+    Stop { path: PathBuf },
+    /// Désactive son démarrage, l'arrête et le met en quarantaine (récupérable)
+    Quarantine { path: PathBuf },
+}
+
+#[derive(Subcommand)]
 enum QuarantineAction {
     /// Liste les fichiers en quarantaine
     List,
@@ -514,9 +534,13 @@ enum QuarantineAction {
     },
     /// Liste les fichiers autorisés après une restauration
     Allowed,
-    /// Autorise un programme signalé mais laissé en place : chemin du fichier, ou
-    /// SHA-256 d'un « programme à risque » du journal
-    Allow { fichier: String },
+    /// Autorise un programme signalé mais laissé en place
+    Allow {
+        fichier: PathBuf,
+        /// Refuse si le fichier n'a plus cette empreinte
+        #[arg(long)]
+        sha256: Option<String>,
+    },
     /// N'autorise plus un fichier (SHA-256) : il sera de nouveau analysé
     Disallow { sha256: String },
     /// Supprime définitivement un fichier de la quarantaine
@@ -757,6 +781,7 @@ fn run() -> Result<ExitCode> {
         Command::Privacy { action } => run_privacy(action),
         Command::Firewall { action } => run_firewall(action),
         Command::Protect { action } => run_protect(action),
+        Command::Program { action } => run_program(action),
 
         Command::OwnerVoice { action } => {
             let dir = nguba_engine::data_dir();
@@ -825,10 +850,14 @@ fn run() -> Result<ExitCode> {
                         println!("{}  {}  [{}]", a.sha256, a.path.display(), a.rules.join(", "));
                     }
                 }
-                QuarantineAction::Allow { fichier } => {
+                QuarantineAction::Allow { fichier, sha256: expected } => {
                     let data = nguba_engine::data_dir();
-                    let (sha256, path, rules) = find_reported(&data, &fichier)?;
-                    if allow_content(&data, &sha256, &path, &path, rules)? {
+                    let path = std::path::absolute(&fichier)?;
+                    let sha256 = nguba_engine::sha256_hex(&std::fs::read(&path).with_context(|| format!("lecture de {}", path.display()))?);
+                    if expected.is_some_and(|x| !x.eq_ignore_ascii_case(&sha256)) {
+                        anyhow::bail!("ce fichier a changé depuis que vous l'avez examiné : ouvrez de nouveau sa fiche");
+                    }
+                    if allow_content(&data, &sha256, &path, &path, vec!["Reconnu comme vôtre".into()])? {
                         println!("{} est autorisé. NGUBA ne le signalera plus comme programme à risque tant qu'il ne change pas.", path.display());
                     } else {
                         println!("{} était déjà autorisé.", path.display());
@@ -868,29 +897,6 @@ fn allow_content(data: &std::path::Path, sha256: &str, path: &std::path::Path, r
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(data.join("posture-forget.txt"))?;
     write!(f, "exe_sha256\t{sha256}\nexe_path\t{}\n", reported.to_string_lossy().to_lowercase())?;
     Ok(added)
-}
-
-/// Ce que l'utilisateur veut autoriser : un fichier du disque, ou l'empreinte d'un
-/// programme à risque du journal (l'interface n'envoie que des empreintes : c'est
-/// exactement le contenu signalé qui est autorisé, même si le fichier a changé depuis).
-fn find_reported(data: &std::path::Path, what: &str) -> Result<(String, PathBuf, Vec<String>)> {
-    let is_hash = what.len() == 64 && what.chars().all(|c| c.is_ascii_hexdigit());
-    if !is_hash {
-        let path = std::path::absolute(what)?;
-        let bytes = std::fs::read(&path).with_context(|| format!("lecture de {}", path.display()))?;
-        return Ok((nguba_engine::sha256_hex(&bytes), path, vec!["Autorisé à la main".into()]));
-    }
-    for name in ["events.jsonl", "events.old.jsonl"] {
-        let Ok(text) = std::fs::read_to_string(data.join(name)) else { continue };
-        for line in text.lines().rev().filter(|l| l.contains("risky_file")) {
-            let Ok(e) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-            if e["event"] == "risky_file" && e["sha256"].as_str().is_some_and(|h| h.eq_ignore_ascii_case(what)) {
-                let path = PathBuf::from(e["path"].as_str().unwrap_or_default());
-                return Ok((what.to_lowercase(), path, vec![format!("Programme à risque ({}/100)", e["score"])]));
-            }
-        }
-    }
-    anyhow::bail!("aucun programme à risque du journal n'a cette empreinte")
 }
 
 fn ago(t: Option<u64>) -> String {
@@ -1145,6 +1151,43 @@ fn run_intel(action: IntelAction) -> Result<ExitCode> {
                 println!("Programme bloqué : {p}");
             }
         }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_program(action: ProgramAction) -> Result<ExitCode> {
+    use nguba_monitor::program;
+    let full = |p: PathBuf| std::path::absolute(&p).unwrap_or(p).to_string_lossy().into_owned();
+    let done = match action {
+        ProgramAction::Details { path, json } => {
+            let data = nguba_engine::data_dir();
+            let engine = Engine::load(&data, None)?;
+            let d = program::inspect(&full(path), &data, |b| engine.scan_bytes(b).unwrap_or_default());
+            if json {
+                println!("{}", serde_json::to_string(&d)?);
+                return Ok(ExitCode::SUCCESS);
+            }
+            println!("{}\n{}\n{}", d.path, d.advice.title, d.advice.text);
+            println!("Signature : {}", d.signature_label);
+            if let Some(h) = &d.sha256 {
+                println!("SHA-256   : {h}");
+            }
+            for p in &d.processes {
+                println!("Processus : {} ({}), lancé par {}", p.name, p.pid, p.parent.as_deref().unwrap_or("un programme terminé"));
+            }
+            for e in &d.startup {
+                println!("Démarrage : {} ({}){}", e.location, e.trigger.as_deref().unwrap_or("ouverture de session"), if e.enabled { "" } else { ", désactivé" });
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
+        ProgramAction::Stop { path } => {
+            let l = program::stop(&full(path)).map_err(anyhow::Error::msg)?;
+            if l.is_empty() { vec!["Ce programme ne tourne pas.".to_string()] } else { l }
+        }
+        ProgramAction::Quarantine { path } => program::quarantine(&full(path), &nguba_engine::quarantine::Quarantine::default_dir()).map_err(anyhow::Error::msg)?,
+    };
+    for l in done {
+        println!("{l}");
     }
     Ok(ExitCode::SUCCESS)
 }

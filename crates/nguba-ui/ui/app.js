@@ -708,7 +708,7 @@ async function loadQuarantine() {
         <td class="actions"><button class="btn small" data-act="disallow" data-id="${esc(a.sha256)}">Ne plus autoriser</button></td>
       </tr>`).join("");
 }
-for (const [table, msg] of [["#q-table", "#q-msg"], ["#q-allowed-table", "#q-msg"], ["#risk-recent", "#risk-allow-msg"]]) $(table).addEventListener("click", async (ev) => {
+for (const table of ["#q-table", "#q-allowed-table"]) $(table).addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-act]");
   if (!b) return;
   // Confirmation en deux clics, sans boîte de dialogue.
@@ -720,15 +720,14 @@ for (const [table, msg] of [["#q-table", "#q-msg"], ["#q-allowed-table", "#q-msg
     return;
   }
   b.disabled = true;
-  showMsg($(msg), "Windows va vous demander l'autorisation administrateur.", false);
+  showMsg($("#q-msg"), "Windows va vous demander l'autorisation administrateur.", false);
   try {
     const out = await invoke("quarantine_action", { id: b.dataset.id, action: b.dataset.act }, 0);
-    showMsg($(msg), out || "Terminé.", false);
+    showMsg($("#q-msg"), out || "Terminé.", false);
   } catch (e) {
-    showMsg($(msg), String(e), true);
+    showMsg($("#q-msg"), String(e), true);
   }
-  await loadQuarantine();
-  if (table === "#risk-recent") renderRiskRecent();
+  loadQuarantine();
   refreshStatus();
 });
 
@@ -1660,10 +1659,10 @@ document.addEventListener("click", async (ev) => {
 function renderEvent(e) {
   if (["decoy_touched", "logon_attack", "posture_changed", "learned"].includes(e.event) && window.shieldEventHtml) {
     const h = window.shieldEventHtml(e);
-    return `<li><div class="when">${fmtDate(e.time)}</div><div class="what">${h.replace(/^<li[^>]*>/, "").replace(/<\/li>$/, "").replace(/<span class="when">[^<]*<\/span>/, "")}</div></li>`;
+    return `<li><div class="when">${fmtDate(e.time)}</div><div class="what">${h.replace(/^<li[^>]*>/, "").replace(/<\/li>$/, "").replace(/<span class="when">[^<]*<\/span>/, "")}${whatToDo(e)}</div></li>`;
   }
   if (e.event === "exploit_behavior" || e.event === "risky_file" || e.event === "files_restored" || e.event === "script_threat") {
-    return `<li><div class="when">${fmtDate(e.time)}</div><div class="what">${advEventHtml(e)}</div></li>`;
+    return `<li><div class="when">${fmtDate(e.time)}</div><div class="what">${advEventHtml(e)}${whatToDo(e)}</div></li>`;
   }
   if (e.event === "self_protection") return selfProtectionHtml(e);
   if (e.event === "behavior") {
@@ -1676,6 +1675,7 @@ function renderEvent(e) {
         <ul class="reasons">${(e.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
         ${(e.actions || []).length ? `<div class="actions">${(e.actions || []).map(esc).join(" · ")}</div>` : ""}
         ${(e.samples || []).length ? `<div class="mono">${esc(e.samples[0])}</div>` : ""}
+        ${whatToDo(e)}
       </div>
     </li>`;
   }
@@ -1687,6 +1687,7 @@ function renderEvent(e) {
         ${(e.detections || []).some((d) => d.author) ? `<span class="muted small-text">règle de ${esc([...new Set((e.detections || []).map((d) => d.author).filter(Boolean))].join(", "))}</span>` : ""}
         ${e.quarantine_id ? '<span class="tag ok">En quarantaine</span>' : ""}
         <div class="mono">${esc(e.path)}</div>
+        ${whatToDo(e)}
       </div>
     </li>`;
 }
@@ -1713,6 +1714,7 @@ async function refreshAlert() {
     setMod("self", !on ? "warn" : tp ? "bad" : "ok", !on ? "Inactive (fonctionne avec la protection en temps réel)"
       : tp ? `${tp.title || "Arrêt anormal"} le ${fmtDate(tp.time)} : protection relancée` : "Active · service verrouillé, relancé automatiquement");
     $("#behavior-alert").hidden = !b && !tp;
+    $("#ba-what").innerHTML = b ? whatToDo(b) : "";
     if (!b && tp) {
       $("#ba-title").textContent = tp.title || "Arrêt anormal de la protection";
       $("#ba-text").textContent = tp.kind === "recovered"
@@ -2235,7 +2237,7 @@ function renderStartup() {
       <td class="prog"><div class="prog-in"><span class="app-ic">${esc((e.name || "?")[0].toUpperCase())}</span><div><b>${esc(e.name)}</b><br><span class="muted small-text">${e.scope === "user" ? "cet utilisateur" : "tous les utilisateurs"}${e.trigger ? " · " + esc(e.trigger) : ""}</span></div></div></td>
       <td><span class="proto">${esc(SRC_LABEL[e.source] || e.source)}</span></td>
       <td>${e.image ? sigChip(e.signature) : "–"}</td>
-      <td class="details mono" title="${esc(e.location)}">${esc(e.command)}</td>
+      <td class="details mono" title="${esc(e.location)}">${esc(e.command)}${e.image && !(e.signature && e.signature.status === "signed") ? `<br>${whatToDoPath(e.image)}` : ""}</td>
     </tr>`).join("");
 }
 $("#pst-table").addEventListener("change", async (ev) => {
@@ -2633,7 +2635,7 @@ function renderAdvanced() {
   $("#nav-adv").textContent = alerts || "";
 
   const list = month.filter((e) => e.event !== "vault_ready" || true).slice(0, 40);
-  $("#adv-events").innerHTML = list.map((e) => `<li><div class="when">${fmtDate(e.time)}</div><div class="what">${advEventHtml(e)}</div></li>`).join("");
+  $("#adv-events").innerHTML = list.map((e) => `<li><div class="when">${fmtDate(e.time)}</div><div class="what">${advEventHtml(e)}${whatToDo(e)}</div></li>`).join("");
   $("#adv-events-empty").hidden = list.length > 0;
 }
 
@@ -2779,15 +2781,9 @@ $("#btn-risk-pick").addEventListener("click", async () => {
     $("#risk-out").innerHTML = `<div class="empty-state"><p>${esc(errText(e))}</p></div>`;
   }
 });
-/* « C'est mon programme » : autorise exactement ce contenu, sans passer par la quarantaine. */
-function riskAllowHtml(e) {
-  if (e.quarantine_id || !e.sha256) return "";
-  if (allowedHashes.has(e.sha256.toLowerCase())) return '<span class="tag ok">Autorisé par vous</span>';
-  return `<div class="actions"><button class="btn small" data-act="allow" data-id="${esc(e.sha256)}">C'est mon programme, l'autoriser</button></div>`;
-}
 function renderRiskRecent() {
   const ev = ((adv && adv.events) || []).filter((e) => e.event === "risky_file").slice(0, 20);
-  $("#risk-recent").innerHTML = ev.map((e) => `<li><span class="tag ${e.score >= 75 ? "" : "warn"}">${e.score}/100</span> <strong>${esc(baseName(e.path))}</strong> <span class="muted small-text">${fmtDate(e.time)}</span><div class="mono">${esc(dirName(e.path))}</div>${riskAllowHtml(e)}</li>`).join("");
+  $("#risk-recent").innerHTML = ev.map((e) => `<li><span class="tag ${e.score >= 75 ? "" : "warn"}">${e.score}/100</span> <strong>${esc(baseName(e.path))}</strong> <span class="muted small-text">${fmtDate(e.time)}</span><div class="mono">${esc(dirName(e.path))}</div>${allowedHashes.has(String(e.sha256 || "").toLowerCase()) ? '<span class="tag ok">Autorisé par vous</span> ' : ""}${whatToDo(e)}</li>`).join("");
   $("#risk-recent-empty").hidden = ev.length > 0;
 }
 
