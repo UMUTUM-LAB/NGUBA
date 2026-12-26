@@ -10,6 +10,7 @@
 //! *après* l'écriture, donc un fichier lancé dans la milliseconde qui suit
 //! peut s'exécuter avant d'être bloqué.
 
+pub mod program;
 pub mod config;
 pub mod vault;
 pub mod winevents;
@@ -473,7 +474,7 @@ impl Monitor {
                             path,
                             at,
                         };
-                        if let Some(verdict) = analyzer.observe(act, probe) {
+                        if let Some(mut verdict) = analyzer.observe(act, probe) {
                             let actions = match (&responder, verdict.level) {
                                 (Some(r), nguba_behavior::Level::Block) => r(&verdict),
                                 _ => vec![],
@@ -489,6 +490,10 @@ impl Monitor {
                                 let touched: Vec<vault::Touched> = mine.iter().map(|(_, _, op, path)| vault::Touched { op: op.clone(), path: path.clone() }).collect();
                                 (verdict.image.clone(), since, touched)
                             });
+                            // Rien n'a été bloqué : le journal ne doit pas annoncer « Rançongiciel bloqué ».
+                            if actions.iter().any(|a| a == ALLOWED_ACTION) {
+                                verdict.level = nguba_behavior::Level::Alert;
+                            }
                             on_event(MonitorEvent::Behavior { time: now_secs(), verdict, actions });
                             if let (Some((image, since, touched)), Some(v)) = (undo, &docs) {
                                 let rep = vault::undo_attack(&v.lock().unwrap(), &touched, since);
@@ -635,6 +640,10 @@ impl Drop for Monitor {
         self.shutdown();
     }
 }
+
+/// Texte d'action produit par le répondeur quand l'utilisateur a autorisé ce
+/// programme : rien n'est arrêté, l'activité reste signalée.
+pub const ALLOWED_ACTION: &str = "programme autorisé par vous : alerte seulement";
 
 /// Texte d'action produit par le répondeur quand il a arrêté le processus.
 pub fn killed_action(pid: u32) -> String {
@@ -837,6 +846,56 @@ mod tests {
             })
             .collect();
         assert!(lost.is_empty(), "fichiers perdus : {lost:?}");
+    }
+
+    /// Un programme autorisé qui chiffre des fichiers travaille sans être arrêté ni
+    /// défait, mais son activité reste visible dans le journal.
+    #[test]
+    fn allowed_program_is_reported_but_not_undone() {
+        let work = tempfile::tempdir().unwrap();
+        let watched = norm(&work.path().join("Documents"));
+        fs::create_dir(&watched).unwrap();
+        for i in 0..40 {
+            fs::write(watched.join(format!("doc{i}.txt")), "Bonjour, ceci est un document normal. ".repeat(50)).unwrap();
+        }
+        let cfg = vault::VaultConfig { folders: vec![watched.clone()], ..Default::default() };
+        let v = Arc::new(Mutex::new(vault::Vault::open(&work.path().join("data"), cfg).unwrap()));
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let (ev2, calls) = (events.clone(), Arc::new(std::sync::atomic::AtomicUsize::new(0)));
+        let mut opts = MonitorOptions::new(vec![watched.clone()], Duration::from_millis(300), None);
+        opts.vault = Some(v);
+        opts.attributor = Some(Arc::new(|_p: &Path| Some((4242, Some(PathBuf::from("C:/x/coffre.exe"))))));
+        let c2 = calls.clone();
+        opts.responder = Some(Arc::new(move |v: &Verdict| {
+            assert_eq!(v.level, nguba_behavior::Level::Block);
+            c2.fetch_add(1, Ordering::Relaxed);
+            vec![ALLOWED_ACTION.into()]
+        }));
+        let mon = Monitor::start(Arc::new(Engine::new().unwrap()), opts, move |e| ev2.lock().unwrap().push(e)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !events.lock().unwrap().iter().any(|e| matches!(e, MonitorEvent::VaultReady { .. })) {
+            assert!(Instant::now() < deadline, "première sauvegarde trop longue");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let mut x: u32 = 99;
+        for i in 0..40 {
+            let p = watched.join(format!("doc{i}.txt"));
+            let data: Vec<u8> = (0..2000).map(|_| { x ^= x << 13; x ^= x >> 17; x ^= x << 5; x as u8 }).collect();
+            fs::write(&p, data).unwrap();
+            fs::rename(&p, watched.join(format!("doc{i}.txt.enc"))).unwrap();
+        }
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while calls.load(Ordering::Relaxed) == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        mon.stop();
+        assert!(calls.load(Ordering::Relaxed) > 0, "chiffrement non vu");
+        let ev = events.lock().unwrap();
+        assert!(ev.iter().any(|e| matches!(e, MonitorEvent::Behavior { actions, .. } if actions.iter().any(|a| a == ALLOWED_ACTION))), "activité invisible");
+        assert!(!ev.iter().any(|e| matches!(e, MonitorEvent::Behavior { verdict, .. } if verdict.level == nguba_behavior::Level::Block)));
+        assert!(!ev.iter().any(|e| matches!(e, MonitorEvent::FilesRestored { .. })), "travail défait");
+        assert!((0..40).all(|i| watched.join(format!("doc{i}.txt.enc")).exists()));
     }
 
     #[test]

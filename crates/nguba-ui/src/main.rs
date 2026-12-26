@@ -1290,6 +1290,68 @@ async fn firewall_set(program: String, block: bool) -> Result<String, String> {
     run_admin("nguba.exe", vec!["firewall".into(), if block { "block" } else { "unblock" }.into(), admin_arg(&program)?]).await
 }
 
+/// Fiche d'un programme cité dans une alerte. `cmdline` : commande de l'alerte,
+/// pour viser la bibliothèque et non rundll32. `admin` : relit tout avec les
+/// droits administrateur (programmes et tâches des autres comptes).
+#[tauri::command]
+async fn program_details(state: State<'_, AppState>, path: String, cmdline: String, admin: bool) -> Result<serde_json::Value, String> {
+    let subject = nguba_monitor::program::subject(&path, &cmdline);
+    if admin {
+        let out = run_admin("nguba.exe", vec!["program".into(), "details".into(), admin_arg(&subject)?, "--json".into()]).await?;
+        let mut d: serde_json::Value = serde_json::from_str(&out).map_err(|_| "réponse illisible".to_string())?;
+        d["admin"] = true.into();
+        return Ok(with_network(d));
+    }
+    let engine = state.engine();
+    background(move || {
+        let d = nguba_monitor::program::inspect(&subject, &data_dir(), |b| engine.as_ref().and_then(|e| e.scan_bytes(b).ok()).unwrap_or_default());
+        serde_json::to_value(d).map(with_network).map_err(|e| e.to_string())
+    })
+    .await?
+}
+
+/// Complète la fiche avec les connexions de ses processus et le pare-feu.
+fn with_network(mut d: serde_json::Value) -> serde_json::Value {
+    let pids: Vec<u64> = d["processes"].as_array().map(|l| l.iter().filter_map(|p| p["pid"].as_u64()).collect()).unwrap_or_default();
+    let conns: Vec<_> = if pids.is_empty() { vec![] } else { nguba_net::connections::list().into_iter().filter(|c| pids.contains(&(c.pid as u64))).collect() };
+    let mut listens: Vec<u16> = conns.iter().filter(|c| c.state == "listen").map(|c| c.local_port).collect();
+    listens.sort_unstable();
+    listens.dedup();
+    let mut remotes: Vec<String> = conns.iter().filter(|c| c.remote_public).filter_map(|c| Some(format!("{}:{}", c.remote_ip?, c.remote_port?))).collect();
+    remotes.sort();
+    remotes.dedup();
+    let path = d["path"].as_str().unwrap_or_default().to_string();
+    d["listens"] = listens.into();
+    d["remotes"] = remotes.into();
+    d["blocked"] = nguba_privacy::firewall::status().blocked.iter().any(|b| b.program.eq_ignore_ascii_case(&path)).into();
+    d
+}
+
+/// `action` : stop, quarantine ou allow (`sha256` : contenu examiné par l'utilisateur).
+#[tauri::command]
+async fn program_action(path: String, action: String, sha256: Option<String>) -> Result<String, String> {
+    let p = admin_arg(&path)?;
+    let args = match (action.as_str(), sha256) {
+        ("stop", _) => vec!["program".into(), "stop".into(), p],
+        ("quarantine", _) => {
+            // Les démarrages de cet utilisateur se règlent sous son compte, qui
+            // peut différer de celui de l'administrateur.
+            background(move || {
+                for e in nguba_privacy::autoruns::list() {
+                    if e.enabled && e.can_toggle && !e.needs_admin && e.image.as_deref().is_some_and(|i| i.eq_ignore_ascii_case(&path)) {
+                        let _ = nguba_privacy::autoruns::set_enabled(&e.id, false);
+                    }
+                }
+            })
+            .await?;
+            vec!["program".into(), "quarantine".into(), p]
+        }
+        ("allow", Some(h)) if h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()) => vec!["quarantine".into(), "allow".into(), p, "--sha256".into(), h],
+        _ => return Err("Action invalide.".into()),
+    };
+    run_admin("nguba.exe", args).await
+}
+
 fn main() {
     // Reprise des réglages de l'ancienne version (CUBIC DEFENDER, jusqu'à la 0.16).
     nguba_engine::legacy::migrate_user_data();
@@ -1443,6 +1505,8 @@ fn main() {
             vault_list,
             vault_restore,
             risk_analyze,
+            program_details,
+            program_action,
             exploit_check,
             assistant::assistant_overview,
             assistant::assistant_save,

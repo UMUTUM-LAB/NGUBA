@@ -9,6 +9,7 @@
 //! - [`capability`] : historique d'accès à la caméra et au micro (registre
 //!   CapabilityAccessManager de Windows).
 //! - [`signature`] : signature numérique Authenticode (fichier ou catalogue).
+//! - [`processes`] : programmes en cours, leur commande et leur origine.
 //! - [`firewall`] : blocage d'un programme par le pare-feu Windows.
 
 pub mod autoruns;
@@ -16,6 +17,7 @@ pub mod capability;
 pub mod dnsmap;
 pub mod firewall;
 pub mod lnk;
+pub mod processes;
 #[cfg(windows)]
 pub(crate) mod reg;
 pub mod signature;

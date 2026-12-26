@@ -99,6 +99,19 @@ const DEV_ROOTS: &[&str] = &[
     "choco.exe", "winget.exe", "scoop.exe", "npm.exe", "yarn.exe", "pnpm.exe", "vctip.exe", "sqlwriter.exe",
 ];
 
+/// Le programme ou sa commande nomme-t-il ARTEX ou une passerelle d'IA citée
+/// par le FBI ? Le nom doit être un mot entier : « Microsoft.St**artEx**periencesApp »,
+/// lancé par Windows plusieurs fois par jour, n'a rien à voir avec ARTEX.
+/// `child` et `cmd` sont en minuscules.
+pub fn names_attack_framework(child: &str, cmd: &str) -> bool {
+    let word = |w: &str| {
+        cmd.match_indices(w).any(|(i, _)| {
+            !cmd[..i].ends_with(char::is_alphanumeric) && (w.ends_with('/') || !cmd[i + w.len()..].starts_with(char::is_alphabetic))
+        })
+    };
+    child.starts_with("artex") || word("artex") || word("norma/") || word("new-api") || cmd.contains("cliproxyapi")
+}
+
 /// Commande de reconnaissance : renvoie sa famille.
 pub fn recon_kind(image: &str, cmdline: &str) -> Option<&'static str> {
     let b = base(image);
@@ -565,7 +578,7 @@ impl Correlator {
                 format!("« {child} » ouvre un tunnel qui permet à un attaquant extérieur de piloter cet ordinateur ou de passer par lui pour atteindre votre réseau (Chisel, frp, SoftEther : outils listés par le FBI dans les attaques ARTEX)."),
             ));
         }
-        if (has("artex") || has("norma/") || has("cliproxyapi") || has("new-api") || child.starts_with("artex")) && self.fire("agentic_framework", group, now) {
+        if names_attack_framework(&child, &cmd) && self.fire("agentic_framework", group, now) {
             out.push(mk(
                 "agentic_framework",
                 Severity::Haute,
@@ -808,5 +821,17 @@ mod tests {
         assert!(secret_kinds("netsh wlan show profile name=x key=clear").contains("wifi"));
         assert!(secret_kinds("findstr /si password *.xml").contains("password_search"));
         assert!(secret_kinds("notepad readme.txt").is_empty());
+    }
+
+    #[test]
+    fn windows_start_feed_is_not_artex() {
+        // Application de Windows 11 relevée huit fois sur un vrai PC.
+        let cmd = r#""c:\program files\windowsapps\microsoft.startexperiencesapp_1.398.10.0_x64__8wekyb3d8bbwe\microsoftstartfeedprovider\microsoftstartfeedprovider.exe" -embedding"#;
+        assert!(!names_attack_framework("microsoftstartfeedprovider.exe", cmd));
+        assert!(!names_attack_framework("certreq.exe", "certreq.exe -renew-api-cert"));
+        for c in ["c:\\t\\artex.exe serve", "./artex-enrich", "python run.py --ua artex/2.1", "node new-api/server.js", "docker run cliproxyapi", "curl -a norma/1.0"] {
+            assert!(names_attack_framework("x.exe", c), "{c}");
+        }
+        assert!(names_attack_framework("artexd.exe", ""));
     }
 }

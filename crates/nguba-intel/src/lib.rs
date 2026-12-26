@@ -111,8 +111,11 @@ impl Context for LiveContext<'_> {
         if !p.is_absolute() {
             return None;
         }
-        let s = nguba_privacy::signature::check_cached(p);
-        Some(s.is_trusted())
+        match nguba_privacy::signature::check_cached(p) {
+            // Fichier illisible (application du Microsoft Store...) : inconnu, pas « non signé ».
+            nguba_privacy::signature::Signature::Error { .. } => None,
+            s => Some(s.is_trusted()),
+        }
     }
 }
 
@@ -162,6 +165,8 @@ pub enum Kind {
     NewPort,
     NewListener,
     UntrustedLocation { place: String },
+    /// Outil de Windows qui sert à lancer autre chose (rundll32...) et parle à Internet.
+    ToolOnline,
     DgaDomain { score: u8 },
     DnsTunnel { subdomains: usize },
     DynDns,
@@ -183,6 +188,7 @@ impl Kind {
             Kind::NewPort => "new_port",
             Kind::NewListener => "new_listener",
             Kind::UntrustedLocation { .. } => "untrusted_location",
+            Kind::ToolOnline => "tool_online",
             Kind::DgaDomain { .. } => "dga_domain",
             Kind::DnsTunnel { .. } => "dns_tunnel",
             Kind::DynDns => "dyndns",
@@ -320,6 +326,21 @@ const BROWSERS: &[&str] = &["chrome.exe", "msedge.exe", "firefox.exe", "opera.ex
 const ADMIN_PORTS: &[u16] = &[445, 139, 135, 5985, 5986, 3389, 22, 23, 5900];
 /// Fenêtre d'observation des déplacements latéraux.
 const LATERAL_WINDOW: u64 = 600;
+/// Outils de Windows qui exécutent le code d'un autre fichier : leur propre
+/// signature ne prouve rien, et ils n'ont presque jamais besoin d'Internet.
+const PROXY_TOOLS: &[&str] = &["rundll32.exe", "regsvr32.exe", "mshta.exe", "wscript.exe", "cscript.exe", "installutil.exe", "regasm.exe", "regsvcs.exe"];
+const MICROSOFT_ASN: u32 = 8075;
+/// Réseaux de Microsoft et d'Akamai, qui distribue ses mises à jour.
+const ROUTINE_ASN: &[u32] = &[MICROSOFT_ASN, 20940, 16625, 33905];
+
+/// Programme signé qui
+/// change simplement de serveur chez Microsoft : le pays n'apprend rien. Les
+/// autres contrôles (listes de blocage, ports, régularité) restent actifs.
+fn routine_move(name: &str, signed: Option<bool>, asn: Option<u32>, port: u16) -> bool {
+    signed == Some(true) && matches!(port, 80 | 443) && asn.is_some_and(|a| ROUTINE_ASN.contains(&a))
+        && !PROXY_TOOLS.contains(&name) && !matches!(name, "powershell.exe" | "pwsh.exe" | "cmd.exe" | "msbuild.exe" | "certutil.exe" | "bitsadmin.exe")
+}
+
 const WEB_PORTS: &[u16] = &[80, 443, 53, 853, 123, 8080, 8443, 5228, 5223, 3478, 19302];
 const MAIL_APPS: &[&str] = &["outlook.exe", "thunderbird.exe", "hxoutlook.exe", "olk.exe", "mailbird.exe", "em client.exe", "mailclient.exe"];
 
@@ -580,10 +601,9 @@ impl Engine {
         let key = format!("{}|{}|{}", kind.tag(), exe.map(|e| e.to_ascii_lowercase()).unwrap_or_default(), target);
         let id = short_id(&key);
         if let Some(f) = self.state.findings.iter_mut().find(|f| f.id == id) {
-            if f.status == Status::Allowed {
-                return None;
-            }
-            let reopened = f.status == Status::Acknowledged && severity > f.severity;
+            // Jugée normale par l'utilisateur : plus d'alerte, sauf si elle devient plus
+            // grave ; elle reste comptée, donc visible dans le rapport.
+            let reopened = f.status != Status::Open && severity > f.severity;
             f.last_seen = now;
             f.count += 1;
             if severity > f.severity {
@@ -842,11 +862,16 @@ impl Engine {
                     out.extend(self.raise(now, Kind::UntrustedLocation { place: place.into() }, sev, 65, Some(&c.exe), Some((rip, &rep)), Some(rport), None, signed));
                 }
             }
+            // Outil de Windows détournable : c'est le code qu'il a chargé qui parle.
+            if PROXY_TOOLS.contains(&lname.as_str()) {
+                let sev = if rep.asn == Some(MICROSOFT_ASN) { Severity::Low } else { Severity::Medium };
+                out.extend(self.raise(now, Kind::ToolOnline, sev, 50, Some(&c.exe), Some((rip, &rep)), Some(rport), None, None));
+            }
             // Nouveautés (après apprentissage, hors navigateurs).
             if let Some((first, samples, port_known, country_known)) = before {
                 let mature = !learning && now.saturating_sub(first) > PROGRAM_GRACE_SECS && samples >= 60;
                 if mature && !BROWSERS.contains(&lname.as_str()) {
-                    if country_known == Some(false) {
+                    if country_known == Some(false) && !routine_move(&lname, self.signed(ctx, &c.exe), rep.asn, rport) {
                         let cc = rep.country.clone().unwrap_or_default();
                         let signed = self.signed(ctx, &c.exe);
                         let sev = if signed == Some(false) { Severity::Medium } else { Severity::Low };
@@ -1034,6 +1059,15 @@ impl Engine {
             .values()
             .map(|p| {
                 let mine: Vec<&Finding> = self.state.findings.iter().filter(|f| f.status == Status::Open && f.exe.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(&p.exe))).collect();
+                // Un programme non signé garde une partie de son risque quand une alerte
+                // grave a été jugée normale : on peut se tromper en cliquant.
+                let kept: u32 = self
+                    .state
+                    .findings
+                    .iter()
+                    .filter(|f| f.status == Status::Allowed && f.severity >= Severity::High && f.signed != Some(true) && f.exe.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(&p.exe)))
+                    .map(|f| f.severity.weight() / 3)
+                    .sum();
                 let mut countries: Vec<(String, u32)> = p.countries.iter().map(|(k, v)| (k.clone(), *v)).collect();
                 countries.sort_by_key(|c| std::cmp::Reverse(c.1));
                 countries.truncate(8);
@@ -1043,7 +1077,7 @@ impl Engine {
                 ProgramView {
                     name: p.name.clone(),
                     exe: p.exe.clone(),
-                    risk: mine.iter().map(|f| f.severity.weight()).sum::<u32>().min(100),
+                    risk: (mine.iter().map(|f| f.severity.weight()).sum::<u32>() + kept).min(100),
                     findings: mine.len(),
                     countries,
                     ports,
@@ -1212,6 +1246,16 @@ mod tests {
         let id = bl.id.clone();
         assert!(e.set_status(&id, Status::Allowed));
         assert!(e.observe(&Observation { time: 1010, ..obs }, &Fake).iter().all(|f| f.id != id));
+        // Elle reste comptée, et le programme non signé garde une partie de son risque.
+        let f = e.state.findings.iter().find(|f| f.id == id).unwrap();
+        assert_eq!((f.count, f.last_seen, f.status), (3, 1010, Status::Allowed));
+        let risk = |e: &Engine| e.overview(1010).programs.iter().find(|p| p.name == "a.exe").unwrap().risk;
+        assert_eq!(risk(&e), 0, "signé : l'avis de l'utilisateur suffit");
+        e.state.findings.iter_mut().find(|f| f.id == id).unwrap().signed = Some(false);
+        let kept = risk(&e);
+        assert!(kept > 0);
+        assert!(e.set_status(&id, Status::Open));
+        assert!(risk(&e) > kept);
     }
 
     #[test]
@@ -1346,5 +1390,25 @@ mod tests {
         assert_eq!(l.state.findings.len(), e.state.findings.len());
         assert_eq!(untrusted_place(r"C:\Users\a\AppData\Roaming\evil.exe"), Some("le dossier AppData\\Roaming"));
         assert_eq!(untrusted_place(r"C:\Users\a\AppData\Roaming\Zoom\bin\zoom.exe"), None);
+    }
+
+    #[test]
+    fn microsoft_moving_servers_is_routine_but_tools_are_not() {
+        assert!(routine_move("onedrive.exe", Some(true), Some(8075), 443));
+        // Non signé, éditeur inconnu, autre réseau, autre port, outil détournable : toujours signalé.
+        assert!(!routine_move("onedrive.exe", Some(false), Some(8075), 443));
+        assert!(!routine_move("onedrive.exe", None, Some(8075), 443));
+        assert!(!routine_move("onedrive.exe", Some(true), Some(64500), 443));
+        assert!(!routine_move("onedrive.exe", Some(true), Some(8075), 4444));
+        assert!(!routine_move("powershell.exe", Some(true), Some(8075), 443));
+    }
+
+    #[test]
+    fn rundll32_on_the_internet_is_reported() {
+        let mut e = Engine::new(0);
+        let f = e.observe(&Observation { time: LEARNING_SECS + 10, conns: vec![conn("rundll32.exe", [203, 0, 113, 9], 443, 50000)], dns: vec![] }, &Fake);
+        assert!(f.iter().any(|f| f.kind.tag() == "tool_online" && f.severity == Severity::Medium), "{f:?}");
+        let f = e.observe(&Observation { time: LEARNING_SECS + 20, conns: vec![conn("rundll32.exe", [192, 168, 1, 9], 443, 50001)], dns: vec![] }, &Fake);
+        assert!(f.iter().all(|f| f.kind.tag() != "tool_online"));
     }
 }

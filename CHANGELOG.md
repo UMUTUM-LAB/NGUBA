@@ -3,7 +3,9 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## 1.1.0 — 27/12/2026 — Verrou de Nguba sur Android
+## 1.1.0 — 27/12/2026 — Verrou sur Android, moins de fausses alertes sur PC
+
+### Android
 
 - **Verrou à l'ouverture** : un code ou un mot de passe d'au moins 6 caractères, et l'empreinte sur Android 10 ou plus récent. Il est redemandé tout de suite, après 1 minute ou après 5 minutes passées hors de Nguba.
 - **La surveillance continue** quand Nguba est verrouillée. « Urgence » et « SOS » restent accessibles sans le code.
@@ -11,6 +13,23 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - **Code oublié** : le verrou peut être enlevé 24 heures après la demande, avec le code du téléphone. Une notification prévient aussitôt le propriétaire, et ouvrir Nguba annule la demande.
 - **Contenu caché** dans la liste des applications récentes quand le verrou est actif, et le bouton « Je la connais » n'apparaît plus dans les notifications.
 - **Limite** : le verrou n'empêche pas de désinstaller Nguba. Un code sur le téléphone reste nécessaire.
+
+### PC : moins de fausses alertes, d'après un vrai rapport
+
+- **Fausse alerte ARTEX supprimée** : l'application de Windows « Microsoft.StartExperiencesApp » contient par hasard les lettres « artex ». Le nom doit maintenant être un mot entier. Les anciennes fausses alertes disparaissent aussi du rapport imprimable et du risque des applications.
+- Un fichier de réglages d'agent d'IA qui cite seulement « claude » et des commandes n'est plus signalé comme contenant des « consignes cachées ». Une vraie consigne détournée l'est toujours, et le rapport indique le fichier concerné.
+- Déplacer beaucoup de fichiers avec l'Explorateur n'est plus pris pour un rançongiciel. Un fichier chiffré puis déplacé reste reconnu.
+- Un programme signé qui change seulement de serveur chez Microsoft ou Akamai (ports 80 et 443) ne crée plus d'alerte « première fois vers ce pays ». Un fichier illisible n'est plus considéré comme « non signé ».
+- **Nouvelle alerte** : un outil de Windows qui lance le code d'un autre fichier (rundll32, regsvr32, mshta, wscript...) et communique avec Internet est signalé, avec ce qu'il faut vérifier.
+- **Nouvelle alerte** : une bibliothèque au nom tiré au sort lancée par rundll32 (`...\qNxeSN\qNxeSN.dll,qNxeSN`) est signalée à son lancement, et dès le démarrage de la protection si elle est installée dans une tâche planifiée, un service ou une clé de démarrage. L'analyse rapide examine aussi ces démarrages automatiques, et l'écran « Démarrage » montre la bibliothèque et sa signature au lieu de rundll32.
+
+- **Publiciel Neoreklami reconnu** (aussi nommé BPlug, Mikey ou Occamy) : par l'empreinte exacte du fichier, et par sa famille quand le même programme est recompilé sous un autre nom.
+- **Programme autorisé** : un programme sorti de quarantaine qui chiffre des fichiers n'était déjà plus arrêté, mais le journal annonçait encore « Rançongiciel bloqué » à tort. Il indique maintenant « Comportement suspect », avec la mention « programme autorisé par vous ». Un programme modifié est de nouveau surveillé comme un inconnu.
+- **« Que faire ? » sur chaque alerte** : une fiche dit qui a signé le programme, quand il est arrivé, ce qui le lance, s'il tourne, à quoi il est connecté, et donne un avis clair. Derrière rundll32, elle vise la bibliothèque réellement exécutée.
+- **Boutons d'action** : mettre en quarantaine (son démarrage est désactivé et il est arrêté d'abord ; tout est récupérable), arrêter, couper d'Internet, ou « C'est mon programme ». Les fichiers de Windows, de Microsoft et de Nguba sont refusés. La suppression définitive reste dans la quarantaine, avec confirmation.
+- « C'est normal » demande une confirmation quand l'alerte réseau est grave.
+- En ligne de commande : `nguba program details|stop|quarantine <fichier>` et `nguba quarantine allow <fichier>`.
+- Une alerte réseau marquée « C'est normal » reste comptée dans le rapport, revient si elle s'aggrave, et un programme non signé garde une partie de son risque.
 
 ## 1.0.0 — 26/12/2026 — Nguba pour tout le monde sur Android
 

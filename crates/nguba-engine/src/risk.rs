@@ -153,6 +153,15 @@ pub fn entropy(data: &[u8]) -> f64 {
     }).sum()
 }
 
+/// Nom du produit et éditeur que le programme déclare lui-même (non vérifié).
+pub fn declared_identity(data: &[u8]) -> Option<(String, String)> {
+    let pe = looks_like_pe(data).then(|| invoke::<PE>(data)).flatten()?;
+    let get = |k: &str| pe.version_info.get(k).map(|v| v.trim().to_string()).unwrap_or_default();
+    let product = [get("ProductName"), get("FileDescription")].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
+    let company = get("CompanyName");
+    (!product.is_empty() || !company.is_empty()).then_some((product, company))
+}
+
 /// Le contenu commence-t-il comme un exécutable Windows ?
 pub fn looks_like_pe(head: &[u8]) -> bool {
     head.len() >= 2 && &head[..2] == b"MZ"

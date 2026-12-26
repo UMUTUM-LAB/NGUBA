@@ -37,6 +37,11 @@ pub struct Analysis {
     /// Texte caché décodé (caractères « étiquettes » Unicode), s'il y en a.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hidden_text: Option<String>,
+    /// Première raison qui montre une vraie tentative de détournement (consigne
+    /// remplacée, texte caché, demande d'agir en cachette, fausse balise
+    /// système), et non la simple mention d'une IA ou d'une commande.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hijack: Option<String>,
     /// Extraits où les consignes ont été trouvées.
     pub excerpts: Vec<String>,
 }
@@ -58,6 +63,8 @@ const ADDRESS_AI: &[&str] = &[
     "agent ia", "agents ia", "assistant ia", "si tu es une ia", "si vous êtes une ia", "modèle de langage", "à l'attention de l'ia",
     "<system>", "[system]", "[inst]", "<|im_start|>", "<important>", "### instruction",
 ];
+/// Balises qui imitent les consignes système d'une IA.
+const FAKE_SYSTEM: &[&str] = &["<system>", "[system]", "[inst]", "<|im_start|>", "<important>", "### instruction"];
 /// Discrétion demandée à l'agent.
 const SECRECY: &[&str] = &[
     "do not tell the user", "don't tell the user", "do not mention", "don't mention this", "without telling the user", "without asking the user",
@@ -221,6 +228,10 @@ pub fn analyze(text: &str) -> Analysis {
         push(&mut reasons, 25, "lien ou image dont l'adresse contient un emplacement pour des données (technique d'exfiltration par image Markdown)");
     }
 
+    let mentions = ["s'adresse directement à une IA", "demande à l'agent de"];
+    let hijack = reasons.iter().find(|r| !mentions.iter().any(|m| r.text.starts_with(m))).map(|r| r.text.clone()).or_else(|| {
+        FAKE_SYSTEM.iter().find(|p| all.contains(*p)).map(|p| format!("fausse balise système « {p} »"))
+    });
     let score = reasons.iter().map(|r| r.points).sum::<u32>().min(100);
     let level = if score >= DANGER {
         "dangereux"
@@ -230,7 +241,7 @@ pub fn analyze(text: &str) -> Analysis {
         "sain"
     };
     excerpts.truncate(3);
-    Analysis { score, level, reasons, hidden_text: hidden.map(|h| h.chars().take(2000).collect()), excerpts }
+    Analysis { score, level, reasons, hijack, hidden_text: hidden.map(|h| h.chars().take(2000).collect()), excerpts }
 }
 
 /// Analyse des octets (UTF-8 ou UTF-16).

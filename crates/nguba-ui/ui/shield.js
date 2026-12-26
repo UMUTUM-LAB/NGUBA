@@ -37,7 +37,7 @@
     if (e.event === "exploit_behavior") {
       const who = e.culprit ? baseName(e.culprit) : baseName(e.image);
       return `<li data-sev="${esc(e.severity)}">${when}<span class="tag">${esc(RULE_LABEL[e.rule] || e.rule)}</span> <strong>${esc(e.title)}</strong> <span class="muted small-text">${esc(e.mitre || "")}</span>
-        <p>${esc(e.explanation)}</p><div class="mono">${esc(who)} · ${esc(baseName(e.parent_image) || "?")} → ${esc(baseName(e.image))}${e.cmdline ? " · " + esc(e.cmdline.slice(0, 200)) : ""}</div>${acts}</li>`;
+        <p>${esc(e.explanation)}</p><div class="mono">${esc(who)} · ${esc(baseName(e.parent_image) || "?")} → ${esc(baseName(e.image))}${e.cmdline ? " · " + esc(e.cmdline.slice(0, 200)) : ""}</div>${acts}${whatToDo(e)}</li>`;
     }
     if (e.event === "decoy_touched") {
       return `<li data-sev="${esc(e.severity)}">${when}<span class="tag">Piège déclenché</span> <strong>${esc(e.title)}</strong><p>${esc(e.explanation)}</p><div class="mono">${esc(e.image)} → ${esc(e.path)}</div>${acts}</li>`;
