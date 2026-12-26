@@ -350,6 +350,7 @@ fn score(st: &ActorState, canary_hit: u32, gone: &HashMap<PathBuf, Instant>) -> 
         let e = ext_of(p)?;
         (is_gone(&p.with_extension("")) && !COMMON_EXT.contains(&e.as_str()) && !ARCHIVE_EXT.contains(&e.as_str())).then_some(e)
     };
+    let written: HashSet<&Path> = st.events.iter().filter(|e| matches!(e.op, FileOp::Write | FileOp::Create)).map(|e| e.path.as_path()).collect();
     let (mut hit, mut paired, mut fresh) = (0usize, 0usize, 0usize);
     for (p, (op, pr)) in &last {
         if victims.contains(p) {
@@ -357,6 +358,12 @@ fn score(st: &ActorState, canary_hit: u32, gone: &HashMap<PathBuf, Instant>) -> 
             let was_text = matches!(op, FileOp::Rename { from } if pr.entropy > 7.2 && ext_of(from).is_some_and(|e| LOW_ENTROPY_EXT.contains(&e.as_str())) && !ext_of(p).is_some_and(|e| ARCHIVE_EXT.contains(&e.as_str())));
             // Le même fichier sous son ancien nom ne compte qu'une fois.
             let counted = matches!(op, FileOp::Rename { from } if last.get(from.as_path()).is_some_and(|(_, b)| odd(from, b)));
+            // Simple déplacement (même nom, autre dossier) d'un fichier que le
+            // programme n'a pas écrit : son contenu était déjà ainsi.
+            let moved = matches!(op, FileOp::Rename { from } if from.file_name() == p.file_name() && !written.contains(from.as_path()) && !written.contains(p));
+            if moved {
+                continue;
+            }
             hit += (!counted && (odd(p, pr) || pr.blanked || was_text)) as usize;
         } else if (odd(p, pr) && is_gone(p)) || (pr.entropy > 7.2 && copy_ext(p).is_some()) {
             paired += 1;

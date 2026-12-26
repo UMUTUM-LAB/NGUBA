@@ -1,0 +1,22 @@
+/* Fiche d'un programme signalé, avec les actions possibles. */
+.pg-box { width: min(720px, 94vw); }
+.pg-box h2 { margin: 0; overflow-wrap: anywhere; }
+.pg-head { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
+.pg-path { margin: 4px 0 14px; overflow-wrap: anywhere; user-select: text; }
+.pg-box .msg { white-space: pre-line; margin: 0 0 12px; }
+.pg-advice { --pc: var(--muted); border: 1px solid color-mix(in srgb, var(--pc) 45%, var(--line)); background: color-mix(in srgb, var(--pc) 10%, transparent); border-radius: var(--radius); padding: 12px 14px; }
+.pg-advice[data-v="danger"] { --pc: var(--bad); } .pg-advice[data-v="suspect"] { --pc: var(--warn); } .pg-advice[data-v="ok"] { --pc: var(--ok); }
+.pg-advice strong { color: var(--pc); } .pg-advice[data-v="unknown"] strong { color: var(--text); }
+.pg-advice p { margin: 4px 0 0; line-height: 1.5; }
+.pg-acts { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
+.pg-act { display: flex; align-items: center; gap: 14px; }
+.pg-act .btn { flex: 0 0 210px; justify-content: center; }
+.pg-act small { color: var(--muted); line-height: 1.4; }
+.pg-facts { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: 13px; }
+.pg-facts dt { color: var(--muted); }
+.pg-facts dd { margin: 0; overflow-wrap: anywhere; user-select: text; line-height: 1.45; }
+.pg-facts dd + dd { grid-column: 2; }
+.pg-facts ul { margin: 0; padding-left: 16px; }
+.pg-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
+.what-btn { margin-top: 8px; }
+@media (max-width: 620px) { .pg-facts { grid-template-columns: 1fr; gap: 2px; } .pg-facts dd { margin-bottom: 8px; } .pg-act { flex-direction: column; align-items: stretch; gap: 4px; } .pg-act .btn { flex-basis: auto; } }

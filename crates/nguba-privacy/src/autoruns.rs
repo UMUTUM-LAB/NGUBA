@@ -51,6 +51,11 @@ pub fn approved_value(enabled: bool, now: u64) -> Vec<u8> {
     v
 }
 
+/// Bibliothèque lancée par rundll32 ou regsvr32, si son chemin est complet.
+fn hosted(cmd: &str) -> Option<String> {
+    nguba_behavior::exploit::hosted_library(cmd).map(|(l, _)| l).filter(|l| l.contains(['\\', '/']))
+}
+
 /// Exécutable d'une ligne de commande ou d'un ImagePath de service.
 pub fn command_image(cmd: &str, system_root: &str) -> Option<String> {
     let mut cmd = cmd.trim().to_string();
@@ -72,6 +77,10 @@ pub fn command_image(cmd: &str, system_root: &str) -> Option<String> {
             None => cmd.split(' ').next()?.to_string(),
         }
     };
+    // rundll32 ou regsvr32 : le vrai programme est la bibliothèque lancée.
+    if let Some(lib) = hosted(&cmd) {
+        return Some(lib);
+    }
     let path = path.trim().to_string();
     (!path.is_empty()).then_some(path)
 }
@@ -121,6 +130,16 @@ pub fn parse_tasks_xml(xml: &str) -> Vec<Entry> {
         } else {
             "autre"
         };
+        // Plusieurs horaires et le compte SYSTEM : fréquents chez les programmes
+        // qui veulent être relancés quoi qu'il arrive.
+        let times = trig.matches("<CalendarTrigger").count();
+        let mut trigger = trigger.to_string();
+        if times > 1 {
+            trigger = if trigger == "horaire" { format!("{times} horaires") } else { format!("{trigger} et {times} horaires") };
+        }
+        if tag(body, "UserId").is_some_and(|u| u.trim() == "S-1-5-18") {
+            trigger.push_str(", compte SYSTEM");
+        }
         let full = if args.is_empty() { command.clone() } else { format!("{command} {args}") };
         out.push(Entry {
             id: format!("task|{path}"),
@@ -128,12 +147,12 @@ pub fn parse_tasks_xml(xml: &str) -> Vec<Entry> {
             scope: "machine".into(),
             location: path.clone(),
             name: crate::file_name(&path),
-            image: command_image(&command, r"C:\Windows").or(Some(command.clone())).filter(|s| !s.is_empty()),
+            image: hosted(&full).or_else(|| command_image(&command, r"C:\Windows")).or(Some(command.clone())).filter(|s| !s.is_empty()),
             command: full,
             enabled,
             can_toggle: true,
             needs_admin: true,
-            trigger: Some(trigger.into()),
+            trigger: Some(trigger),
         });
     }
     out
@@ -398,6 +417,19 @@ mod tests {
         assert_eq!(t[0].trigger.as_deref(), Some("ouverture de session"));
         assert_eq!(t[0].command, r"C:\Program Files (x86)\Google\Update\GoogleUpdate.exe /ua & /installsource scheduler");
         assert_eq!(t[0].image.as_deref(), Some(r"C:\Program Files (x86)\Google\Update\GoogleUpdate.exe"));
+        // Tâche réelle d'un publiciel (Neoreklami) : la bibliothèque, pas rundll32.
+        let xml = format!(
+            r#"<!-- \qNxeSN -->
+<Task version="1.2"><RegistrationInfo><URI>\qNxeSN</URI></RegistrationInfo>
+<Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+<Settings><Enabled>true</Enabled></Settings><Triggers>{}<BootTrigger><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></BootTrigger></Triggers>
+<Actions Context="Author"><Exec><Command>C:\WINDOWS\system32\rundll32.exe</Command><Arguments>"C:\Program Files (x86)\qNxeSN\qNxeSN.dll",qNxeSN</Arguments></Exec></Actions></Task>"#,
+            "<CalendarTrigger><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>".repeat(24)
+        );
+        let t = &parse_tasks_xml(&xml)[0];
+        assert_eq!(t.image.as_deref(), Some(r"C:\Program Files (x86)\qNxeSN\qNxeSN.dll"));
+        assert_eq!(t.trigger.as_deref(), Some("démarrage de Windows et 24 horaires, compte SYSTEM"));
+        assert_eq!(nguba_behavior::exploit::disguised_library(&t.command), t.image);
         let utf16: Vec<u8> = "<!-- \\A -->".encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
         assert_eq!(decode_output(&utf16), "<!-- \\A -->");
     }

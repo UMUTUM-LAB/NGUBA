@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="bases.css">
   <link rel="stylesheet" href="netmap.css">
   <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="program.css">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -157,6 +158,7 @@
       <div class="alert" id="behavior-alert" hidden>
         <strong id="ba-title"></strong>
         <span id="ba-text"></span>
+        <span id="ba-what"></span>
         <button class="link" id="ba-more">Voir le journal</button>
       </div>
 
@@ -291,7 +293,7 @@
       </table>
       <div id="q-allowed" hidden>
         <h2>Fichiers autorisés</h2>
-        <p class="muted">Vous les avez sortis de quarantaine. Un fichier modifié est de nouveau analysé.</p>
+        <p class="muted">Vous les avez sortis de quarantaine ou reconnus comme vôtres. Un fichier modifié est de nouveau analysé : après une nouvelle version, il faut l'autoriser de nouveau.</p>
         <table class="table" id="q-allowed-table">
           <thead><tr><th>Date</th><th>Emplacement</th><th>Accusé de</th><th></th></tr></thead>
           <tbody></tbody>
@@ -1394,6 +1396,16 @@
 </main>
   <div class="va-float" id="va-float" hidden><div class="va-float-orb"></div><div><small id="va-float-heard"></small><p id="va-float-say"></p></div></div>
 
+  <div class="in-modal" id="pg-modal" hidden>
+    <div class="in-modal-box pg-box card" role="dialog" aria-modal="true" aria-labelledby="pg-title">
+      <h2 id="pg-title">–</h2>
+      <p class="mono muted small-text pg-path" id="pg-path"></p>
+      <p class="msg" id="pg-msg" hidden></p>
+      <div id="pg-body"></div>
+      <div class="pg-foot"><button class="btn small ghost" id="pg-admin" hidden title="Montre aussi les programmes et les tâches des autres comptes de Windows">Tout voir (administrateur)</button><button class="btn small" id="pg-close">Fermer</button></div>
+    </div>
+  </div>
+
   <div class="in-modal" id="in-modal" hidden>
     <div class="in-modal-box card" role="dialog" aria-modal="true" aria-labelledby="in-m-title">
       <span class="sim-tag">SIMULATION · rien n'a été modifié</span>
@@ -1408,6 +1420,7 @@
   </div>
   <script src="world.js"></script>
   <script src="app.js"></script>
+  <script src="program.js"></script>
   <script src="intel.js"></script>
   <script src="bases.js"></script>
   <script src="netmap.js"></script>

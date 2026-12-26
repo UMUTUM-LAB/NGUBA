@@ -163,6 +163,19 @@ pub fn explain(kind: &Kind, c: &Ctx) -> (String, Explanation, Option<Attack>) {
             },
             attack("T1205", "Porte d'entrée réseau (écoute)"),
         ),
+        Kind::ToolOnline => (
+            format!("{p} communique avec Internet"),
+            Explanation {
+                what: format!("{p} est connecté à {r}. Cet outil de Windows sert à lancer le code d'un autre fichier."),
+                why: "Les pirates s'en servent pour cacher un programme malveillant derrière un nom de Windows. Sa signature Microsoft ne dit rien du fichier qu'il a lancé.".into(),
+                benign: "Un pilote (imprimante, carte graphique) ou un logiciel installé qui passe par cet outil.".into(),
+                todo: vec![
+                    format!("Ouvrez le Gestionnaire des tâches > Détails, affichez la colonne « Ligne de commande » et regardez quel fichier {p} a lancé."),
+                    "Si ce fichier est dans un dossier de l'utilisateur ou vous est inconnu, bloquez le programme et lancez une analyse complète.".into(),
+                ],
+            },
+            attack("T1218", "Exécution par un outil signé de Windows"),
+        ),
         Kind::UntrustedLocation { place } => (
             format!("{p}, non signé et lancé depuis {place}, accède à Internet"),
             Explanation {
@@ -270,6 +283,7 @@ mod tests {
             Kind::NewCountry { country: "NL".into() },
             Kind::NewPort,
             Kind::NewListener,
+            Kind::ToolOnline,
             Kind::UntrustedLocation { place: "Téléchargements".into() },
             Kind::DgaDomain { score: 80 },
             Kind::DnsTunnel { subdomains: 30 },

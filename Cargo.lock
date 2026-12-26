@@ -3692,6 +3692,7 @@ dependencies = [
 name = "nguba-intel"
 version = "1.0.0"
 dependencies = [
+ "nguba-behavior",
  "nguba-net",
  "nguba-osint",
  "nguba-privacy",
@@ -3776,6 +3777,7 @@ name = "nguba-privacy"
 version = "1.0.0"
 dependencies = [
  "ferrisetw",
+ "nguba-behavior",
  "serde",
  "serde_json",
  "tempfile",

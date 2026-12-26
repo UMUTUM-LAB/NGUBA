@@ -825,6 +825,41 @@ jobs:
           if (Get-Process -Id $r.ProcessId -ErrorAction SilentlyContinue) { throw "commande à distance non arrêtée" }
           Write-Host "Intrusion OK"
 
+      - name: Fiche d'un programme et quarantaine récupérable (tâche SYSTEM et rundll32)
+        shell: pwsh
+        run: |
+          # Même montage que le publiciel Neoreklami : une bibliothèque au nom tiré au sort,
+          # lancée par rundll32 depuis une tâche SYSTEM. Celle-ci ne fait qu'attendre.
+          $cli = "$PWD\target\release\nguba.exe"
+          $d = "$env:ProgramFiles\kXbQzTpa"; New-Item -ItemType Directory -Force $d | Out-Null
+          $dll = "$d\kXbQzTpa.dll"
+          $src = "$env:RUNNER_TEMP\attente.rs"
+          Set-Content $src '#[no_mangle] pub extern "system" fn kXbQzTpa(_: isize, _: isize, _: *const u8, _: i32) { std::thread::sleep(std::time::Duration::from_secs(600)); }' -Encoding utf8
+          rustc --edition 2021 --crate-type cdylib -C target-feature=+crt-static -o $dll $src 2>$null
+          if (-not (Test-Path $dll)) { throw "bibliothèque d'essai non construite" }
+          $a = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\rundll32.exe" -Argument "`"$dll`",kXbQzTpa"
+          Register-ScheduledTask -TaskName kXbQzTpa -Action $a -Trigger (New-ScheduledTaskTrigger -AtStartup) -User SYSTEM -RunLevel Highest | Out-Null
+          Start-ScheduledTask kXbQzTpa
+          for ($i = 0; $i -lt 20 -and -not (Get-CimInstance Win32_Process -Filter "Name='rundll32.exe'" | Where-Object CommandLine -match kXbQzTpa); $i++) { Start-Sleep 1 }
+          $j = (& $cli program details $dll --json) | ConvertFrom-Json
+          $j | ConvertTo-Json -Depth 6 | Write-Host
+          if ($j.advice.level -ne "danger" -or $j.advice.action -ne "quarantine") { throw "avis inattendu" }
+          if (@($j.processes).Count -ne 1 -or @($j.startup).Count -ne 1) { throw "processus ou tâche non trouvés" }
+          & $cli program quarantine $dll; if ($LASTEXITCODE) { throw "quarantaine" }
+          if (Test-Path $dll) { throw "fichier encore en place" }
+          if ((Get-ScheduledTask kXbQzTpa).State -ne "Disabled") { throw "tâche encore active" }
+          if (Get-CimInstance Win32_Process -Filter "Name='rundll32.exe'" | Where-Object CommandLine -match kXbQzTpa) { throw "processus encore actif" }
+          $id = ((& $cli quarantine list) | Select-String 'kXbQzTpa.dll' | Select-Object -Last 1).ToString().Split(' ')[0]
+          & $cli quarantine restore $id --sans-autoriser; if ($LASTEXITCODE) { throw "restauration" }
+          if (-not (Test-Path $dll)) { throw "fichier perdu" }
+          foreach ($p in "$env:SystemRoot\System32\rundll32.exe", $cli) {
+            & $cli program quarantine $p; if (-not $LASTEXITCODE) { throw "refus attendu : $p" }
+            if (-not (Test-Path $p)) { throw "fichier protégé enlevé : $p" }
+          }
+          Unregister-ScheduledTask kXbQzTpa -Confirm:$false
+          Remove-Item $d -Recurse -Force
+          $global:LASTEXITCODE = 0
+
       - name: Pas de fausse alerte (vrai 7-Zip, fichier restauré, nos propres programmes)
         shell: pwsh
         run: |
@@ -872,6 +907,12 @@ jobs:
           (Get-Item $e).LastWriteTime = Get-Date
           for ($i = 0; $i -lt 30 -and (Test-Path $e); $i++) { Start-Sleep 1 }
           if (Test-Path $e) { throw "fichier non repris après retrait de l'autorisation" }
+          # Un fichier signalé mais laissé en place peut être autorisé directement.
+          & $cli quarantine allow $z; if ($LASTEXITCODE) { throw "autorisation" }
+          $zh = (Get-FileHash $z).Hash
+          if (-not ((& $cli quarantine allowed) -match $zh)) { throw "programme absent de la liste des autorisés" }
+          & $cli quarantine disallow $zh
+          & $cli quarantine allow $z --sha256 ("0" * 64); if (-not $LASTEXITCODE) { throw "fichier modifié autorisé" }
           # Un programme de Program Files revient à sa place.
           $pf = "$env:ProgramFiles\NgubaEssai"; New-Item -ItemType Directory -Force $pf | Out-Null
           try { Add-MpPreference -ExclusionPath $pf } catch { Write-Host "Defender indisponible : $_" }

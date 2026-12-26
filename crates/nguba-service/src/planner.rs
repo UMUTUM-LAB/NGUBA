@@ -96,6 +96,8 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
     let _ = targets::new_drives(&mut known); // les disques déjà présents ne sont pas « branchés »
     let mut state: State = std::fs::read(state_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut last_check = Instant::now();
+    // Déjà installé avant Nguba, ou avant cette version : à chercher dès le démarrage.
+    report_hidden_libraries(&nguba_privacy::autoruns::list(), &sink);
     let mut usb_threads: Vec<JoinHandle<()>> = Vec::new();
     loop {
         std::thread::park_timeout(DRIVE_POLL);
@@ -125,7 +127,7 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
             if schedule_due(&cfg.schedule, &mut state, now) {
                 let kind = Kind::parse(&cfg.schedule.kind).unwrap_or(Kind::Quick);
                 let t = match kind {
-                    Kind::Quick => targets::quick(true),
+                    Kind::Quick => quick_with_autostart(&sink),
                     Kind::Full => targets::full(),
                 };
                 // Priorité aux autres programmes : 2 fils seulement pour une analyse planifiée.
@@ -145,6 +147,43 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
 fn save_state(s: &State) {
     if let Ok(b) = serde_json::to_vec(s) {
         let _ = std::fs::write(state_path(), b);
+    }
+}
+
+/// Analyse rapide, avec en plus ce qui démarre tout seul sans être visible sous
+/// son vrai nom : tâches planifiées, services, et bibliothèques lancées par
+/// rundll32 (sinon seul rundll32, signé par Microsoft, serait analysé).
+fn quick_with_autostart(sink: &Sink) -> Vec<PathBuf> {
+    let mut t = targets::quick(true);
+    let entries = nguba_privacy::autoruns::list();
+    report_hidden_libraries(&entries, sink);
+    for e in &entries {
+        if let Some(p) = e.image.as_ref().map(PathBuf::from).filter(|p| p.is_file()) {
+            if !t.iter().any(|d| p.starts_with(d)) {
+                t.push(p);
+            }
+        }
+    }
+    t
+}
+
+/// Signale les bibliothèques cachées derrière rundll32 dans les démarrages automatiques.
+fn report_hidden_libraries(entries: &[nguba_privacy::autoruns::Entry], sink: &Sink) {
+    use nguba_behavior::exploit;
+    for e in entries.iter().filter(|e| e.enabled) {
+        let Some(path) = exploit::disguised_library(&e.command) else { continue };
+        let mut finding = exploit::hidden_library_finding(&path);
+        finding.explanation.push_str(&format!(" Il démarre tout seul ({} : {}).", if e.source == "task" { "tâche planifiée" } else { "démarrage automatique" }, e.location));
+        sink(MonitorEvent::ExploitBehavior {
+            time: now_secs(),
+            pid: 0,
+            image: path,
+            cmdline: e.command.clone(),
+            parent_pid: 0,
+            parent_image: String::new(),
+            finding,
+            actions: vec!["signalé seulement : rien n'a été arrêté".into()],
+        });
     }
 }
 
@@ -211,6 +250,22 @@ pub fn scan(cfg: &Config, kind: &str, reason: &str, targets: &[PathBuf], threads
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_library_in_a_scheduled_task_is_reported() {
+        let xml = r#"<!-- \qNxeSN --><Task><Triggers><LogonTrigger/></Triggers><Settings><Enabled>true</Enabled></Settings><Actions><Exec><Command>C:\Windows\system32\rundll32.exe</Command><Arguments>"C:\Program Files (x86)\qNxeSN\qNxeSN.dll",qNxeSN</Arguments></Exec></Actions></Task>"#;
+        let entries = nguba_privacy::autoruns::parse_tasks_xml(xml);
+        // L'écran « Démarrage » et l'analyse rapide visent la bibliothèque, pas rundll32.
+        assert_eq!(entries[0].image.as_deref(), Some(r"C:\Program Files (x86)\qNxeSN\qNxeSN.dll"));
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let s2 = seen.clone();
+        let sink: Sink = Arc::new(move |e| s2.lock().unwrap().push(serde_json::to_value(&e).unwrap()));
+        report_hidden_libraries(&entries, &sink);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["rule"], "hidden_library");
+        assert!(seen[0]["explanation"].as_str().unwrap().contains("tâche planifiée"));
+    }
 
     #[test]
     fn new_schedule_does_not_fire_immediately() {
