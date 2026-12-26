@@ -30,6 +30,11 @@ fn t(ts: u64) -> String {
     format!("<time data-t=\"{ts}\">{}</time>", nguba_net::report::fmt_time(ts))
 }
 
+/// Fichier concerné, pour que l'utilisateur sache où regarder.
+fn file_line(f: &str) -> String {
+    if f.is_empty() { String::new() } else { format!("<br><span class=\"mono\">{}</span>", esc(f)) }
+}
+
 /// Données du rapport.
 pub struct Input<'a> {
     pub now: u64,
@@ -96,6 +101,9 @@ pub fn alert_from_event(e: &Value) -> Option<Alert> {
     let kind = e.get("event")?.as_str()?;
     let time = e.get("time").and_then(|x| x.as_u64()).unwrap_or(0);
     let a = match kind {
+        // Dans les premières versions, une application de Windows (« StartExperiencesApp »)
+        // était prise pour ARTEX : ces anciennes fausses alertes sont écartées.
+        "exploit_behavior" if s(e, "rule") == "agentic_framework" && !s(e, "cmdline").is_empty() && !nguba_behavior::agentic::names_attack_framework(&base(&s(e, "image")).to_lowercase(), &s(e, "cmdline").to_lowercase()) => return None,
         "exploit_behavior" => {
             let agentic = s(e, "rule").starts_with("agent_") || matches!(s(e, "rule").as_str(), "ai_agent_hijack" | "oob_exfil" | "tunnel_tool" | "agentic_framework" | "webshell_exec" | "ad_attack" | "offensive_tool" | "learned_threat");
             Alert {
@@ -524,7 +532,7 @@ pub fn render(input: &Input) -> String {
                 h.push_str("<table><tr><th>Gravité</th><th>Agent</th><th>Réglage risqué</th></tr>");
                 for r in &risks {
                     let sev = sev_of(&s(r, "severity"));
-                    let _ = write!(h, "<tr><td><span class=\"sev s-{sev}\">{sev}</span></td><td>{}</td><td>{}</td></tr>", esc(&s(r, "app")), esc(&s(r, "text")));
+                    let _ = write!(h, "<tr><td><span class=\"sev s-{sev}\">{sev}</span></td><td>{}</td><td>{}</td></tr>", esc(&s(r, "app")), esc(&s(r, "text")) + &file_line(&s(r, "file")));
                 }
                 h.push_str("</table>");
             }
@@ -690,5 +698,14 @@ mod tests {
         ];
         let input = Input { now, days: 7, computer: "PC-AMINA".into(), version: "0.22.0".into(), network: &ov, events: &events, posture: Some(&posture), ai: Some(&ai), devices: &devices, decoys: 4 };
         std::fs::write(out, render(&input)).unwrap();
+    }
+
+    #[test]
+    fn old_false_artex_alerts_are_dropped() {
+        let ev = |image: &str, cmd: &str| serde_json::json!({"event":"exploit_behavior","rule":"agentic_framework","severity":"haute","time":1,"image":image,"cmdline":cmd,"title":"t"});
+        assert!(alert_from_event(&ev(r"C:\Program Files\WindowsApps\Microsoft.StartExperiencesApp_1\MicrosoftStartFeedProvider.exe", r"C:\Program Files\WindowsApps\Microsoft.StartExperiencesApp_1\MicrosoftStartFeedProvider.exe -Embedding")).is_none());
+        assert!(alert_from_event(&ev(r"C:\t\a.exe", r"C:\t\a.exe --ua artex-enrich/1")).is_some());
+        // Ligne de commande inconnue : dans le doute, l'alerte reste.
+        assert!(alert_from_event(&ev(r"C:\t\a.exe", "")).is_some());
     }
 }

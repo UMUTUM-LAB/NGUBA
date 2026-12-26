@@ -137,3 +137,25 @@ fn few_files_with_a_note_in_each_folder() {
     });
     assert_eq!(worst(steps.collect()), Some(Level::Block));
 }
+
+#[test]
+fn moving_files_with_explorer_is_not_an_attack() {
+    // Glisser 100 fichiers vers un autre dossier, dont dix au contenu qui ne
+    // correspond pas à leur extension : ils étaient déjà ainsi.
+    let ok = b"PK\x03\x04".to_vec();
+    let steps = (0..100).map(|i| {
+        let (from, to) = (format!("C:/Users/x/Downloads/{i}.docx"), format!("C:/Users/x/Documents/{i}.docx"));
+        (7, FileOp::Rename { from: from.into() }, to.clone(), probe(&to, if i % 10 == 0 { &[0xA7; 4096] } else { &ok }))
+    });
+    assert_ne!(worst(steps.collect()), Some(Level::Block));
+}
+
+#[test]
+fn encrypted_then_moved_elsewhere() {
+    // Chiffré sur place puis déplacé aussitôt : le contenu n'a pu être lu qu'après.
+    let v = each(|i, d| {
+        let to = d.replace("Documents", "Documents/x");
+        vec![(7, FileOp::Write, d.clone(), None), (7, FileOp::Rename { from: d.into() }, to.clone(), probe(&to, &noise(i)))]
+    });
+    assert_eq!(v, Some(Level::Block));
+}

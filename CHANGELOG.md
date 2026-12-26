@@ -3,6 +3,14 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
+## À venir — Moins de fausses alertes, d'après un vrai rapport
+
+- **Fausse alerte ARTEX supprimée** : l'application de Windows « Microsoft.StartExperiencesApp » contient par hasard les lettres « artex ». Le nom doit maintenant être un mot entier. Les anciennes fausses alertes disparaissent aussi du rapport imprimable et du risque des applications.
+- Un fichier de réglages d'agent d'IA qui cite seulement « claude » et des commandes n'est plus signalé comme contenant des « consignes cachées ». Une vraie consigne détournée l'est toujours, et le rapport indique le fichier concerné.
+- Déplacer beaucoup de fichiers avec l'Explorateur n'est plus pris pour un rançongiciel. Un fichier chiffré puis déplacé reste reconnu.
+- Un programme signé qui change seulement de serveur chez Microsoft ou Akamai (ports 80 et 443) ne crée plus d'alerte « première fois vers ce pays ». Un fichier illisible n'est plus considéré comme « non signé ».
+- **Nouvelle alerte** : un outil de Windows qui lance le code d'un autre fichier (rundll32, regsvr32, mshta, wscript...) et communique avec Internet est signalé, avec ce qu'il faut vérifier.
+
 ## 1.0.0 — 26/12/2026 — Nguba pour tout le monde sur Android
 
 - **Visite guidée** à la première ouverture, puis **aide** avec recherche : questions fréquentes, mots difficiles et marches à suivre pour chaque réglage à corriger.

@@ -3692,6 +3692,7 @@ dependencies = [
 name = "nguba-intel"
 version = "1.0.0"
 dependencies = [
+ "nguba-behavior",
  "nguba-net",
  "nguba-osint",
  "nguba-privacy",
