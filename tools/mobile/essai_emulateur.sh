@@ -415,16 +415,23 @@ for D in 40 64 88; do
   ! devant MotsActivity 3 || break
 done
 if devant MotsActivity 2; then
-  [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
-  toucher "Enregistrer un nouveau compte" || true
+  # L'écran vient de s'ouvrir : il n'est pas forcément encore dessiné.
+  TOUCHE=
+  for _ in $(seq 8); do
+    ! toucher "Enregistrer un nouveau compte" || { TOUCHE=oui; break; }
+    [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
+    sleep 2
+  done
+  [ -n "$TOUCHE" ] || { ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : bouton d'enregistrement d'un compte introuvable"; }
   sleep 3
   adb shell am start -W -n $P/.MainActivity --ez essai_mots_liste true; sleep 3
   note "Comptes après l'enregistrement : $(lire mots-liste.txt | cut -c1-300)"
+  [ "$(lire mots-liste.txt | grep -o '"id":' | wc -l)" = 2 ] || rate "ÉCHEC : compte non enregistré"
 else note "Enregistrement d'un compte non essayé : bouton d'Android non trouvé par l'essai"; fi
 # Même chose dans une page Web affichée par une application : elle est reconnue à sa signature, pas à l'adresse qu'elle annonce.
 adb shell am start -W -n com.exemple.leurre/.Connexion --ez web true; sleep 5
 D=$((DENSITE)); L=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x' | tail -1 | tr -d x)
-HAUT=$(milieu 'class="android.webkit.WebView"' | awk '{print 2*$2-$3}')
+HAUT=$(milieu 'class="android.webkit.WebView"' | awk '{print 2*$2-$3}' || true)
 if proposition $((L / 2)) $((${HAUT:-0} + 190 * D / 160)) $((${HAUT:-0} + 220 * D / 160)) 0 7c-page; then
   [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
   toucher "Banque&#10;eric" || true
