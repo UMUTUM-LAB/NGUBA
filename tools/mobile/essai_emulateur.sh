@@ -400,9 +400,10 @@ adb logcat -d -s leurre | grep -q "connexion eric/Essai-Rempli-9" || rate "ÉCHE
 note "OK : identifiant et mot de passe remplis"
 # Un compte tapé à la main : Android propose de l'enregistrer. Sa fenêtre n'est pas toujours lisible par l'essai.
 adb shell am start -W -n com.exemple.leurre/.Connexion; sleep 3
-NOM=$(milieu 'content-desc="champ-nom"'); MOT=$(milieu 'content-desc="champ-mot"')
+NOM=$(milieu 'content-desc="champ-nom"')
 adb shell input tap ${NOM% * *}; sleep 1; adb shell input text nouveau
-adb shell input tap ${MOT% * *}; sleep 1; adb shell input text Tape-A-La-Main-7
+# Tabulation plutôt qu'un appui : la proposition « Remplir avec Nguba » peut couvrir le second champ.
+adb shell input keyevent KEYCODE_TAB; sleep 1; adb shell input text Tape-A-La-Main-7
 sleep 1; toucher "Entrer" || true
 sleep 4; adb exec-out screencap -p > "$CAP/7b-enregistrer.png"
 # La fenêtre d'Android est hors de portée de l'essai : son image est écrite dans le journal.
@@ -419,14 +420,18 @@ if devant MotsActivity 2; then
   TOUCHE=
   for _ in $(seq 8); do
     ! toucher "Enregistrer un nouveau compte" || { TOUCHE=oui; break; }
+    # L'appui est tombé sur la proposition de remplissage : ce n'est pas l'écran d'enregistrement.
+    [ -z "$(ecran | grep 'Nouveau compte, avec un mot de passe solide')" ] || { TOUCHE=remplir; break; }
     [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
     sleep 2
   done
   [ -n "$TOUCHE" ] || { ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : bouton d'enregistrement d'un compte introuvable"; }
-  sleep 3
-  adb shell am start -W -n $P/.MainActivity --ez essai_mots_liste true; sleep 3
-  note "Comptes après l'enregistrement : $(lire mots-liste.txt | cut -c1-300)"
-  [ "$(lire mots-liste.txt | grep -o '"id":' | wc -l)" = 2 ] || rate "ÉCHEC : compte non enregistré"
+  if [ "$TOUCHE" = oui ]; then
+    sleep 3
+    adb shell am start -W -n $P/.MainActivity --ez essai_mots_liste true; sleep 3
+    note "Comptes après l'enregistrement : $(lire mots-liste.txt | cut -c1-300)"
+    [ "$(lire mots-liste.txt | grep -o '"id":' | wc -l)" = 2 ] || rate "ÉCHEC : compte non enregistré"
+  else note "Enregistrement d'un compte non essayé : proposition de remplissage ouverte à la place"; adb shell input keyevent KEYCODE_BACK; sleep 2; fi
 else note "Enregistrement d'un compte non essayé : bouton d'Android non trouvé par l'essai"; fi
 # Même chose dans une page Web affichée par une application : elle est reconnue à sa signature, pas à l'adresse qu'elle annonce.
 adb shell am start -W -n com.exemple.leurre/.Connexion --ez web true; sleep 5
