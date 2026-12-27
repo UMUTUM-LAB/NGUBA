@@ -3,7 +3,18 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## À venir — Moins de fausses alertes, d'après un vrai rapport
+## 1.1.0 — 27/12/2026 — Verrou sur Android, moins de fausses alertes sur PC
+
+### Android
+
+- **Verrou à l'ouverture** : un code ou un mot de passe d'au moins 6 caractères, et l'empreinte sur Android 10 ou plus récent. Il est redemandé tout de suite, après 1 minute ou après 5 minutes passées hors de Nguba.
+- **La surveillance continue** quand Nguba est verrouillée. « Urgence » et « SOS » restent accessibles sans le code.
+- **Essais limités** : après cinq erreurs, l'attente commence à 30 secondes et double jusqu'à un quart d'heure, même après un redémarrage.
+- **Code oublié** : le verrou peut être enlevé 24 heures après la demande, avec le code du téléphone. Une notification prévient aussitôt le propriétaire, et ouvrir Nguba annule la demande.
+- **Contenu caché** dans la liste des applications récentes quand le verrou est actif, et le bouton « Je la connais » n'apparaît plus dans les notifications.
+- **Limite** : le verrou n'empêche pas de désinstaller Nguba. Un code sur le téléphone reste nécessaire.
+
+### PC : moins de fausses alertes, d'après un vrai rapport
 
 - **Fausse alerte ARTEX supprimée** : l'application de Windows « Microsoft.StartExperiencesApp » contient par hasard les lettres « artex ». Le nom doit maintenant être un mot entier. Les anciennes fausses alertes disparaissent aussi du rapport imprimable et du risque des applications.
 - Un fichier de réglages d'agent d'IA qui cite seulement « claude » et des commandes n'est plus signalé comme contenant des « consignes cachées ». Une vraie consigne détournée l'est toujours, et le rapport indique le fichier concerné.

@@ -1,6 +1,7 @@
 //! Pont JNI : `com.umutumlab.nguba.Noyau`. Tout passe en JSON ; une erreur ou
 //! une panique Rust devient `{"erreur": "..."}`, jamais un plantage.
 
+use crate::applock;
 use crate::passwords::{self, Book, Target};
 use crate::vault::Vault;
 use crate::{app::Context, bank, behavior, calls, device, guard, journal, network, own, qr, release, sms, wiretap, Core};
@@ -344,6 +345,16 @@ export!(Java_com_umutumlab_nguba_Noyau_motsSolidite(env, password: JString<'l>, 
 
 export!(Java_com_umutumlab_nguba_Noyau_motsGenerer(_env, length: jint, symbols: jboolean) {
     Ok(passwords::generate(length.max(0) as usize, symbols != 0))
+});
+
+export!(Java_com_umutumlab_nguba_Noyau_verrouSceller(env, code: JString<'l>) {
+    let c = hidden(env, &code)?;
+    applock::seal(&c).map_err(err)
+});
+
+export!(Java_com_umutumlab_nguba_Noyau_verrouVerifier(env, seal: JString<'l>, code: JString<'l>) {
+    let (s, c) = (text(env, &seal)?, hidden(env, &code)?);
+    applock::opens(&s, &c).map_err(err)
 });
 
 export!(Java_com_umutumlab_nguba_Noyau_journalAnonyme(env, titles: JString<'l>) {

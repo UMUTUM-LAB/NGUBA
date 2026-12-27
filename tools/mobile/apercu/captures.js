@@ -44,6 +44,7 @@ const VUES = [
   ['88-tablette', 'ok', 'cobalt', 'accueil', undefined, undefined, { largeur: 1100, hauteur: 800 }], ['89-pliable', 'alerte', 'clair', 'accueil', undefined, undefined, { largeur: 720, hauteur: 800 }],
   ['90-grandes-lettres', 'ok', 'cobalt', 'accueil', undefined, undefined, { echelle: 200 }], ['91-grandes-lettres-applications', 'alerte', 'cobalt', 'applications', undefined, undefined, { echelle: 200 }], ['92-grandes-lettres-reglages', 'ok', 'clair', 'reglages', undefined, undefined, { echelle: 200 }],
   ['93-anglais', 'ok', 'cobalt', 'accueil', undefined, undefined, { langue: 'en' }], ['94-anglais-aide', 'ok', 'clair', 'aide', undefined, undefined, { langue: 'en' }], ['95-anglais-alertes', 'alerte', 'cobalt', 'application', 'com.exemple.maj', undefined, { langue: 'en' }],
+  ['96-verrou', 'verrou-ferme', 'cobalt', 'accueil'], ['97-verrou-attente', 'verrou-attente', 'clair', 'accueil'], ['98-verrou-nouveau', 'ok', 'cobalt', 'verrou-reglages'], ['99-verrou-reglages', 'verrou', 'cobalt', 'verrou-reglages'],
   ['46-note-claire', 'ok', 'clair', 'telephone'], ['47-reglages-haut', 'ok', 'cobalt', 'reglages'],
 ];
 function agrandir(z) {
@@ -65,7 +66,7 @@ function agrandir(z) {
     await p.goto(`file://${ui}?cas=${cas}&theme=${theme}&langue=${o.langue || process.env.LANGUE || 'fr'}&echelle=${o.echelle || process.env.ECHELLE || 100}`);
     // Comme Android : chaque taille de texte est multipliée.
     const zoom = (o.echelle || Number(process.env.ECHELLE) || 100) / 100;
-    await p.waitForSelector('#onglets button');
+    await p.waitForSelector('#onglets button', { state: 'attached' });
     if (zoom !== 1) await p.evaluate(agrandir, zoom);
     await p.evaluate(([v, x]) => aller(v, x), [vue, param]);
     if (ensuite) await p.waitForTimeout(300);

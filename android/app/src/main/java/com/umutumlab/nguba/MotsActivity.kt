@@ -102,9 +102,9 @@ class MotsActivity : Activity() {
         }
         // La touche « OK » du clavier ouvre aussi.
         mot.setOnEditorActionListener { _, _, touche -> if (touche == null || touche.action == KeyEvent.ACTION_DOWN) { if (b.isEnabled) b.performClick() }; true }
-        if (Empreinte.etat() != "active") mot.requestFocus()
-        if (Empreinte.etat() == "active") {
-            val empreinte = { Empreinte.ouvrir(this) { erreur -> if (Mots.ouvert) suite() else erreur?.let(::dire) } }
+        if (Empreinte.mots.etat() != "active") mot.requestFocus()
+        if (Empreinte.mots.etat() == "active") {
+            val empreinte = { Empreinte.mots.ouvrir(this, Mots::ouvrirCle) { erreur -> if (Mots.ouvert) suite() else erreur?.let(::dire) } }
             bouton("Utiliser l'empreinte") { empreinte() }
             empreinte()
         }

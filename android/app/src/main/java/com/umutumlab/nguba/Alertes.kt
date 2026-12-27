@@ -109,7 +109,8 @@ class Geste : BroadcastReceiver() {
         Thread {
             try {
                 when (i.action) {
-                    CONFIANCE -> {
+                    // Avec le verrou, juger une application se fait dans Nguba, une fois ouverte.
+                    CONFIANCE -> if (!Verrou.actif) {
                         Memoire.faireConfiance(objet, true)
                         Memoire.journal("ok", "Vous faites confiance à ${Comportements.acteur(objet).getString("label")}")
                         Alertes.retirer(c, objet)

@@ -400,9 +400,10 @@ adb logcat -d -s leurre | grep -q "connexion eric/Essai-Rempli-9" || rate "ÉCHE
 note "OK : identifiant et mot de passe remplis"
 # Un compte tapé à la main : Android propose de l'enregistrer. Sa fenêtre n'est pas toujours lisible par l'essai.
 adb shell am start -W -n com.exemple.leurre/.Connexion; sleep 3
-NOM=$(milieu 'content-desc="champ-nom"'); MOT=$(milieu 'content-desc="champ-mot"')
+NOM=$(milieu 'content-desc="champ-nom"')
 adb shell input tap ${NOM% * *}; sleep 1; adb shell input text nouveau
-adb shell input tap ${MOT% * *}; sleep 1; adb shell input text Tape-A-La-Main-7
+# Tabulation plutôt qu'un appui : la proposition « Remplir avec Nguba » peut couvrir le second champ.
+adb shell input keyevent KEYCODE_TAB; sleep 1; adb shell input text Tape-A-La-Main-7
 sleep 1; toucher "Entrer" || true
 sleep 4; adb exec-out screencap -p > "$CAP/7b-enregistrer.png"
 # La fenêtre d'Android est hors de portée de l'essai : son image est écrite dans le journal.
@@ -415,16 +416,27 @@ for D in 40 64 88; do
   ! devant MotsActivity 3 || break
 done
 if devant MotsActivity 2; then
-  [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
-  toucher "Enregistrer un nouveau compte" || true
-  sleep 3
-  adb shell am start -W -n $P/.MainActivity --ez essai_mots_liste true; sleep 3
-  note "Comptes après l'enregistrement : $(lire mots-liste.txt | cut -c1-300)"
+  # L'écran vient de s'ouvrir : il n'est pas forcément encore dessiné.
+  TOUCHE=
+  for _ in $(seq 8); do
+    ! toucher "Enregistrer un nouveau compte" || { TOUCHE=oui; break; }
+    # L'appui est tombé sur la proposition de remplissage : ce n'est pas l'écran d'enregistrement.
+    [ -z "$(ecran | grep 'Nouveau compte, avec un mot de passe solide')" ] || { TOUCHE=remplir; break; }
+    [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
+    sleep 2
+  done
+  [ -n "$TOUCHE" ] || { ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : bouton d'enregistrement d'un compte introuvable"; }
+  if [ "$TOUCHE" = oui ]; then
+    sleep 3
+    adb shell am start -W -n $P/.MainActivity --ez essai_mots_liste true; sleep 3
+    note "Comptes après l'enregistrement : $(lire mots-liste.txt | cut -c1-300)"
+    [ "$(lire mots-liste.txt | grep -o '"id":' | wc -l)" = 2 ] || rate "ÉCHEC : compte non enregistré"
+  else note "Enregistrement d'un compte non essayé : proposition de remplissage ouverte à la place"; adb shell input keyevent KEYCODE_BACK; sleep 2; fi
 else note "Enregistrement d'un compte non essayé : bouton d'Android non trouvé par l'essai"; fi
 # Même chose dans une page Web affichée par une application : elle est reconnue à sa signature, pas à l'adresse qu'elle annonce.
 adb shell am start -W -n com.exemple.leurre/.Connexion --ez web true; sleep 5
 D=$((DENSITE)); L=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x' | tail -1 | tr -d x)
-HAUT=$(milieu 'class="android.webkit.WebView"' | awk '{print 2*$2-$3}')
+HAUT=$(milieu 'class="android.webkit.WebView"' | awk '{print 2*$2-$3}' || true)
 if proposition $((L / 2)) $((${HAUT:-0} + 190 * D / 160)) $((${HAUT:-0} + 220 * D / 160)) 0 7c-page; then
   [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
   toucher "Banque&#10;eric" || true
@@ -530,6 +542,40 @@ adb shell wm size 1280x800; adb shell wm density 160; nguba --es vue accueil; ca
 adb shell wm size reset; adb shell wm density reset
 note "OK : grandes lettres et tablette ($TAILLE, $DENSITE)"
 nguba --es essai_langue fr
+
+# 14. Verrou : écran caché au retour, demandes refusées, essais limités, code oublié. Enlevé à la fin.
+adb shell run-as $P rm -f files/verrou.txt
+nguba --es essai_verrou poser
+attendre 30 verrou.txt '"actif":true,"ferme":false,"chiffres":true' "verrou posé"
+quitter_et_revenir() { adb shell input keyevent KEYCODE_HOME; sleep 3; nguba "$@"; }
+quitter_et_revenir --es vue reglages
+for i in $(seq 8); do ecran > /tmp/ecran.txt; ! grep -q "Nguba est verrouillée" /tmp/ecran.txt || break; sleep 3; done
+if grep -q "Nguba est verrouillée" /tmp/ecran.txt; then
+  ! grep -q "Actualiser les listes\|Apparence" /tmp/ecran.txt || rate "ÉCHEC : réglages visibles malgré le verrou"
+  note "OK : écran de verrouillage affiché"
+else note "Écran de verrouillage illisible par uiautomator : voir la capture"; fi
+capture 13-verrou
+nguba --es essai_verrou faux
+attendre 30 verrou.txt "Code incorrect | Trop d'essais" "essais limités"
+[ "$(lire verrou.txt | grep -o "Code incorrect" | wc -l)" = 5 ] || rate "ÉCHEC : nombre d'essais ($(lire verrou.txt))"
+nguba --es essai_verrou oublier
+attendre 30 verrou.txt 'oublier : .*"ferme":true.*"oubliPret":false' "code oublié : délai de 24 heures"
+[ "$(lire verrou.txt | grep -o "Nguba est verrouillée" | wc -l)" = 6 ] || rate "ÉCHEC : demande acceptée malgré le verrou ($(lire verrou.txt))"
+note "OK : demandes refusées tant que Nguba est verrouillée"
+adb shell am force-stop $P; nguba
+nguba --es essai_verrou etat
+attendre 60 verrou.txt 'etat : .*"ferme":true' "verrou gardé après un arrêt de Nguba"
+sleep 31
+nguba --es essai_verrou ouvrir
+attendre 30 verrou.txt 'ouvrir : .*"ferme":false.*"oubli":0' "ouverture par le code, demande d'oubli annulée"
+quitter_et_revenir
+nguba --es essai_verrou oublier
+attendre 30 verrou.txt 'oublier : .*"ferme":true' "verrouillée de nouveau"
+nguba --es essai_verrou vieillir
+attendre 30 verrou.txt 'vieillir : .*"oubliPret":true' "un jour plus tard"
+nguba --es essai_verrou oublier
+attendre 30 verrou.txt 'oublier : .*"actif":false' "verrou enlevé après un code oublié"
+nguba --es vue accueil
 
 # Aucune application du système ne doit être signalée.
 lire applications.json > /tmp/applications.json
