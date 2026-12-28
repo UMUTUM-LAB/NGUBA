@@ -7,9 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// Adresse de réception (https). `None` : pas encore ouverte, rien ne part.
+/// Adresse de la boîte de réception (`tools/reception`). `None` : rien ne part
+/// et la case n'est pas proposée.
 pub type Receiver = Option<&'static str>;
-pub const RECEIVER: Receiver = None;
+pub const RECEIVER: Receiver = Some("https://nguba-reception.umutum-lab.workers.dev/");
 
 /// Un rapport montré à l'utilisateur est envoyé tel quel s'il accepte dans l'heure.
 const SHOWN_VALID: u64 = 3600;
