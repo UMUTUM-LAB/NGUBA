@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub const MANIFEST: &str = "nguba-latest.json";
 pub const MANIFEST_SIG: &str = "nguba-latest.json.sig";
@@ -92,32 +92,33 @@ pub fn check(base_url: &str, current: &str) -> Result<Option<Available>, String>
     Ok(newer(&release.version, current).then_some(Available { release, manifest, sig }))
 }
 
-/// Range un fichier téléchargé s'il correspond à son empreinte signée.
-pub fn store_verified(f: &AppFile, bytes: &[u8], dir: &Path) -> Result<PathBuf, String> {
-    if !ALLOWED.contains(&f.name.as_str()) {
-        return Err(format!("{} : fichier non autorisé", f.name));
-    }
-    if sha256_hex(bytes) != f.sha256.to_lowercase() {
-        return Err(format!("{} : empreinte différente de celle annoncée, téléchargement refusé", f.name));
-    }
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let p = dir.join(&f.name);
-    std::fs::write(&p, bytes).map_err(|e| e.to_string())?;
-    Ok(p)
+/// Octets de cette version déjà téléchargés dans `dir`, sur le total.
+pub fn downloaded(r: &AppRelease, dir: &Path) -> (u64, u64) {
+    (r.files.iter().map(|f| crate::resume::present(f, dir)).sum(), r.files.iter().map(|f| f.size).sum())
 }
 
-/// Télécharge et vérifie tous les programmes de la version dans `dir`.
-pub fn download(base_url: &str, a: &Available, dir: &Path, progress: impl Fn(usize, usize)) -> Result<(), String> {
+/// Télécharge et vérifie tous les programmes de la version dans `dir`, en
+/// reprenant ce qu'un essai précédent y a laissé. `progress(octets, total)`.
+pub fn download(base_url: &str, a: &Available, dir: &Path, mut progress: impl FnMut(u64, u64)) -> Result<(), String> {
     let b = base(base_url);
     let r = &a.release;
-    for (i, f) in r.files.iter().enumerate() {
-        progress(i, r.files.len());
+    let total = r.files.iter().map(|f| f.size).sum();
+    let mut before = 0;
+    for f in &r.files {
         let url = if f.url.starts_with("https://") { f.url.clone() } else { format!("{b}{}", f.url) };
-        let bytes = crate::fetch(&url)?;
-        store_verified(f, &bytes, dir)?;
+        crate::resume::fetch_file(&url, f, dir, crate::resume::PAUSES, &mut |n| progress(before + n, total))?;
+        before += f.size;
     }
-    progress(r.files.len(), r.files.len());
     write_manifest(a, dir)
+}
+
+/// Efface de `root` les téléchargements des autres versions que `keep`.
+pub fn remove_other_versions(root: &Path, keep: &str) {
+    for e in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        if e.file_name() != keep && e.file_type().is_ok_and(|t| t.is_dir()) {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 /// Garde le manifeste signé à côté des programmes téléchargés.
@@ -232,8 +233,8 @@ mod tests {
 
         let d = tempfile::tempdir().unwrap();
         let staged = d.path().join("staged");
-        assert!(store_verified(&r.files[0], b"MZ autre chose", &staged).is_err(), "contenu différent refusé");
-        store_verified(&r.files[0], exe, &staged).unwrap();
+        std::fs::create_dir_all(&staged).unwrap();
+        std::fs::write(staged.join("nguba.exe"), exe).unwrap();
         write_manifest(&Available { release: r.clone(), manifest: m.clone(), sig: sig.clone() }, &staged).unwrap();
         let v = verify_staged(&staged, &pubhex, "0.13.1").unwrap();
 
@@ -265,13 +266,26 @@ mod tests {
         assert!(check_standalone("a.exe", b"pas un programme").is_err());
     }
 
+    #[test]
+    fn only_other_versions_are_removed() {
+        let d = tempfile::tempdir().unwrap();
+        for v in ["1.0.0", "1.1.0"] {
+            std::fs::create_dir_all(d.path().join(v)).unwrap();
+            std::fs::write(d.path().join(v).join("nguba.exe"), b"MZ").unwrap();
+        }
+        remove_other_versions(d.path(), "1.1.0");
+        assert!(!d.path().join("1.0.0").exists());
+        assert!(d.path().join("1.1.0/nguba.exe").exists());
+    }
+
     fn signed_stage(dir: &Path, version: &str, exe: &[u8]) -> String {
         let key = SigningKey::from_bytes(&[7u8; 32]);
         let mut r = release(exe);
         r.version = version.into();
         let m = serde_json::to_vec(&r).unwrap();
         let sig = hex::encode(key.sign(&m).to_bytes());
-        store_verified(&r.files[0], exe, dir).unwrap();
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join(&r.files[0].name), exe).unwrap();
         write_manifest(&Available { release: r, manifest: m, sig }, dir).unwrap();
         hex::encode(key.verifying_key().to_bytes())
     }
