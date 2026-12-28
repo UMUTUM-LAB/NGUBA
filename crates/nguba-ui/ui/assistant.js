@@ -226,6 +226,7 @@
   $("#va-yes").addEventListener("click", async () => { $("#va-confirm").hidden = true; try { onReply(await invoke("assistant_resolve", { confirm: true }, 10000), false); } catch (e) { addMsg("bot", errText(e), "err"); } });
   $("#va-no").addEventListener("click", async () => { $("#va-confirm").hidden = true; try { onReply(await invoke("assistant_resolve", { confirm: false }, 10000), false); } catch (e) { addMsg("bot", errText(e), "err"); } });
   $("#va-go-settings").addEventListener("click", () => { show("settings"); setTimeout(() => $("#va-set").scrollIntoView({ behavior: "smooth", block: "center" }), 150); });
+  $("#va-float-x").addEventListener("click", (ev) => { ev.stopPropagation(); clearTimeout(floatTimer); $("#va-float").hidden = true; });
   $("#va-float").addEventListener("click", () => { $("#va-float").hidden = true; show("assistant"); });
   $("#va-mic").addEventListener("click", async () => {
     if (!settings().enabled) { $("#va-go-settings").click(); return; }

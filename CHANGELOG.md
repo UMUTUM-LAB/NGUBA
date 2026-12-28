@@ -10,6 +10,13 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - **Mise à jour interrompue** : le téléchargement continue là où il s'était arrêté, après une coupure d'Internet, la fermeture de Nguba ou l'arrêt de l'ordinateur. Nguba réessaie seul plusieurs fois, puis propose « Reprendre la mise à jour ». Les programmes déjà reçus ne sont plus retéléchargés, même si l'autorisation administrateur a été refusée.
 - L'avancement est affiché en Mo, et une connexion lente n'est plus coupée au bout de 10 minutes par programme.
 
+- **Nguba ne met plus son propre fichier en quarantaine** : `AppData\Local\Nguba\rules.cache`, la copie compilée de ses signatures, contenait en clair les motifs de tous les virus recherchés et était reconnu par plus de 600 règles. Il est maintenant compressé. Aucun dossier n'est exclu de l'analyse.
+- **Quarantaine plus lisible** : trois menaces au plus par ligne, un bouton « Détails » (emplacement, taille, empreinte, toutes les règles), et des boutons toujours visibles.
+- **« Que faire ? »** aussi dans les résultats d'analyse, les alertes de trafic et les pièges déclenchés du Bouclier IA.
+- **Rapport du journal à part** : un bouton « Créer le rapport » dans chaque onglet du journal, « Alertes de la protection » et « Arrêts et redémarrages », avec sa période. Le rapport comportemental reste inchangé.
+- **Bouton ✕** sur les messages, les bandeaux de l'accueil et la bulle de l'assistant. Une alerte fermée reste dans le journal.
+- **Colonnes redimensionnables** : tirez le bord droit d'un en-tête de tableau ; double-clic pour revenir aux largeurs automatiques. Les largeurs sont gardées.
+
 ## 1.1.0 — 27/12/2026 — Verrou sur Android, moins de fausses alertes sur PC
 
 ### Android

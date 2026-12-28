@@ -27,11 +27,27 @@ function fmtDate(secs) {
   if (!secs) return "–";
   return new Date(secs * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 }
+/* Messages fermés avec ✕ : un rafraîchissement automatique ne les rouvre pas ;
+   une nouvelle action (clic sur un autre bouton) ou un autre texte, si. */
+let closedMsgs = new WeakMap();
 function showMsg(el, text, isError) {
   el.textContent = text;
   el.classList.toggle("error", !!isError);
-  el.hidden = !text;
+  el.hidden = !text || closedMsgs.get(el) === text;
+  if (!text || !el.classList.contains("msg")) return;
+  const x = document.createElement("button");
+  x.className = "x-btn";
+  x.type = "button";
+  x.title = "Fermer";
+  x.setAttribute("aria-label", "Fermer");
+  x.textContent = "✕";
+  x.addEventListener("click", () => { closedMsgs.set(el, text); el.hidden = true; });
+  el.append(x);
 }
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (b && !b.classList.contains("x-btn")) closedMsgs = new WeakMap();
+}, true);
 
 /* ---------- thème (mémorisé dans le navigateur intégré) ---------- */
 function applyTheme(name) {
@@ -457,7 +473,7 @@ async function loadFeedHistory() {
     const items = await invoke("recent_events", { limit: 8 });
     for (const e of items.reverse()) {
       if (e.event === "behavior") feedPush("threat", `<b>${esc(behaviorWho(e))}</b> : ${e.level === "block" ? "rançongiciel bloqué" : "comportement suspect"}`, e.time);
-      else feedPush("threat", `Menace <b>${esc((e.detections || []).map((d) => d.rule.split(":").pop()).join(", "))}</b> ${e.quarantine_id ? "mise en quarantaine" : "détectée"} : <span class="mono">${esc(String(e.path || "").split(/[\\/]/).pop())}</span>`, e.time);
+      else feedPush("threat", `Menace <b>${esc(threatShort((e.detections || []).map((d) => d.rule)))}</b> ${e.quarantine_id ? "mise en quarantaine" : "détectée"} : <span class="mono">${esc(String(e.path || "").split(/[\\/]/).pop())}</span>`, e.time);
     }
   } catch (_) {}
   feedPush("info", "Tableau de bord démarré : surveillance en direct des connexions.");
@@ -669,13 +685,38 @@ function renderResult(r, error) {
   table.querySelector("tbody").innerHTML = r.threats.map((t) => `
     <tr>
       <td class="path">${esc(t.path)}</td>
-      <td><span class="tag">${esc(t.rules.join(", "))}</span></td>
+      <td>${threatTags(t.rules, "")}</td>
       <td>${t.quarantine_id ? '<span class="tag ok">En quarantaine</span>' : esc(t.error || "Signalé")}</td>
+      <td class="actions">${whatToDo({ event: "threat", ...t })}</td>
     </tr>`).join("");
 }
 
 /* ---------- quarantaine ---------- */
+/* Noms des menaces : les trois premiers, le reste replié. */
+const MAX_THREATS = 3;
+const threatNames = (rules) => rules.map((r) => r.split(":").pop());
+function threatShort(rules) {
+  const n = threatNames(rules);
+  return n.slice(0, MAX_THREATS).join(", ") + (n.length > MAX_THREATS ? ` et ${n.length - MAX_THREATS} autres` : "");
+}
+function threatTags(rules, none, unfold = true) {
+  const n = threatNames(rules);
+  if (!n.length) return none ? `<span class="tag">${esc(none)}</span>` : "";
+  const more = n.slice(MAX_THREATS);
+  return `<div class="threats">${n.slice(0, MAX_THREATS).map((x) => `<span class="tag">${esc(x)}</span>`).join("")}${
+    !more.length ? "" : !unfold ? `<span class="muted small-text">et ${more.length} autre${more.length > 1 ? "s" : ""}</span>` : `<details><summary>et ${more.length} autre${more.length > 1 ? "s" : ""}</summary><p>${esc(more.join(", "))}</p></details>`}</div>`;
+}
 let allowedHashes = new Set();
+/* Copie compilée des signatures, mise en quarantaine à tort jusqu'à la 1.1.0. */
+const isOwnCache = (p) => /\\AppData\\Local\\Nguba\\rules\.(cache|tmp)$/i.test(p || "");
+function quarantineDetails(e) {
+  const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
+  const names = threatNames(e.rules);
+  return `<dl class="pg-facts">${row("Emplacement", `<span class="mono">${esc(e.original_path)}</span>`)}${row("Isolé le", fmtDate(e.quarantined_at))}${
+    row("Taille", e.size ? esc(fmtB(e.size)) : "")}${row("Empreinte SHA-256", e.sha256 ? `<span class="mono">${esc(e.sha256)}</span>` : "")}${
+    row(names.length > 1 ? `Reconnu par ${names.length} règles` : "Reconnu par", names.length ? `<div class="q-names">${esc(names.join(", "))}</div>` : e.locked ? "" : "mis en quarantaine à la main")}</dl>
+    <p class="muted small-text">« Restaurer » le remet à sa place et l'autorise : seulement si vous êtes sûr qu'il est sain. « Supprimer » l'efface pour de bon.</p>`;
+}
 async function loadQuarantine() {
   try {
     const items = await invoke("list_quarantine");
@@ -687,12 +728,14 @@ async function loadQuarantine() {
       <tr>
         <td class="date">${fmtDate(e.quarantined_at)}</td>
         <td class="path">${esc(e.original_path || "Emplacement réservé à l'administrateur")}</td>
-        <td><span class="tag">${esc(e.rules.map((r) => r.split(":").pop()).join(", ") || (e.locked ? "détails protégés" : "manuel"))}</span></td>
+        <td>${threatTags(e.rules, e.locked ? "détails protégés" : "manuel", false)}${isOwnCache(e.original_path) ? '<p class="small-text">Fausse alerte probable : c\'est un fichier de Nguba, recréé tout seul. Vous pouvez le supprimer sans risque.</p>' : ""}</td>
         <td class="actions">
+          <button class="btn small ghost" data-more aria-expanded="false">Détails</button>
           <button class="btn small" data-act="restore" data-id="${esc(e.id)}">Restaurer</button>
           <button class="btn small danger" data-act="delete" data-id="${esc(e.id)}">Supprimer</button>
         </td>
-      </tr>`).join("");
+      </tr>
+      <tr class="q-more" hidden><td colspan="4">${quarantineDetails(e)}</td></tr>`).join("");
   } catch (e) {
     showMsg($("#q-msg"), "Erreur : " + e, true);
     $("#q-msg").dataset.load = "1";
@@ -704,11 +747,19 @@ async function loadQuarantine() {
       <tr>
         <td class="date">${fmtDate(a.added)}</td>
         <td class="path">${esc(a.path)}</td>
-        <td><span class="tag">${esc(a.rules.map((r) => r.split(":").pop()).join(", ") || "manuel")}</span></td>
+        <td>${threatTags(a.rules, "manuel")}</td>
         <td class="actions"><button class="btn small" data-act="disallow" data-id="${esc(a.sha256)}">Ne plus autoriser</button></td>
       </tr>`).join("");
 }
 for (const table of ["#q-table", "#q-allowed-table"]) $(table).addEventListener("click", async (ev) => {
+  const more = ev.target.closest("button[data-more]");
+  if (more) {
+    const box = more.closest("tr").nextElementSibling;
+    box.hidden = !box.hidden;
+    more.setAttribute("aria-expanded", String(!box.hidden));
+    more.textContent = box.hidden ? "Détails" : "Fermer";
+    return;
+  }
   const b = ev.target.closest("button[data-act]");
   if (!b) return;
   // Confirmation en deux clics, sans boîte de dialogue.
@@ -1683,7 +1734,7 @@ function renderEvent(e) {
     <li>
       <div class="when">${fmtDate(e.time)}</div>
       <div class="what">
-        <span class="tag">${esc((e.detections || []).map((d) => d.rule).join(", "))}</span>
+        ${threatTags((e.detections || []).map((d) => d.rule), "")}
         ${(e.detections || []).some((d) => d.author) ? `<span class="muted small-text">règle de ${esc([...new Set((e.detections || []).map((d) => d.author).filter(Boolean))].join(", "))}</span>` : ""}
         ${e.quarantine_id ? '<span class="tag ok">En quarantaine</span>' : ""}
         <div class="mono">${esc(e.path)}</div>
@@ -1703,7 +1754,27 @@ async function loadJournal() {
   }
 }
 
+/* Rapport du journal, un par onglet. */
+document.querySelectorAll("[data-jreport]").forEach((b) => b.addEventListener("click", async () => {
+  const alerts = b.dataset.jreport === "alertes";
+  const msg = $(alerts ? "#jal-msg" : "#sys-msg");
+  b.disabled = true;
+  try {
+    const path = await invoke("journal_report", { kind: b.dataset.jreport, days: +$(alerts ? "#jal-days" : "#sys-days").value, all: !alerts && $("#sys-all").checked }, 0);
+    showMsg(msg, "Rapport ouvert dans votre navigateur : " + path, false);
+  } catch (e) {
+    showMsg(msg, "Rapport impossible : " + errText(e), true);
+  } finally {
+    b.disabled = false;
+  }
+}));
+
 /* Bandeau d'alerte : comportement suspect dans les dernières 24 h. */
+let alertKey = "";
+$("#ba-x").addEventListener("click", () => {
+  localStorage.setItem("nguba-alert-closed", alertKey); // l'alerte reste dans le journal
+  $("#behavior-alert").hidden = true;
+});
 async function refreshAlert() {
   try {
     const items = await invoke("recent_events", { limit: 50 });
@@ -1713,7 +1784,9 @@ async function refreshAlert() {
     const on = serviceState === "running";
     setMod("self", !on ? "warn" : tp ? "bad" : "ok", !on ? "Inactive (fonctionne avec la protection en temps réel)"
       : tp ? `${tp.title || "Arrêt anormal"} le ${fmtDate(tp.time)} : protection relancée` : "Active · service verrouillé, relancé automatiquement");
-    $("#behavior-alert").hidden = !b && !tp;
+    const cur = b || tp;
+    alertKey = cur ? cur.event + "-" + cur.time : "";
+    $("#behavior-alert").hidden = !cur || localStorage.getItem("nguba-alert-closed") === alertKey;
     $("#ba-what").innerHTML = b ? whatToDo(b) : "";
     if (!b && tp) {
       $("#ba-title").textContent = tp.title || "Arrêt anormal de la protection";
@@ -2164,7 +2237,7 @@ function renderPrivAlerts(alerts) {
   const ul = $("#ptr-alerts");
   ul.innerHTML = alerts.slice(0, 30).map((a) => {
     const [t, sub, tone] = (PRIV_ALERT_TEXT[a.event] || (() => [esc(a.event), "", "info"]))(a);
-    return `<li class="fi pa-${tone}"><span class="fi-dot"></span><div><p>${t}</p><span class="muted small-text">${esc(sub)} · ${esc(ago(a.time))}</span>${/^[a-zA-Z]:\\/.test(a.exe) && !blockedSet.has(a.exe.toLowerCase()) ? ` <button class="link" data-fw="${esc(a.exe)}" data-block="1">Bloquer</button>` : ""}</div></li>`;
+    return `<li class="fi pa-${tone}"><span class="fi-dot"></span><div><p>${t}</p><span class="muted small-text">${esc(sub)} · ${esc(ago(a.time))}</span>${/^[a-zA-Z]:\\/.test(a.exe) && !blockedSet.has(a.exe.toLowerCase()) ? ` <button class="link" data-fw="${esc(a.exe)}" data-block="1">Bloquer</button>` : ""} ${whatToDo(a)}</div></li>`;
   }).join("");
   $("#ptr-alerts-empty").hidden = alerts.length > 0;
   ul.hidden = !alerts.length;
@@ -2438,6 +2511,8 @@ $("#wz-net").addEventListener("click", async () => {
 invoke("ui_settings", undefined, 5000).then((st) => { uiSet = st; if (!st.first_run_done) openWizard(); }).catch(() => {});
 
 /* ---------- mise à jour de l'application ---------- */
+let updClosed = null; // bandeau fermé pour cette version, jusqu'au prochain lancement
+$("#ua-x").addEventListener("click", () => { updClosed = updInfo && updInfo.available && updInfo.available.version; $("#update-alert").hidden = true; });
 let updInfo = null, updGot = [0, 0], updBusy = false;
 const updMo = (n) => Math.floor(n / 1e6);
 /* Avancement [reçus, total] : barre, texte et nom du bouton. */
@@ -2470,7 +2545,7 @@ async function checkAppUpdate(quiet) {
   updGot = (a && updInfo.downloaded) || [0, 0];
   showUpdProgress();
   setVerdict("#upd-verdict", a ? "warn" : "ok", a ? "Mise à jour disponible" : "À jour");
-  $("#update-alert").hidden = !a;
+  $("#update-alert").hidden = !a || a.version === updClosed;
   if (a) $("#ua-text").textContent = `NGUBA ${a.version} est disponible (vous avez la ${updInfo.current}).`;
 }
 $("#btn-upd-check").addEventListener("click", () => checkAppUpdate(false));

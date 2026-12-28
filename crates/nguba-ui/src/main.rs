@@ -175,7 +175,11 @@ const OUR_EXES: &[&str] = &["nguba-service.exe", "nguba.exe", "nguba-ui.exe"];
 /// Arrêts, redémarrages, écrans bleus et mises à jour de Windows des `days` derniers jours.
 #[tauri::command]
 async fn system_events(days: u64) -> Result<Vec<nguba_monitor::winevents::SysEvent>, String> {
-    background(move || nguba_monitor::winevents::recent(days.clamp(1, 90), "Nguba", OUR_EXES)).await?
+    background(move || windows_events(days)).await?
+}
+
+fn windows_events(days: u64) -> Result<Vec<nguba_monitor::winevents::SysEvent>, String> {
+    nguba_monitor::winevents::recent(days.clamp(1, 90), "Nguba", OUR_EXES)
 }
 
 /// Explication, après coup, d'une ancienne alerte « protection relancée »
@@ -348,6 +352,9 @@ struct QuarantineRow {
     original_path: String,
     rules: Vec<String>,
     quarantined_at: u64,
+    /// Empreinte et taille (vides si la fiche est illisible).
+    sha256: String,
+    size: u64,
     /// Fiche illisible sans droits d'administrateur.
     locked: bool,
 }
@@ -359,7 +366,7 @@ fn quarantine_rows(c: Contents, events: &[serde_json::Value]) -> Vec<QuarantineR
     let mut rows: Vec<QuarantineRow> = c
         .entries
         .into_iter()
-        .map(|e| QuarantineRow { id: e.id, original_path: e.original_path.display().to_string(), rules: e.rules, quarantined_at: e.quarantined_at, locked: false })
+        .map(|e| QuarantineRow { id: e.id, original_path: e.original_path.display().to_string(), rules: e.rules, quarantined_at: e.quarantined_at, sha256: e.sha256, size: e.size, locked: false })
         .collect();
     rows.extend(c.locked.into_iter().map(|l| {
         let ev = events.iter().find(|e| e.get("quarantine_id").and_then(|q| q.as_str()) == Some(l.id.as_str()));
@@ -370,6 +377,8 @@ fn quarantine_rows(c: Contents, events: &[serde_json::Value]) -> Vec<QuarantineR
                 .map(|d| d.iter().filter_map(|x| Some(x.get("rule")?.as_str()?.to_string())).collect())
                 .unwrap_or_default(),
             quarantined_at: l.quarantined_at,
+            sha256: String::new(),
+            size: 0,
             id: l.id,
             locked: true,
         }
@@ -1496,6 +1505,7 @@ fn main() {
             shield::ai_check_path,
             shield::ai_check_text,
             shield::behavior_report,
+            shield::journal_report,
             intel::intel_set,
             intel::intel_reset,
             intel::intel_plan,
