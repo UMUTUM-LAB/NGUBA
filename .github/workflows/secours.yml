@@ -1,0 +1,131 @@
+name: Clé de secours
+
+on:
+  push:
+    branches: [main]
+    paths: &chemins
+      - "crates/nguba-secours/**"
+      - "crates/nguba-offline/**"
+      - "crates/nguba-engine/**"
+      - "tools/secours/**"
+      - "rules/**"
+      - "Cargo.lock"
+      - ".github/workflows/secours.yml"
+  pull_request:
+    paths: *chemins
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  construire:
+    runs-on: ubuntu-latest
+    container: debian:13
+    steps:
+      - name: Outils
+        run: |
+          sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git build-essential cmake pkg-config dpkg-dev >/dev/null
+
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Contrôle et tests
+        run: |
+          cargo clippy -p nguba-secours -p nguba-offline --all-targets -- -D warnings
+          cargo test -p nguba-secours -p nguba-offline
+
+      - name: Construire la clé
+        run: |
+          cargo build --release -p nguba-secours
+          bash tools/secours/construire.sh target/release/nguba-secours sortie
+          cat sortie/sources.txt
+
+      # Les licences libres demandent de fournir le code source exact.
+      - name: Code source des logiciels libres de la clé
+        run: |
+          mkdir sources && cd sources
+          xargs apt-get source --download-only -qq < ../sortie/sources.txt
+          tar cf ../sortie/nguba-cle-sources.tar .
+          ls -lh ../sortie
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nguba-cle-secours
+          path: sortie/
+          compression-level: 0
+
+  essayer:
+    needs: construire
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: normal
+            options: ""
+          - nom: bitlocker
+            options: --bitlocker bitlk/bitlk-images/bitlk-aes-xts-128.img 235818-357951-253979-013365-241120-245575-342914-591910
+          - nom: veille
+            options: --veille
+    name: essayer (${{ matrix.nom }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: nguba-cle-secours
+          path: sortie
+      - name: Outils
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf ntfs-3g dosfstools mtools fdisk cryptsetup-bin python3-cryptography >/dev/null
+          # Volume BitLocker créé par Windows, pris dans les essais de cryptsetup.
+          curl -sSfL -o bitlk.tar.xz https://gitlab.com/cryptsetup/cryptsetup/-/raw/v2.8.4/tests/bitlk-images.tar.xz
+          echo "68bf5669f777668112d497234ebe2166b5feaf0e33b206b095b917f82937bd30  bitlk.tar.xz" | sha256sum -c
+          mkdir bitlk && tar xf bitlk.tar.xz -C bitlk
+      - name: Démarrer un faux PC sur la clé
+        timeout-minutes: 20
+        run: |
+          (cd sortie && sha256sum -c nguba-cle-secours.zip.sha256)
+          sudo /usr/bin/python3 tools/secours/essai.py sortie/nguba-cle-secours.zip essai ${{ matrix.options }} --captures captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-${{ matrix.nom }}
+          path: |
+            captures/
+            essai/serie.log
+            essai/echec.png
+            essai/rapport.txt
+
+  publier:
+    needs: essayer
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nguba-cle-secours
+          path: sortie
+      - name: Joindre la clé à la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" sortie/nguba-cle-secours.zip sortie/nguba-cle-secours.zip.sha256 sortie/nguba-cle-sources.tar

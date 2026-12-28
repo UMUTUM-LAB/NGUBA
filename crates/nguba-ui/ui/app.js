@@ -48,11 +48,12 @@ document.querySelectorAll(".swatch").forEach((b) => b.addEventListener("click", 
 
 /* ---------- navigation ---------- */
 function show(view) {
-  document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+  document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.view === (view === "offline" ? "scan" : view)));
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   if (view === "home") refreshStatus();
   if (view === "quarantine") loadQuarantine();
   if (view === "scan") loadScanSettings();
+  if (view === "offline" && window.loadOffline) window.loadOffline();
   if (view === "journal") loadJournal();
   if (view === "network") loadNetwork();
   if (view === "map") loadMap();
@@ -554,7 +555,7 @@ $("#custom-list").addEventListener("click", (ev) => {
 $("#btn-custom-go").addEventListener("click", () => runScan([...customItems], "Analyse personnalisée"));
 
 /* Analyses automatiques (service). */
-const KIND_LABEL = { quick: "rapide", full: "complète", usb: "disque entier" };
+const KIND_LABEL = { quick: "rapide", full: "complète", usb: "disque entier", offline: "hors ligne" };
 function fmtDur(s) {
   s = Math.round(s || 0);
   return s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s} s`;
