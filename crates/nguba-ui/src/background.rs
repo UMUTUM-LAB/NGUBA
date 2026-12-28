@@ -19,11 +19,13 @@ pub struct UiSettings {
     pub autostart: bool,
     /// Assistant de premier lancement terminé.
     pub first_run_done: bool,
+    /// Envoi des activités : version du contenu acceptée par l'utilisateur (0 : refusé, par défaut).
+    pub activity_consent: u32,
 }
 
 impl Default for UiSettings {
     fn default() -> Self {
-        Self { notifications: true, notify_new_programs: false, background: true, autostart: true, first_run_done: false }
+        Self { notifications: true, notify_new_programs: false, background: true, autostart: true, first_run_done: false, activity_consent: 0 }
     }
 }
 

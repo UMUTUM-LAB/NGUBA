@@ -31,6 +31,7 @@
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/></symbol>
     <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/><circle cx="12" cy="12" r="1.2"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
     <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3z"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
@@ -1320,7 +1321,7 @@
           </div>
           <h3>Engagements</h3>
           <ul class="about-list">
-            <li>Aucune télémétrie : rien n'est envoyé sur vos fichiers, vos programmes ou votre réseau. Le logiciel ne fait que télécharger ses mises à jour et les listes publiques de menaces.</li>
+            <li>Rien n'est envoyé sur vos programmes ou vos alertes sans votre accord : l'envoi des activités est désactivé au départ, et le rapport vous est montré avant. Vos fichiers ne partent jamais.</li>
             <li>Analyses réseau limitées au périmètre que vous déclarez, et inscrites au journal d'audit.</li>
             <li>Recherche de CVE : seul le nom du logiciel est envoyé à la base NVD, jamais une adresse.</li>
           </ul>
@@ -1406,6 +1407,11 @@
           </div>
           <p class="muted small-text" id="va-set-state">–</p>
         </div>
+        <div class="card set-card set-wide" data-act-open hidden>
+          <div class="set-head"><span class="kpi-ic"><svg><use href="#i-heart"/></svg></span><h2>Aider à améliorer NGUBA</h2><span class="verdict" id="act-verdict" data-v="idle">Désactivé</span></div>
+          <label class="set-row"><span><strong>Envoyer mes activités</strong><small>Une fois par semaine, NGUBA envoie à son créateur les alertes affichées, celles que vous avez jugées fausses et les pannes, pour les corriger dans les prochaines mises à jour. Jamais vos fichiers, votre nom, celui de l'ordinateur ni une adresse. Le rapport vous est montré avant d'accepter.</small></span><span class="switch"><input type="checkbox" id="act-on"><span></span></span></label>
+          <div class="act-foot"><p class="muted small-text" id="act-state">Rien n'est envoyé.</p><button class="btn ghost small" id="btn-act-last" hidden>Voir le dernier rapport</button></div>
+        </div>
         <div class="card set-card set-wide">
           <div class="set-head"><span class="kpi-ic"><svg><use href="#i-up"/></svg></span><h2>Mise à jour de l'application</h2><span class="verdict" id="upd-verdict" data-v="idle">…</span></div>
           <div class="upd-row">
@@ -1449,6 +1455,7 @@
           <h2>3. Préférences</h2>
           <label class="set-row"><span><strong>Notifications Windows</strong><small>Menaces, nouvel appareil, fuite de données.</small></span><span class="switch"><input type="checkbox" data-wz="notifications" checked><span></span></span></label>
           <label class="set-row"><span><strong>Lancer avec Windows</strong><small>Réduit près de l'horloge.</small></span><span class="switch"><input type="checkbox" data-wz="autostart" checked><span></span></span></label>
+          <label class="set-row" data-act-open hidden><span><strong>Aider à améliorer NGUBA</strong><small>Envoyer mes activités, sans données personnelles. Le rapport vous sera montré avant.</small></span><span class="switch"><input type="checkbox" id="wz-activity"><span></span></span></label>
           <button class="btn primary" id="wz-quick">Terminer et lancer une analyse rapide</button>
         </div>
         <div class="wz-nav"><button class="link" id="wz-skip">Passer</button><span></span><button class="btn ghost" id="wz-prev" hidden>Retour</button><button class="btn primary" id="wz-next">Commencer</button></div>
@@ -1467,6 +1474,24 @@
     </div>
   </div>
 
+  <div class="in-modal" id="act-modal" hidden>
+    <div class="in-modal-box pg-box card" role="dialog" aria-modal="true" aria-labelledby="act-title">
+      <h2 id="act-title">–</h2>
+      <div id="act-explain">
+        <p>Ces rapports servent à corriger les fausses alertes et les pannes. Ils partent une fois par semaine vers une boîte hébergée par Cloudflare, que seul le créateur de NGUBA peut lire, et sont effacés après 12 mois.</p>
+        <ul class="about-list">
+          <li><strong>Envoyé</strong> : les règles qui ont donné une alerte, ce que NGUBA a fait, vos « fichiers autorisés » et « c'est normal », la version de Windows, le nom des programmes installés pour tout l'ordinateur, la sorte de dossier (par exemple « téléchargements ») et l'empreinte des programmes signalés.</li>
+          <li><strong>Jamais envoyé</strong> : vos fichiers, leur nom ou leur chemin, votre nom, celui de l'ordinateur, les sites et les adresses. Un nom de programme choisi par vous est remplacé par « [masqué] ».</li>
+          <li>Vous pouvez arrêter à tout moment dans les réglages. Un rapport déjà envoyé ne peut pas être retrouvé : rien ne dit qu'il vient de vous.</li>
+        </ul>
+      </div>
+      <p id="act-count"></p>
+      <pre class="mono act-raw" id="act-raw" tabindex="0"></pre>
+      <p class="msg" id="act-msg" hidden></p>
+      <div class="in-m-btns"><button class="btn ghost" id="act-no">Ne rien envoyer</button><button class="btn primary" id="act-yes">Accepter et envoyer</button></div>
+    </div>
+  </div>
+
   <div class="in-modal" id="in-modal" hidden>
     <div class="in-modal-box card" role="dialog" aria-modal="true" aria-labelledby="in-m-title">
       <span class="sim-tag">SIMULATION · rien n'a été modifié</span>
@@ -1482,6 +1507,7 @@
   <script src="world.js"></script>
   <script src="app.js"></script>
   <script src="program.js"></script>
+  <script src="activity.js"></script>
   <script src="offline.js"></script>
   <script src="intel.js"></script>
   <script src="bases.js"></script>

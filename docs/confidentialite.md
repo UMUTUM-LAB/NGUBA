@@ -7,7 +7,9 @@ lang: fr
 
 # En bref
 
-Nguba fonctionne **entièrement sur votre ordinateur**. Il n'a pas de compte utilisateur, pas de serveur qui collecte des données et **aucune télémétrie** : ni statistiques d'utilisation, ni rapports de plantage, ni envoi de fichiers suspects. Les seules connexions sortantes servent à télécharger des mises à jour et des données publiques, comme décrit ci-dessous.
+Nguba fonctionne **entièrement sur votre ordinateur**. Il n'a pas de compte utilisateur et n'envoie jamais vos fichiers. Les connexions sortantes servent à télécharger des mises à jour et des données publiques, comme décrit ci-dessous.
+
+Une seule exception, **désactivée au départ** : si vous cochez **Réglages › Envoyer mes activités**, Nguba envoie une fois par semaine un rapport sans données personnelles, pour corriger les fausses alertes et les pannes. Le premier rapport vous est montré en entier avant que vous acceptiez.
 
 Responsable : METSIEM Éric Gabriel, créateur et éditeur de Nguba.
 
@@ -27,7 +29,7 @@ Pour vous protéger, le logiciel lit et enregistre localement :
 | Captures de trafic (si vous en lancez) | Analyse du trafic | `captures\*.pcapng` | jusqu'à suppression par vous ; les mots de passe détectés en clair ne sont jamais enregistrés |
 | Périmètre réseau et journal d'audit | Traçabilité de vos analyses | `net-scope.json`, `net-audit.jsonl` | jusqu'à suppression |
 
-Ces données ne quittent jamais votre ordinateur. Sur un ordinateur partagé, le journal des événements et l'index du coffre sont lisibles par les autres utilisateurs de la machine (voir le rapport de sécurité, constat CD-09) : une prochaine version les séparera par utilisateur.
+Ces données ne quittent pas votre ordinateur, sauf ce que décrit « Envoi facultatif des activités » si vous l'avez accepté. Sur un ordinateur partagé, le journal des événements et l'index du coffre sont lisibles par les autres utilisateurs de la machine (voir le rapport de sécurité, constat CD-09) : une prochaine version les séparera par utilisateur.
 
 # Ce qui est envoyé sur Internet
 
@@ -39,11 +41,22 @@ Ces données ne quittent jamais votre ordinateur. Sur un ordinateur partagé, le
 | Listes de blocage | une fois par jour, et sur demande | une requête de téléchargement | abuse.ch (Feodo Tracker) |
 | Base des opérateurs (ASN) | sur demande (environ 40 Mo) | une requête de téléchargement | GitHub (projet ip-location-db) |
 | Recherche de failles (CVE) | après un scan réseau ou sur demande | **le nom et la version des logiciels trouvés** (par exemple « openssh 8.2 ») ; jamais d'adresse IP ni de nom d'appareil | NVD (`services.nvd.nist.gov`), CISA (catalogue KEV, via GitHub) |
+| Envoi des activités | une fois par semaine, **seulement si vous l'avez accepté** | le rapport décrit ci-dessous | l'éditeur de Nguba, hébergé par Cloudflare |
 | Analyses réseau | quand vous les lancez | sondes vers les appareils de **votre** périmètre seulement | vos appareils |
 
 Comme pour tout site web, ces serveurs voient l'adresse IP publique de votre connexion et l'identifiant logiciel `Nguba/<version>`. Leurs propres politiques de confidentialité s'appliquent (GitHub, abuse.ch, NIST/NVD).
 
 La géolocalisation des adresses et la vérification des listes de blocage sont faites **hors ligne** : le logiciel n'envoie à personne les adresses avec lesquelles votre ordinateur communique.
+
+## Envoi facultatif des activités
+
+**Envoyé** : version de Nguba, de Windows et des signatures ; règles qui ont donné une alerte, gravité, score, suite donnée et nombre de fois ; vos « fichiers autorisés » et « c'est normal » ; nombre d'analyses, de fichiers analysés, de pannes et d'échecs de mise à jour ; dates du premier et du dernier jour couverts. Pour un programme signalé : son empreinte (SHA-256), la sorte de dossier où il se trouve (par exemple « téléchargements »), et son nom seulement s'il est dans les dossiers de Windows ou dans « Program Files ».
+
+**Jamais envoyé** : vos fichiers, leur nom ou leur chemin, les lignes de commande, votre nom, celui de l'ordinateur, les comptes, les adresses, les sites et les appareils du réseau. Un nom de programme qui contient votre nom de compte ou celui de l'ordinateur est masqué.
+
+**Base légale et durée** : votre accord. Les rapports sont gardés 12 mois dans l'Union européenne, puis effacés. Chaque rapport porte un numéro tiré au sort, différent à chaque envoi : il évite de compter deux fois le même, sans relier vos rapports entre eux. Votre adresse IP sert, le temps de la réception, à limiter les abus ; l'éditeur ne la garde pas.
+
+**Arrêter** : décochez la case. Le rapport en attente est effacé et les jours passés ne seront pas envoyés plus tard. **Voir le dernier rapport** montre ce qui est parti. Un rapport déjà reçu ne peut pas être retrouvé pour vous, car rien ne dit de qui il vient. Si Nguba veut un jour envoyer une donnée de plus, il vous redemandera votre accord.
 
 # Vos droits et vos choix
 
@@ -51,7 +64,7 @@ La géolocalisation des adresses et la vérification des listes de blocage sont 
 - Supprimer vos données : désinstallez le logiciel, puis supprimez `%ProgramData%\Nguba` et `%LOCALAPPDATA%\Nguba`.
 - Bloquer les connexions sortantes : vous pouvez interdire au logiciel l'accès à Internet dans votre pare-feu ; il continuera de protéger avec les règles déjà installées.
 
-Comme aucune donnée personnelle n'est transmise à l'éditeur, il n'y a rien à consulter, rectifier ou effacer chez lui. Pour toute question : utilisez le dépôt du projet ou l'adresse indiquée dans `SECURITY.md`.
+L'éditeur ne reçoit rien qui permette de vous reconnaître : il ne peut donc pas retrouver, rectifier ou effacer un rapport en particulier. Pour toute question : utilisez le dépôt du projet ou l'adresse indiquée dans `SECURITY.md`.
 
 # Analyse réseau et respect de la loi
 
