@@ -14,6 +14,8 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - La clé n'a pas de réseau, et son contenu est vérifié par signature avant d'être écrit.
 - En ligne de commande : `nguba hors-ligne etat|defender|cles|creer-cle|vider-cle`.
 - **Limites** : la clé demande un PC à démarrage UEFI et un processeur Intel ou AMD 64 bits. Un disque caché par le mode RAID ou Intel VMD du BIOS n'est pas visible.
+- **Mise à jour interrompue** : le téléchargement continue là où il s'était arrêté, après une coupure d'Internet, la fermeture de Nguba ou l'arrêt de l'ordinateur. Nguba réessaie seul plusieurs fois, puis propose « Reprendre la mise à jour ». Les programmes déjà reçus ne sont plus retéléchargés, même si l'autorisation administrateur a été refusée.
+- L'avancement est affiché en Mo, et une connexion lente n'est plus coupée au bout de 10 minutes par programme.
 
 ## 1.1.0 — 27/12/2026 — Verrou sur Android, moins de fausses alertes sur PC
 

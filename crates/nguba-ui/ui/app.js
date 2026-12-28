@@ -2439,11 +2439,25 @@ $("#wz-net").addEventListener("click", async () => {
 invoke("ui_settings", undefined, 5000).then((st) => { uiSet = st; if (!st.first_run_done) openWizard(); }).catch(() => {});
 
 /* ---------- mise à jour de l'application ---------- */
-let updInfo = null;
+let updInfo = null, updGot = [0, 0], updBusy = false;
+const updMo = (n) => Math.floor(n / 1e6);
+/* Avancement [reçus, total] : barre, texte et nom du bouton. */
+function showUpdProgress() {
+  const [d, t] = updGot, b = $("#btn-upd-install");
+  const some = d > 0 && t > 0;
+  $("#upd-bar").hidden = !some && !updBusy;
+  $("#upd-bar span").style.width = (t ? (100 * d) / t : 0) + "%";
+  $("#upd-got").hidden = !some;
+  $("#upd-got").textContent = `${updMo(d)} Mo sur ${updMo(t)} Mo` + (updBusy ? "" : " déjà téléchargés");
+  if (updBusy) b.textContent = some && d === t ? "Installation (autorisation administrateur)…" : "Téléchargement…";
+  else b.textContent = !some ? "Installer la mise à jour" : d === t ? "Terminer l'installation" : "Reprendre la mise à jour";
+}
 async function checkAppUpdate(quiet) {
+  if (updBusy) return;
   if (!quiet) { setVerdict("#upd-verdict", "idle", "Vérification…"); }
   try {
     updInfo = await invoke("app_update_check", undefined, 30000);
+    if (updBusy) return;
   } catch (e) {
     if (!quiet) { setVerdict("#upd-verdict", "warn", "Hors ligne"); $("#upd-latest").textContent = "inconnue"; $("#upd-notes").innerHTML = `<li class="muted">${esc(errText(e))}</li>`; }
     return;
@@ -2454,6 +2468,8 @@ async function checkAppUpdate(quiet) {
   $("#upd-date").textContent = a && a.date ? "publiée le " + a.date.split("-").reverse().join("/") : "";
   $("#btn-upd-install").hidden = !a;
   $("#upd-notes").innerHTML = a ? a.notes.map((n) => `<li>${esc(n)}</li>`).join("") : "";
+  updGot = (a && updInfo.downloaded) || [0, 0];
+  showUpdProgress();
   setVerdict("#upd-verdict", a ? "warn" : "ok", a ? "Mise à jour disponible" : "À jour");
   $("#update-alert").hidden = !a;
   if (a) $("#ua-text").textContent = `NGUBA ${a.version} est disponible (vous avez la ${updInfo.current}).`;
@@ -2463,22 +2479,21 @@ $("#ua-more").addEventListener("click", () => show("settings"));
 $("#btn-upd-install").addEventListener("click", async () => {
   const b = $("#btn-upd-install");
   b.disabled = true;
-  b.textContent = "Téléchargement…";
-  $("#upd-bar").hidden = false;
+  updBusy = true;
+  showUpdProgress();
   try {
     const v = await invoke("app_update_install", undefined, 0);
     b.textContent = "Version " + v + " installée : redémarrage…";
   } catch (e) {
     showMsg($("#set-msg"), errText(e), true);
     b.disabled = false;
-    b.textContent = "Installer la mise à jour";
-    $("#upd-bar").hidden = true;
+    updBusy = false;
+    showUpdProgress();
   }
 });
 T.event.listen("app-update-progress", (ev) => {
-  const [d, t] = ev.payload;
-  $("#upd-bar span").style.width = (t ? (100 * d) / t : 0) + "%";
-  if (d === t) $("#btn-upd-install").textContent = "Installation (autorisation administrateur)…";
+  updGot = ev.payload;
+  showUpdProgress();
 });
 setTimeout(() => checkAppUpdate(true), 20000);
 setInterval(() => checkAppUpdate(true), 6 * 3600 * 1000);

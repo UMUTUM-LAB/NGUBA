@@ -286,7 +286,7 @@ Le **Journal** liste tout ce qui s'est passé : menaces bloquées, analyses, mis
 - **Notifications** Windows : activer ou désactiver, et tester.
 - **Lancer avec Windows** : l'icône près de l'horloge démarre avec l'ordinateur.
 - **Thème** : trois thèmes au choix (aussi en bas du menu de gauche).
-- **Mise à jour de l'application** : vérifie s'il existe une nouvelle version, la télécharge, contrôle sa signature, puis l'installe (autorisation administrateur). Une version plus ancienne que celle installée est toujours refusée.
+- **Mise à jour de l'application** : vérifie s'il existe une nouvelle version, la télécharge, contrôle sa signature, puis l'installe (autorisation administrateur). Si le téléchargement est interrompu, **Reprendre la mise à jour** le continue là où il s'était arrêté. Une version plus ancienne que celle installée est toujours refusée.
 - Réglages de la **protection avancée** : garde anti-exploit, niveau d'arrêt automatique, seuil du score de risque, taille du coffre, récupération automatique.
 
 ## Les trois thèmes
