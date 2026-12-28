@@ -1,0 +1,21 @@
+{
+  "name": "nguba-reception",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Boîte privée qui reçoit les rapports d'activité envoyés par Nguba",
+  "scripts": {
+    "test": "node --test",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DB": { "description": "Base privée où les rapports sont rangés." },
+      "CODE_LECTURE": { "description": "Votre code secret pour lire les rapports : au moins 20 caractères. Gardez-le dans un gestionnaire de mots de passe." }
+    }
+  }
+}

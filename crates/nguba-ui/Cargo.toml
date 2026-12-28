@@ -22,6 +22,7 @@ nguba-osint = { path = "../nguba-osint" }
 nguba-privacy = { path = "../nguba-privacy" }
 nguba-intel = { path = "../nguba-intel" }
 nguba-update = { path = "../nguba-update" }
+nguba-offline = { path = "../nguba-offline" }
 nguba-voice = { path = "../nguba-voice", features = ["whisper", "speaker"] }
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true

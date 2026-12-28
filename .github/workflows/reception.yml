@@ -1,0 +1,28 @@
+name: Boîte de réception
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/reception/**", ".github/workflows/reception.yml"]
+  pull_request:
+    paths: ["tools/reception/**", ".github/workflows/reception.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  essais:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/reception
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npx wrangler deploy --dry-run

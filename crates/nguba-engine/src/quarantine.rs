@@ -86,6 +86,15 @@ impl Quarantine {
     /// qu'aucun lien ni jonction n'a été glissé dans son chemin (le service
     /// SYSTEM ne doit jamais supprimer un fichier système à la place).
     pub fn add(&self, path: &Path, detections: &[Detection]) -> io::Result<QuarantineEntry> {
+        // Pas de canonicalize : il suivrait les liens.
+        let original = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir()?.join(path) };
+        self.add_as(path, original, detections)
+    }
+
+    /// Comme [`Quarantine::add`], en notant un autre emplacement d'origine. La
+    /// clé de secours voit `C:\Users\x` sous `/mnt/0/Users/x` : la fiche doit
+    /// porter le chemin que Windows saura restaurer.
+    pub fn add_as(&self, path: &Path, original_path: PathBuf, detections: &[Detection]) -> io::Result<QuarantineEntry> {
         // Lecture et suppression par le même handle vérifié.
         let mut data = crate::safefs::take_verified(path)?;
         let sha256 = sha256_hex(&data);
@@ -94,8 +103,7 @@ impl Quarantine {
         let id = format!("{}-{now}{nanos:09}", &sha256[..16]);
         let entry = QuarantineEntry {
             id: id.clone(),
-            // Pas de canonicalize : il suivrait les liens.
-            original_path: if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir()?.join(path) },
+            original_path,
             sha256,
             size: data.len() as u64,
             rules: detections.iter().map(|d| format!("{}:{}", d.namespace, d.rule)).collect(),
@@ -285,6 +293,20 @@ mod tests {
         let restored = q.restore(&entry.id, None).unwrap();
         assert_eq!(fs::read(restored).unwrap(), eicar());
         assert!(q.list().unwrap().is_empty());
+    }
+
+    /// La clé de secours range un fichier vu sous un chemin et le note sous un autre.
+    #[test]
+    fn a_file_isolated_from_the_rescue_key_goes_back_to_its_windows_path() {
+        let work = tempfile::tempdir().unwrap();
+        let q = Quarantine::open(work.path().join("q")).unwrap();
+        let (seen, windows) = (work.path().join("vu.com"), work.path().join("windows.com"));
+        fs::write(&seen, b"abc").unwrap();
+        let entry = q.add_as(&seen, windows.clone(), &[]).unwrap();
+        assert!(!seen.exists());
+        assert_eq!(q.restore(&entry.id, None).unwrap(), windows);
+        assert_eq!(fs::read(&windows).unwrap(), b"abc");
+        assert!(!seen.exists());
     }
 
     #[test]

@@ -10,6 +10,7 @@
 mod assistant;
 mod background;
 mod elevate;
+mod offline;
 mod intel;
 mod shield;
 use nguba_engine::quarantine::{Contents, Quarantine};
@@ -1068,6 +1069,7 @@ async fn open_about_link(id: String) -> Result<(), String> {
         "ember" => "https://github.com/FutureComputing4AI/EMBER2024",
         "sorel" => "https://github.com/sophos/SOREL-20M",
         "whisper" => "https://github.com/ggml-org/whisper.cpp",
+        "recovery-key" => "https://aka.ms/myrecoverykey",
         "wespeaker" => "https://github.com/wenet-e2e/wespeaker",
         _ => return Err("adresse refusée".into()),
     };
@@ -1499,6 +1501,13 @@ fn main() {
             open_about_link,
             osint_open_custom,
             intel::intel_overview,
+            offline::offline_overview,
+            offline::offline_defender_start,
+            offline::offline_key_disks,
+            offline::offline_key_release,
+            offline::offline_key_write,
+            offline::offline_key_progress,
+            offline::offline_key_reboot,
             shield::shield_overview,
             shield::shield_save,
             shield::shield_forget,

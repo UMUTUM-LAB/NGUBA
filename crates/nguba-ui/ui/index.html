@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="netmap.css">
   <link rel="stylesheet" href="assistant.css">
   <link rel="stylesheet" href="program.css">
+  <link rel="stylesheet" href="offline.css">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -255,6 +256,14 @@
         <button class="btn" id="btn-again">Nouvelle analyse</button>
       </div>
 
+      <div class="card off-link">
+        <div>
+          <h2>Analyse hors ligne</h2>
+          <p class="muted">Pour un virus qui revient toujours ou qui bloque Nguba : le disque est analysé pendant que Windows est arrêté.</p>
+        </div>
+        <button class="btn" id="btn-offline">Choisir une méthode</button>
+      </div>
+
       <div class="card auto-card" id="auto-card">
         <h2>Analyses automatiques</h2>
         <p class="msg warn-msg" id="auto-service" hidden>La protection en temps réel est désactivée : les analyses automatiques ne se feront pas. Activez-la depuis l'accueil.</p>
@@ -280,6 +289,57 @@
           <thead><tr><th>Date</th><th>Analyse</th><th>Origine</th><th>Fichiers</th><th>Menaces</th><th>Durée</th></tr></thead>
           <tbody><tr><td colspan="6" class="muted">Aucune analyse automatique pour l'instant.</td></tr></tbody>
         </table></div>
+      </div>
+    </section>
+
+    <!-- ANALYSE HORS LIGNE -->
+    <section class="view" id="view-offline">
+      <button class="link off-back" id="off-back">Retour à l'analyse</button>
+      <h1 class="title">Analyse hors ligne</h1>
+      <p class="muted off-intro">Quand Windows est arrêté, un virus ne tourne plus : il ne peut ni se cacher ni bloquer l'analyse. Commencez par Microsoft Defender. Si le problème continue, ou si Defender est bloqué, utilisez la clé de secours.</p>
+
+      <div class="card off-last" id="off-last" hidden>
+        <h2>Derniers résultats</h2>
+        <div id="off-last-body"></div>
+      </div>
+
+      <div class="off-grid">
+        <div class="card off-card">
+          <h2>Avec Microsoft Defender</h2>
+          <p>Le PC redémarre, Defender analyse le disque pendant environ 15 minutes, puis Windows revient tout seul.</p>
+          <div class="off-note" id="off-def-obstacle" hidden></div>
+          <div id="off-def-bl" hidden>
+            <label class="check"><input type="checkbox" id="off-bl-on" checked> Mettre BitLocker en pause pendant l'analyse</label>
+            <p class="muted small-text">Votre disque est chiffré. Sans cette pause, Windows peut demander la clé de récupération au redémarrage. La protection revient toute seule. <button class="link" data-link="recovery-key">Retrouver ma clé</button></p>
+          </div>
+          <div class="off-actions"><button class="btn primary" id="off-def-go" disabled>Redémarrer et analyser</button></div>
+          <p class="msg" id="off-def-msg" hidden></p>
+        </div>
+
+        <div class="card off-card">
+          <h2>Avec la clé de secours Nguba</h2>
+          <p>Une clé USB qui démarre le PC sans Windows et analyse le disque avec les règles de Nguba. Créez-la de préférence sur un PC sain.</p>
+          <div class="off-note" id="off-key-boot" hidden></div>
+          <h3>1. Préparer la clé</h3>
+          <div class="off-keys" id="off-keys"><p class="muted">Recherche des clés USB…</p></div>
+          <div class="off-actions">
+            <button class="btn primary" id="off-key-create" disabled>Créer la clé de secours</button>
+            <button class="btn" id="off-key-refresh">Actualiser</button>
+            <button class="btn ghost" id="off-key-erase" hidden>Vider la clé</button>
+          </div>
+          <p class="muted small-text">Tout le contenu de la clé choisie est effacé. Les disques durs externes ne sont pas proposés.</p>
+          <div id="off-progress" hidden><span></span><div class="off-bar"><i></i></div></div>
+          <p class="msg" id="off-key-msg" hidden></p>
+          <div id="off-key-boot-box" hidden>
+            <h3>2. Démarrer dessus</h3>
+            <ol class="off-steps">
+              <li>Gardez la clé branchée et enregistrez vos documents.</li>
+              <li>Au redémarrage, choisissez « Utiliser un périphérique », puis la clé USB.</li>
+              <li>Disque chiffré par BitLocker : préparez la clé de récupération. <button class="link" data-link="recovery-key">La retrouver</button></li>
+            </ol>
+            <div class="off-actions"><button class="btn" id="off-key-reboot">Redémarrer sur la clé</button></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1432,6 +1492,7 @@
   <script src="world.js"></script>
   <script src="app.js"></script>
   <script src="program.js"></script>
+  <script src="offline.js"></script>
   <script src="intel.js"></script>
   <script src="bases.js"></script>
   <script src="netmap.js"></script>

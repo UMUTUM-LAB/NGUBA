@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nguba-reception",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Pas de journal des requêtes : il contiendrait les adresses IP.
+  "observability": { "enabled": false },
+  // Base créée au premier déploiement, gardée dans l'Union européenne.
+  "d1_databases": [{ "binding": "DB", "database_name": "nguba-activites", "jurisdiction": "eu" }],
+  "ratelimits": [{ "name": "LIMITE", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+  // Chaque nuit : efface les rapports de plus de 12 mois.
+  "triggers": { "crons": ["17 3 * * *"] }
+}
