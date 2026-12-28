@@ -1,0 +1,23 @@
+[package]
+name = "nguba-secours"
+description = "Programme de la clé USB de secours : analyse un PC Windows éteint, depuis un petit Linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "nguba-secours"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nguba-engine = { path = "../nguba-engine" }
+nguba-offline = { path = "../nguba-offline" }
+nguba-behavior = { path = "../nguba-behavior" }
+nguba-privacy = { path = "../nguba-privacy" }
+serde_json.workspace = true
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tempfile.workspace = true

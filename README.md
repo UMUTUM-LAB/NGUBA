@@ -64,6 +64,19 @@ retire aussi le service.
 
 Sur Android 8 ou plus récent, prenez `Nguba-x.y.z-arm64.apk` sur la même page (`armv7` pour les anciens téléphones 32 bits).
 
+## Analyse hors ligne et clé de secours
+
+Pour un virus qui se cache ou revient, l'écran **Analyse** propose deux méthodes qui
+examinent le disque pendant que Windows est arrêté :
+
+- l'analyse hors ligne de **Microsoft Defender**, lancée et suivie par NGUBA ;
+- une **clé USB de secours** qui démarre un petit Linux (Debian, démarrage sécurisé
+  conservé) et analyse le disque avec le moteur de NGUBA, BitLocker compris avec la clé
+  de récupération. PC UEFI, Intel ou AMD 64 bits.
+
+La clé est construite par `tools/secours/construire.sh` et essayée à chaque changement dans
+une machine virtuelle par `tools/secours/essai.py`.
+
 ## Règles de détection et mises à jour
 
 - Règles de base intégrées : EICAR + 1 240 règles
