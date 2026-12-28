@@ -2,3 +2,6 @@
 /dist
 nguba-quarantine/
 docs/_production/
+node_modules/
+.wrangler/
+.dev.vars
