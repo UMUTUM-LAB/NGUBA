@@ -7,6 +7,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod activity;
 mod assistant;
 mod background;
 mod elevate;
@@ -751,6 +752,10 @@ async fn ui_settings() -> Result<background::UiSettings, String> {
 #[tauri::command]
 async fn ui_settings_save(settings: background::UiSettings) -> Result<(), String> {
     background(move || {
+        let _one = activity::SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
+        // L'accord d'envoi des activités ne change que par sa propre commande.
+        let activity_consent = background::UiSettings::load(&background::settings_path()).activity_consent;
+        let settings = background::UiSettings { activity_consent, ..settings };
         settings.save(&background::settings_path()).map_err(|e| e.to_string())?;
         background::set_autostart(settings.autostart);
         Ok(())
@@ -1428,6 +1433,7 @@ fn main() {
             start_notifier(app.handle().clone());
             intel::start(app.handle().clone(), intel_osint.clone());
             shield::start(app.handle().clone());
+            activity::start(app.handle().clone());
             assistant::init(app.handle().clone(), assistant_engine.clone());
             Ok(())
         })
@@ -1512,6 +1518,10 @@ fn main() {
             ui_settings,
             ui_settings_save,
             notify_test,
+            activity::activity_overview,
+            activity::activity_preview,
+            activity::activity_set,
+            activity::activity_send,
             app_update_check,
             app_update_install,
             advanced_overview,

@@ -14,6 +14,7 @@ path = "src/main.rs"
 tauri-build.workspace = true
 
 [dependencies]
+nguba-activity = { path = "../nguba-activity" }
 nguba-engine = { path = "../nguba-engine" }
 nguba-monitor = { path = "../nguba-monitor" }
 nguba-behavior = { path = "../nguba-behavior" }
