@@ -7,6 +7,13 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 
 ### PC
 
+- **Analyse hors ligne avec Microsoft Defender** : dans Analyse, un bouton redémarre le PC et lance l'analyse de Defender avant Windows, pour les virus qui se cachent ou reviennent. Nguba vérifie d'abord que c'est possible (Defender actif, environnement de récupération présent), propose de mettre BitLocker en pause, et montre le résultat au retour.
+- **Clé USB de secours Nguba** : une clé qui démarre le PC sans Windows et analyse le disque avec les règles de Nguba. Un disque chiffré par BitLocker s'ouvre avec sa clé de récupération.
+- La clé lit le disque sans y écrire. Elle ne met en quarantaine qu'après votre accord, et chaque fichier reste récupérable depuis Nguba dans Windows. Les fichiers d'origine de Windows ne sont jamais enlevés.
+- Si Windows est en veille prolongée ou en démarrage rapide, la clé analyse mais n'enlève rien, pour ne pas abîmer le disque.
+- La clé n'a pas de réseau, et son contenu est vérifié par signature avant d'être écrit.
+- En ligne de commande : `nguba hors-ligne etat|defender|cles|creer-cle|vider-cle`.
+- **Limites** : la clé demande un PC à démarrage UEFI et un processeur Intel ou AMD 64 bits. Un disque caché par le mode RAID ou Intel VMD du BIOS n'est pas visible.
 - **Mise à jour interrompue** : le téléchargement continue là où il s'était arrêté, après une coupure d'Internet, la fermeture de Nguba ou l'arrêt de l'ordinateur. Nguba réessaie seul plusieurs fois, puis propose « Reprendre la mise à jour ». Les programmes déjà reçus ne sont plus retéléchargés, même si l'autorisation administrateur a été refusée.
 - **Envoyer mes activités** (Réglages, décoché au départ) : si vous l'acceptez, Nguba envoie une fois par semaine les alertes, celles que vous avez jugées fausses et les pannes, pour corriger les versions suivantes. Le rapport est montré en entier avant l'accord, et ne contient ni fichier, ni nom, ni adresse. La politique de confidentialité est mise à jour.
 - L'avancement est affiché en Mo, et une connexion lente n'est plus coupée au bout de 10 minutes par programme.

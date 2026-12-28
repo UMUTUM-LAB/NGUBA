@@ -46,3 +46,8 @@ Composants et données tiers :
 - IP Geolocation by DB-IP (https://db-ip.com), licence CC BY 4.0.
 - Fond de carte Natural Earth (https://www.naturalearthdata.com), domaine public.
 - Ce produit utilise l'API du NVD mais n'est ni approuvé ni certifié par le NVD.
+- Clé USB de secours (téléchargée à sa création, jamais incluse dans l'installateur) :
+  paquets de Debian non modifiés, dont le noyau Linux (GPL 2), shim (BSD), GRUB (GPL 3),
+  BusyBox (GPL 2), cryptsetup (GPL 2) et kmod. NGUBA les lance comme des programmes
+  séparés. Leurs licences sont dans le dossier « licences » de la clé, et leur code
+  source exact dans `nguba-cle-sources.tar`, à côté de la clé sur la page des releases.

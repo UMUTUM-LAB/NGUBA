@@ -131,6 +131,12 @@ enum Command {
         #[command(subcommand)]
         action: ProgramAction,
     },
+    /// Analyse pendant que Windows est arrêté : Microsoft Defender hors ligne, clé USB de secours
+    #[command(name = "hors-ligne", alias = "offline")]
+    Offline {
+        #[command(subcommand)]
+        action: OfflineAction,
+    },
     /// Voix du propriétaire (super admin de l'assistant vocal), en administrateur
     #[command(name = "voix-proprietaire")]
     OwnerVoice {
@@ -505,6 +511,45 @@ enum ScopeAction {
 }
 
 #[derive(Subcommand)]
+enum OfflineAction {
+    /// Ce PC peut-il lancer l'analyse hors ligne de Defender ? Résultat de la dernière
+    Etat {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Lance l'analyse hors ligne de Microsoft Defender : le PC redémarre aussitôt (administrateur)
+    Defender {
+        /// Met BitLocker en pause le temps des redémarrages, pour que la clé de récupération ne soit pas demandée
+        #[arg(long)]
+        suspendre_bitlocker: bool,
+    },
+    /// Clés USB branchées qui peuvent devenir une clé de secours
+    Cles {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Efface une clé USB et y installe la clé de secours (administrateur)
+    CreerCle {
+        /// Numéro, taille et modèle donnés par `hors-ligne cles --json`
+        #[arg(long)]
+        disque: u32,
+        #[arg(long)]
+        taille: u64,
+        #[arg(long)]
+        modele: String,
+    },
+    /// Efface une clé de secours pour la réutiliser normalement (administrateur)
+    ViderCle {
+        #[arg(long)]
+        disque: u32,
+        #[arg(long)]
+        taille: u64,
+        #[arg(long)]
+        modele: String,
+    },
+}
+
+#[derive(Subcommand)]
 enum ProgramAction {
     /// Signature, origine, démarrage automatique, processus en cours et avis de NGUBA
     Details {
@@ -782,6 +827,7 @@ fn run() -> Result<ExitCode> {
         Command::Firewall { action } => run_firewall(action),
         Command::Protect { action } => run_protect(action),
         Command::Program { action } => run_program(action),
+        Command::Offline { action } => run_offline(action),
 
         Command::OwnerVoice { action } => {
             let dir = nguba_engine::data_dir();
@@ -1769,6 +1815,53 @@ fn print_analysis(a: &nguba_net::packets::Analysis) {
     if !a.http_sites.is_empty() {
         println!("Sites HTTP (en clair) : {}", a.http_sites.iter().take(20).map(|c| c.name.clone()).collect::<Vec<_>>().join(", "));
     }
+}
+
+fn run_offline(action: OfflineAction) -> Result<ExitCode> {
+    use nguba_offline::{defender, key};
+    let data = nguba_engine::data_dir();
+    let url = || config_update_url(&data).unwrap_or_else(|| nguba_update::DEFAULT_UPDATE_URL.to_string());
+    let err = |e: String| anyhow::anyhow!(e);
+    match action {
+        OfflineAction::Etat { json } => {
+            let facts = defender::facts().map_err(err)?;
+            let state = nguba_offline::load_state(&data);
+            let obstacle = defender::blocking(&facts);
+            let outcome = state.defender_started.map(|s| defender::outcome(s, facts.boot));
+            if json {
+                println!("{}", serde_json::json!({"facts": facts, "obstacle": obstacle, "state": state, "outcome": outcome}));
+                return Ok(ExitCode::SUCCESS);
+            }
+            match &obstacle {
+                Some(o) => println!("Analyse hors ligne de Defender impossible : {}. {}", o.title, o.advice),
+                None => println!("Analyse hors ligne de Defender possible{}.", if facts.bitlocker_on() { " (disque chiffré par BitLocker : gardez la clé de récupération)" } else { "" }),
+            }
+            if let Some(o) = outcome {
+                println!("Dernière analyse de Defender : {}", if !o.restarted { "le PC n'a pas encore redémarré".into() } else { format!("{} menace(s) signalée(s) depuis", o.found.len()) });
+                for f in o.found {
+                    println!("  {}  {}", f.name, f.resources.join(", "));
+                }
+            }
+            if let Some(k) = state.key_scan {
+                println!("Dernière analyse par la clé de secours : {} fichiers, {} menace(s), {} en quarantaine", k.scanned, k.threats, k.quarantined);
+            }
+        }
+        OfflineAction::Defender { suspendre_bitlocker } => println!("{}", defender::start(&data, suspendre_bitlocker).map_err(err)?),
+        OfflineAction::Cles { json } => {
+            let l = key::disks().map_err(err)?;
+            if json {
+                println!("{}", serde_json::to_string(&l)?);
+            } else if l.is_empty() {
+                println!("Aucune clé USB branchée.");
+            }
+            for d in l.iter().filter(|_| !json) {
+                println!("Disque {} : {} ({} octets){}", d.number, d.model, d.size, if d.is_rescue() { " [clé de secours]" } else { "" });
+            }
+        }
+        OfflineAction::CreerCle { disque, taille, modele } => println!("{}", key::create(&url(), &data, disque, taille, &modele).map_err(err)?),
+        OfflineAction::ViderCle { disque, taille, modele } => println!("{}", key::erase(disque, taille, &modele).map_err(err)?),
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Lit `update_url` dans `config.json` sans dépendre du service.

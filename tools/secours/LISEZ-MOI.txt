@@ -1,0 +1,23 @@
+CLÉ DE SECOURS NGUBA
+
+Cette clé démarre le PC sans Windows et analyse son disque avec Nguba.
+Un virus ne peut alors ni se cacher ni se défendre.
+
+DÉMARRER SUR LA CLÉ
+1. Laissez la clé branchée.
+2. Dans Nguba : Analyse, Analyse hors ligne, « Redémarrer sur la clé ».
+   Ou, dans Windows : gardez la touche Maj enfoncée en cliquant sur Redémarrer.
+3. Choisissez « Utiliser un périphérique », puis la clé USB
+   (parfois nommée « EFI USB Device » ou par sa marque).
+
+Si Windows ne démarre plus, allumez le PC en appuyant plusieurs fois sur la
+touche du menu de démarrage : F12, F11, F9 ou Échap selon la marque.
+
+À SAVOIR
+- Utilisez « Redémarrer », pas « Arrêter » : après un arrêt, Windows garde
+  souvent une partie de sa mémoire sur le disque, et la quarantaine est alors
+  refusée pour ne rien abîmer.
+- Disque chiffré par BitLocker : il faut la clé de récupération (48 chiffres).
+  Depuis un téléphone : aka.ms/myrecoverykey
+- Les rapports sont écrits dans le dossier « rapports » de cette clé.
+- La clé ne se connecte pas à Internet et n'envoie rien.

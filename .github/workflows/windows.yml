@@ -162,6 +162,37 @@ jobs:
           Remove-Item "$data\schedule-state.json" -ErrorAction SilentlyContinue
           Write-Host "Analyses automatiques OK ($($sched.scanned) fichiers planifiés en $([int]$sched.seconds) s, disque : $($usb.scanned) fichiers)"
 
+      - name: Analyse hors ligne (état de Defender, clé de secours sur un disque virtuel)
+        shell: pwsh
+        run: |
+          $cli = "$PWD\target\release\nguba.exe"
+          $e = & $cli hors-ligne etat --json; if ($LASTEXITCODE) { throw "état illisible" }
+          Write-Host $e
+          $e = $e | ConvertFrom-Json
+          # Defender hors ligne n'existe pas sur Windows Server : Nguba doit le dire et refuser de redémarrer.
+          if (-not $e.obstacle) { throw "aucun obstacle signalé sur Windows Server" }
+          & $cli hors-ligne defender; if (-not $LASTEXITCODE) { throw "redémarrage accepté malgré l'obstacle" }
+          $k = & $cli hors-ligne cles --json; if ($LASTEXITCODE) { throw "liste des clés illisible" }
+          if (($k | ConvertFrom-Json).Count -ne 0) { throw "un disque qui n'est pas une clé USB est proposé : $k" }
+          # Une clé inconnue est refusée avant tout effacement.
+          & $cli hors-ligne creer-cle --disque 0 --taille 1 --modele x; if (-not $LASTEXITCODE) { throw "disque 0 accepté" }
+          # Vrai formatage, sur un disque virtuel de 2 Go.
+          $vhd = "$env:RUNNER_TEMP\cle.vhdx"
+          "create vdisk file=`"$vhd`" maximum=2048 type=expandable`nselect vdisk file=`"$vhd`"`nattach vdisk" | diskpart | Out-Null
+          $d = Get-Disk | Where-Object { $_.Location -eq $vhd }
+          if (-not $d) { throw "disque virtuel absent" }
+          $t = "$env:RUNNER_TEMP\cle-fichiers"
+          New-Item -ItemType Directory -Force "$t\EFI\BOOT", "$t\nguba" | Out-Null
+          [IO.File]::WriteAllBytes("$t\EFI\BOOT\BOOTX64.EFI", [byte[]]::new(900000))
+          $b = [byte[]]::new(30MB); [Random]::new(1).NextBytes($b); [IO.File]::WriteAllBytes("$t\nguba\initrd.img", $b)
+          Compress-Archive "$t\*" "$t.zip" -Force
+          $env:NGUBA_DISQUE_ESSAI = $d.Number; $env:NGUBA_DISQUE_TAILLE = $d.Size; $env:NGUBA_CLE_ARCHIVE = "$t.zip"
+          cargo test -p nguba-offline --test cle_usb -- --ignored --nocapture
+          $r = $LASTEXITCODE
+          "select vdisk file=`"$vhd`"`ndetach vdisk" | diskpart | Out-Null
+          if ($r) { throw "préparation de la clé en échec" }
+          $global:LASTEXITCODE = 0
+
       - name: Confidentialité (signatures, démarrage, caméra, pare-feu, trafic par programme, alertes)
         shell: pwsh
         run: |

@@ -37,6 +37,7 @@ Ces données ne quittent pas votre ordinateur, sauf ce que décrit « Envoi facu
 |---|---|---|---|
 | Mise à jour des règles | toutes les 6 h (service) ou sur demande | une requête de téléchargement ; aucune donnée personnelle | GitHub (`raw.githubusercontent.com`) |
 | Mise à jour de l'application | sur demande (Réglages) | une requête de téléchargement | GitHub |
+| Clé de secours | quand vous la créez | une requête de téléchargement | GitHub |
 | Listes de blocage | une fois par jour, et sur demande | une requête de téléchargement | abuse.ch (Feodo Tracker) |
 | Base des opérateurs (ASN) | sur demande (environ 40 Mo) | une requête de téléchargement | GitHub (projet ip-location-db) |
 | Recherche de failles (CVE) | après un scan réseau ou sur demande | **le nom et la version des logiciels trouvés** (par exemple « openssh 8.2 ») ; jamais d'adresse IP ni de nom d'appareil | NVD (`services.nvd.nist.gov`), CISA (catalogue KEV, via GitHub) |

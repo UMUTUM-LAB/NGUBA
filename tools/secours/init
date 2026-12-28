@@ -1,0 +1,27 @@
+#!/bin/sh
+# Premier programme de la clé de secours : prépare le matériel, lance
+# nguba-secours, puis arrête le PC. Tout est en mémoire.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin TERM=linux
+mount -t proc -o nosuid,nodev,noexec proc /proc
+mount -t sysfs -o nosuid,nodev,noexec sys /sys
+mount -t devtmpfs -o nosuid dev /dev
+mkdir -p /run /dev/mapper /mnt /cle /tmp
+echo 0 > /proc/sys/kernel/printk 2>/dev/null
+grep -q nguba.journal /proc/cmdline && echo 7 > /proc/sys/kernel/printk
+printf '\033[H\033[2J  NGUBA   Préparation du matériel...\n'
+
+# /sbin/modprobe en toutes lettres : sinon BusyBox prend le sien, qui ne sait
+# pas lire les pilotes compressés. Pilotes : chaque matériel annonce son identifiant (modalias). Deux passages,
+# car un contrôleur USB chargé révèle ce qui est branché dessus.
+/sbin/modprobe -a dm_crypt ntfs3 vfat nls_utf8 nls_cp437 nls_ascii xts cbc aes ccm sha256 algif_skcipher usb_storage uas sd_mod hid_generic usbhid 2>/dev/null
+for i in 1 2 3; do
+  find /sys/devices -name modalias -type f -exec cat {} + 2>/dev/null | sort -u | xargs -r /sbin/modprobe -abq 2>/dev/null
+  sleep 1
+done
+
+while :; do
+  /usr/bin/nguba-secours
+  # Ne revient ici qu'après une panne.
+  printf '\n\n  Nguba s'"'"'est arrêté sur une erreur. Entrée : recommencer.  Ctrl+Alt+Suppr : redémarrer.\n'
+  read -r _
+done
