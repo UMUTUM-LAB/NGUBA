@@ -281,9 +281,9 @@ def main():
     # --- contrôle, avec un autre pilote NTFS ---
     vol = work / "apres.ntfs"
     run("dd", f"if={disk}", f"of={vol}", "bs=1M", "skip=1", f"count={win.stat().st_size // MB}")
-    want = 4 if a.bitlocker else 3
-    if found != want or m.group(3) != ("0" if a.veille else "1"):
-        die(f"attendu {want} éléments et {'0' if a.veille else '1'} en quarantaine, obtenu {m.groups()}")
+    total = 4 if a.bitlocker else 3
+    if found != total or m.group(3) != ("0" if a.veille else "1"):
+        die(f"attendu {total} éléments et {'0' if a.veille else '1'} en quarantaine, obtenu {m.groups()}")
     run("ntfsfix", "-n", vol)
     with Mounted(vol, work) as d:
         target = d / "Users/Eric/Downloads/facture été.com"
@@ -304,7 +304,7 @@ def main():
                 if sd[owner:owner + 12] != bytes([1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0]) or sd[dacl + 4] != want:
                     die(f"droits du fichier .{ext} : {sd.hex()}")
             events = [json.loads(l) for l in (d / "ProgramData/Nguba/events.jsonl").read_text().splitlines()]
-            if [e["event"] for e in events] != ["started"] + ["threat"] * want + ["scan_finished"]:
+            if [e["event"] for e in events] != ["started"] + ["threat"] * total + ["scan_finished"]:
                 die(f"journal : {events}")
             if json.loads((d / "ProgramData/Nguba/offline-scan.json").read_text())["key_scan"]["quarantined"] != 1:
                 die("bilan absent du PC")
