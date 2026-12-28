@@ -86,8 +86,10 @@ for d in "$work"/deb/*.deb; do note "$(dpkg-deb -f "$d" Package)" $(dpkg-deb -W 
 if [ "$ID" = debian ]; then
   deb_version() { dpkg-deb -f "$work"/deb/"$1"_*.deb Version; }
   v=$(deb_version "$kernel"); echo "linux=${v%+b*}" >> "$out/sources.txt"
-  v=$(deb_version grub-efi-amd64-signed); echo "grub2=${v#*+}" >> "$out/sources.txt"
-  v=$(deb_version shim-signed); echo "shim=${v#*+}" >> "$out/sources.txt"
+  # 1+2.12+9+deb13u4 signe grub2 2.12-9+deb13u4.
+  v=$(deb_version grub-efi-amd64-signed); v=${v#*+}; echo "grub2=${v/+/-}" >> "$out/sources.txt"
+  # 1.51~1+deb13u1+16.1-2~deb13u1 contient shim 16.1-2~deb13u1.
+  v=$(deb_version shim-signed); echo "shim=${v##*+}" >> "$out/sources.txt"
 fi
 find "$work/sys/usr/share/doc" -name copyright | while read -r f; do cp -L "$f" "$k/licences/$(basename "$(dirname "$f")").txt" 2>/dev/null || true; done
 sort -u -o "$out/sources.txt" "$out/sources.txt"
