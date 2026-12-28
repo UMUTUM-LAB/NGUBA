@@ -69,6 +69,10 @@ pub async fn intel_overview() -> Result<nguba_intel::Overview, String> {
     background(|| engine().lock().unwrap().overview(nguba_net::now_secs())).await
 }
 
+pub fn findings() -> Vec<nguba_intel::Finding> {
+    engine().lock().unwrap().overview(nguba_net::now_secs()).findings
+}
+
 /// `status` : open, ack (vue) ou allow (c'est normal).
 #[tauri::command]
 pub async fn intel_set(id: String, status: String) -> Result<bool, String> {

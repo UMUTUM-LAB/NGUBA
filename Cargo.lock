@@ -3638,6 +3638,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
+name = "nguba-activity"
+version = "1.1.0"
+dependencies = [
+ "hex",
+ "nguba-engine",
+ "nguba-intel",
+ "nguba-monitor",
+ "rand_core 0.6.4",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "nguba-behavior"
 version = "1.1.0"
 dependencies = [
@@ -3840,6 +3855,7 @@ version = "1.1.0"
 name = "nguba-ui"
 version = "1.1.0"
 dependencies = [
+ "nguba-activity",
  "nguba-behavior",
  "nguba-engine",
  "nguba-intel",

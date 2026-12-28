@@ -20,3 +20,6 @@
 .pg-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
 .what-btn { margin-top: 8px; }
 @media (max-width: 620px) { .pg-facts { grid-template-columns: 1fr; gap: 2px; } .pg-facts dd { margin-bottom: 8px; } .pg-act { flex-direction: column; align-items: stretch; gap: 4px; } .pg-act .btn { flex-basis: auto; } }
+/* Envoi facultatif des activités. */
+.act-raw { max-height: 34vh; overflow: auto; margin: 8px 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; line-height: 1.45; user-select: text; }
+.act-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
