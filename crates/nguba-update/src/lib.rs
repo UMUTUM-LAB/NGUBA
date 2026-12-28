@@ -34,18 +34,26 @@ impl std::fmt::Display for Outcome {
 }
 
 pub(crate) fn fetch(url: &str) -> Result<Vec<u8>, String> {
+    fetch_limited(url, MAX_SIZE, |_| {})
+}
+
+/// Télécharge au plus `max` octets, en annonçant le nombre d'octets reçus.
+pub fn fetch_limited(url: &str, max: u64, mut progress: impl FnMut(u64)) -> Result<Vec<u8>, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(30))
-        .timeout(Duration::from_secs(600))
+        .timeout(Duration::from_secs(if max > MAX_SIZE { 3600 } else { 600 }))
         .build();
     let resp = agent.get(url).call().map_err(|e| format!("téléchargement de {url} impossible : {e}"))?;
+    let mut body = resp.into_reader().take(max);
     let mut buf = Vec::new();
-    resp.into_reader()
-        .take(MAX_SIZE)
-        .read_to_end(&mut buf)
-        .map_err(|e| format!("lecture de {url} : {e}"))?;
-    Ok(buf)
+    loop {
+        let n = body.by_ref().take(1 << 18).read_to_end(&mut buf).map_err(|e| format!("lecture de {url} : {e}"))?;
+        if n == 0 {
+            return Ok(buf);
+        }
+        progress(buf.len() as u64);
+    }
 }
 
 /// Vérifie la présence d'un paquet plus récent et l'installe.

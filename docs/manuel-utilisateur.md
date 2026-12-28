@@ -117,6 +117,25 @@ En bas de l'écran Analyse :
 
 Cliquez sur **Enregistrer** (Windows demande l'autorisation administrateur).
 
+## Analyse hors ligne : quand un virus revient toujours
+
+Certains virus se cachent ou se défendent tant que Windows tourne. L'analyse hors ligne examine le disque pendant que Windows est arrêté. Dans **Analyse**, cliquez sur **Choisir une méthode**.
+
+**Avec Microsoft Defender** (à essayer en premier) : enregistrez vos documents, puis cliquez sur **Redémarrer et analyser**. Le PC redémarre, l'analyse dure environ 15 minutes, puis Windows revient tout seul. Si votre disque est chiffré par BitLocker, laissez cochée la case qui le met en pause. Au retour, la même page montre ce que Defender a signalé.
+
+**Avec la clé de secours Nguba** (si le problème continue, ou si Defender est bloqué) :
+
+1. Branchez une clé USB d'au moins 1 Go, de préférence sur un PC sain. **Tout son contenu sera effacé.**
+2. Choisissez-la, puis cliquez sur **Créer la clé de secours**.
+3. Sur le PC à vérifier, branchez la clé et cliquez sur **Redémarrer sur la clé**. Dans le menu bleu, choisissez **Utiliser un périphérique**, puis la clé USB. Si Windows ne démarre plus, allumez le PC en appuyant sur la touche du menu de démarrage (souvent F12, F11, F9 ou Échap).
+4. Si le disque est chiffré, tapez la clé de récupération BitLocker (48 chiffres). Elle se trouve sur votre compte Microsoft : `aka.ms/myrecoverykey`.
+5. Choisissez **Analyse ciblée**. À la fin, vérifiez la liste et confirmez la quarantaine.
+6. Choisissez **Redémarrer dans Windows** et retirez la clé. Les fichiers isolés sont dans la Quarantaine de Nguba, et un rapport est écrit sur la clé.
+
+Si la clé répond que Windows est en veille prolongée, redémarrez Windows, choisissez **Redémarrer** (et non **Arrêter**), puis revenez sur la clé.
+
+**Vider la clé** la rend à son usage normal.
+
 # La quarantaine
 
 Un fichier en quarantaine est enfermé et brouillé : il ne peut plus s'ouvrir ni se lancer. Le fichier d'origine a été retiré de son dossier.

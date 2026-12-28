@@ -1,0 +1,19 @@
+[package]
+name = "nguba-offline"
+description = "Analyse hors ligne : Microsoft Defender hors ligne et clé USB de secours"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+nguba-engine = { path = "../nguba-engine" }
+nguba-update = { path = "../nguba-update" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile.workspace = true
