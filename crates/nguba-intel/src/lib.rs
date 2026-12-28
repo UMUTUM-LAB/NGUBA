@@ -22,6 +22,7 @@ pub mod behavior_report;
 pub mod collect;
 pub mod domains;
 pub mod explain;
+pub mod journal_report;
 pub mod respond;
 
 use explain::{Attack, Explanation};

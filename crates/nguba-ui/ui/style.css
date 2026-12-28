@@ -961,3 +961,29 @@ main > .view { max-width: 1440px; margin-left: auto; margin-right: auto; }
 .adv-kpis .kpi .sub { margin-top: auto; }
 #exp-table td:nth-child(3) { min-width: 420px; }
 #exp-table td:nth-child(5) { max-width: 230px; }
+
+/* Colonnes redimensionnables à la souris (tables.js) */
+.table > thead th:not(:last-child)::after { content: ""; position: absolute; right: 0; top: 25%; height: 50%; width: 1px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.table.sized { table-layout: fixed; }
+.table.sized td, .table.sized th { overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: none; }
+.table.sized td:not(.actions) { overflow-wrap: anywhere; }
+.col-edge, .col-edge *, .col-drag, .col-drag * { cursor: col-resize !important; }
+.col-drag { user-select: none; }
+
+/* Quarantaine et résultats : le nom du fichier garde sa place à côté des menaces */
+#q-table td, #q-allowed-table td, #result-table td { vertical-align: top; }
+#q-table th:nth-child(2), #q-allowed-table th:nth-child(2), #result-table th:first-child { min-width: 260px; }
+.threats { display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-start; }
+.threats .tag { overflow-wrap: anywhere; }
+.threats details { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.threats summary { cursor: pointer; }
+.threats details p { margin: 6px 0 0; max-height: 220px; overflow: auto; overflow-wrap: anywhere; }
+.q-more[hidden] { display: none; }
+.q-more td { background: var(--panel-2); }
+.q-names { max-height: 220px; overflow: auto; overflow-wrap: anywhere; font-size: 12px; }
+/* Les boutons restent visibles quand le tableau défile sur le côté. */
+#q-table td.actions, #q-allowed-table td.actions, #result-table td.actions { position: sticky; right: 0; background: var(--panel); }
+.table.sized td.actions { white-space: normal; }
+.x-btn { flex: none; background: none; border: 0; padding: 2px 6px; margin-left: 10px; border-radius: 6px; color: var(--muted); font: inherit; line-height: 1; cursor: pointer; }
+.x-btn:hover, .x-btn:focus-visible { color: var(--text); background: color-mix(in srgb, var(--muted) 20%, transparent); }
+.msg > .x-btn, .alert > .x-btn { float: right; }

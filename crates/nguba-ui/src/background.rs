@@ -53,6 +53,13 @@ fn mb(bytes: u64) -> String {
     format!("{:.1} Mo", bytes as f64 / 1_048_576.0)
 }
 
+/// Les trois premiers noms, puis le nombre des autres.
+fn short_list(names: &[&str]) -> String {
+    const MAX: usize = 3;
+    let head = names.iter().take(MAX).copied().collect::<Vec<_>>().join(", ");
+    if names.len() > MAX { format!("{head} et {} de plus", names.len() - MAX) } else { head }
+}
+
 /// Titre et texte de la notification d'un événement du journal du service (`None` : pas de notification).
 pub fn toast_for(ev: &Value, s: &UiSettings) -> Option<(String, String)> {
     if !s.notifications {
@@ -63,7 +70,7 @@ pub fn toast_for(ev: &Value, s: &UiSettings) -> Option<(String, String)> {
         "threat" => {
             let rules: Vec<&str> = ev.get("detections")?.as_array()?.iter().filter_map(|d| d.get("rule")?.as_str()).collect();
             let done = if ev.get("quarantine_id").is_some_and(|q| !q.is_null()) { "mise en quarantaine" } else { "détectée" };
-            Some((format!("Menace {done}"), format!("{} · {}", file_name(st("path")), rules.join(", "))))
+            Some((format!("Menace {done}"), format!("{} · {}", file_name(st("path")), short_list(&rules))))
         }
         "behavior" => {
             let who = ev.get("image").and_then(Value::as_str).map(file_name).unwrap_or("un programme");

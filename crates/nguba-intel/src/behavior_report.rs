@@ -17,7 +17,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
@@ -25,7 +25,7 @@ fn base(p: &str) -> String {
     p.rsplit(['\\', '/']).next().unwrap_or(p).to_string()
 }
 
-fn t(ts: u64) -> String {
+pub(crate) fn t(ts: u64) -> String {
     // Heure UTC en texte ; un petit script la remplace par l'heure locale.
     format!("<time data-t=\"{ts}\">{}</time>", nguba_net::report::fmt_time(ts))
 }
@@ -68,7 +68,7 @@ pub struct Alert {
     pub actions: String,
 }
 
-fn sev_of(s: &str) -> &'static str {
+pub(crate) fn sev_of(s: &str) -> &'static str {
     match s {
         "critique" | "critical" | "block" | "grave" => "critique",
         "haute" | "high" | "élevée" => "élevée",
@@ -88,7 +88,7 @@ fn rank(s: &str) -> u8 {
     }
 }
 
-fn s(v: &Value, k: &str) -> String {
+pub(crate) fn s(v: &Value, k: &str) -> String {
     v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
 }
 
@@ -335,7 +335,10 @@ pub fn recommendations(input: &Input, alerts: &[Alert]) -> Vec<String> {
     r
 }
 
-const CSS: &str = r#"
+/// Remplace les heures UTC par l'heure locale.
+pub(crate) const TIME_SCRIPT: &str = "<script>document.querySelectorAll('time[data-t]').forEach(function(e){var d=new Date(1000*e.dataset.t);if(+e.dataset.t>0)e.textContent=d.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'});else e.textContent='';});</script>";
+
+pub(crate) const CSS: &str = r#"
 :root{--ink:#0f172a;--muted:#5b6478;--line:#e2e8f0;--accent:#2f5bea;--crit:#b91c1c;--high:#dc2626;--med:#d97706;--low:#2563eb;--info:#64748b;--ok:#059669}
 *{box-sizing:border-box}body{font:13.5px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);margin:0;background:#f1f5f9}
 .page{max-width:1120px;margin:0 auto;padding:30px 40px;background:#fff}
@@ -578,8 +581,9 @@ pub fn render(input: &Input) -> String {
 
     h.push_str("<footer>Méthode : observations locales uniquement (connexions, cache DNS, démarrages de programmes, journal de sécurité de Windows) ; aucune donnée n'a été envoyée en ligne pour établir ce rapport. \
 Les détections d'attaques automatisées s'appuient sur l'alerte du FBI FLASH-20261113-001 (13/11/2026) et les analyses de Microsoft Threat Intelligence sur ARTEX (novembre-décembre 2026). \
-Une alerte est un signal à vérifier, pas une preuve : un écart peut avoir une explication normale.</footer></div>\
-<script>document.querySelectorAll('time[data-t]').forEach(function(e){var d=new Date(1000*e.dataset.t);if(+e.dataset.t>0)e.textContent=d.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'});else e.textContent='';});</script></body></html>");
+Une alerte est un signal à vérifier, pas une preuve : un écart peut avoir une explication normale.</footer></div>");
+    h.push_str(TIME_SCRIPT);
+    h.push_str("</body></html>");
     h
 }
 

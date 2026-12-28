@@ -248,7 +248,7 @@ pub async fn behavior_report(days: u64) -> Result<String, String> {
         let ai = serde_json::to_value(&ai).ok();
         let inv = nguba_net::inventory::Inventory::load(&nguba_net::ops::Paths::default().devices);
         let devices: Vec<serde_json::Value> = inv.devices.iter().filter_map(|d| serde_json::to_value(d).ok()).collect();
-        let computer = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "cet ordinateur".into());
+        let computer = computer_name();
         let input = nguba_intel::behavior_report::Input {
             now,
             days,
@@ -262,13 +262,43 @@ pub async fn behavior_report(days: u64) -> Result<String, String> {
             decoys,
         };
         let html = nguba_intel::behavior_report::render(&input);
-        let out_dir = nguba_net::user_dir().join("rapports");
-        std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
-        let out = out_dir.join(format!("rapport-comportemental-{now}.html"));
-        std::fs::write(&out, html).map_err(|e| e.to_string())?;
-        #[cfg(windows)]
-        let _ = std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(&out).spawn();
-        Ok(out.display().to_string())
+        open_report(&format!("rapport-comportemental-{now}.html"), &html)
+    })
+    .await?
+}
+
+fn computer_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "cet ordinateur".into())
+}
+
+/// Enregistre un rapport et l'ouvre dans le navigateur. Renvoie son chemin.
+fn open_report(name: &str, html: &str) -> Result<String, String> {
+    let dir = nguba_net::user_dir().join("rapports");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let out = dir.join(name);
+    std::fs::write(&out, html).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    let _ = std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(&out).spawn();
+    Ok(out.display().to_string())
+}
+
+/// Rapport du journal, à part : `kind` = "alertes" ou "arrets" (un par onglet).
+#[tauri::command]
+pub async fn journal_report(kind: String, days: u64, all: bool) -> Result<String, String> {
+    use nguba_intel::journal_report::{render_alerts, render_system, Header};
+    background(move || {
+        let now = nguba_net::now_secs();
+        let days = days.clamp(1, 90);
+        let head = Header { now, days, computer: computer_name(), version: env!("CARGO_PKG_VERSION").into() };
+        let html = match kind.as_str() {
+            "alertes" => render_alerts(&head, &crate::read_threat_events()),
+            "arrets" => {
+                let events: Vec<serde_json::Value> = crate::windows_events(days)?.iter().filter_map(|e| serde_json::to_value(e).ok()).collect();
+                render_system(&head, &events, all)
+            }
+            _ => return Err("rapport inconnu".into()),
+        };
+        open_report(&format!("rapport-journal-{kind}-{now}.html"), &html)
     })
     .await?
 }

@@ -20,6 +20,7 @@ pub mod targets;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use thiserror::Error;
@@ -109,6 +110,14 @@ pub struct Engine {
 }
 
 /// Empreinte d'un jeu de règles : SHA-256 des chemins et sources.
+fn unpack_rules(packed: &[u8]) -> Option<Vec<u8>> {
+    /// Bien au-delà de la taille réelle (environ 10 Mo).
+    const MAX: u64 = 256 * 1024 * 1024;
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(packed).take(MAX).read_to_end(&mut out).ok()?;
+    Some(out)
+}
+
 fn bundle_fingerprint(b: &bundle::RuleBundle, extra: &[(String, String)]) -> String {
     let mut h = Sha256::new();
     h.update(env!("CARGO_PKG_VERSION").as_bytes());
@@ -144,19 +153,23 @@ impl Engine {
     /// enregistrées dans `cache_file` si elles correspondent au même jeu de
     /// règles. La compilation (plusieurs secondes de CPU) n'a donc lieu
     /// qu'une fois par version des règles.
+    ///
+    /// Le fichier est compressé : en clair, il contient les motifs de tous les
+    /// virus recherchés et une analyse de l'ordinateur le mettait en quarantaine.
+    /// Il reste analysé comme les autres (aucun dossier n'est exclu pour lui).
     pub fn load_cached(data_dir: &Path, cache_file: &Path) -> Result<Self, EngineError> {
         let b = bundle::effective(data_dir);
         let total: usize = b.files.iter().map(|f| f.path.len() + f.source.len()).sum();
         let key = format!(
-            "NGUBA-RULES-CACHE {} {} {} {}\n",
+            "NGUBA-RULES-CACHE-GZ {} {} {} {}\n",
             env!("CARGO_PKG_VERSION"),
             b.version,
             b.files.len(),
             total
         );
         if let Ok(bytes) = fs::read(cache_file) {
-            if let Some(body) = bytes.strip_prefix(key.as_bytes()) {
-                if let Ok(rules) = yara_x::Rules::deserialize(body) {
+            if let Some(body) = bytes.strip_prefix(key.as_bytes()).and_then(unpack_rules) {
+                if let Ok(rules) = yara_x::Rules::deserialize(&body) {
                     let rule_count = rules.iter().count();
                     return Ok(Self {
                         rules,
@@ -177,9 +190,9 @@ impl Engine {
                 let _ = fs::create_dir_all(dir);
             }
             let tmp = cache_file.with_extension("tmp");
-            let mut data = key.into_bytes();
-            data.extend_from_slice(&body);
-            if fs::write(&tmp, &data).is_ok() {
+            let mut gz = flate2::write::GzEncoder::new(key.into_bytes(), flate2::Compression::fast());
+            let packed = gz.write_all(&body).and_then(|()| gz.finish());
+            if packed.and_then(|data| fs::write(&tmp, data)).is_ok() {
                 let _ = fs::rename(&tmp, cache_file);
             }
         }
@@ -533,6 +546,12 @@ mod tests {
         assert!(cache.is_file());
         let b = Engine::load_cached(&dir, &cache).unwrap();
         assert_eq!(a.rule_count(), b.rule_count());
+        let seen = b.scan_bytes(&fs::read(&cache).unwrap()).unwrap();
+        assert!(seen.is_empty(), "Nguba prend son propre fichier pour un virus : {seen:?}");
+        assert!(!b.scan_bytes(&a.rules.serialize().unwrap()).unwrap().is_empty(), "le contenu non compressé, lui, est bien reconnu");
+        // Fichier abîmé : on recompile.
+        fs::write(&cache, &fs::read(&cache).unwrap()[..5000]).unwrap();
+        assert_eq!(Engine::load_cached(&dir, &cache).unwrap().rule_count(), a.rule_count());
         let eicar = concat!("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-", "ANTIVIRUS-TEST-FILE!$H+H*");
         assert!(!b.scan_bytes(eicar.as_bytes()).unwrap().is_empty());
         let _ = fs::remove_dir_all(&dir);

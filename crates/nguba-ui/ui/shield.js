@@ -100,7 +100,7 @@
     setVerdict("#sv-logon", s.logon_watch === false ? "warn" : logons.some((e) => e.severity === "critique") ? "bad" : logons.length ? "warn" : "ok", s.logon_watch === false ? "Désactivé" : logons.length ? "Attaques vues" : "Rien");
     // Alertes.
     const list = (data.events || []).filter((e) => e.event !== "decoys_ready" || now - e.time < 7 * 86400);
-    $("#sh-list").innerHTML = list.map(eventHtml).join("");
+    $("#sh-list").innerHTML = list.map((e) => (e.event === "decoy_touched" ? eventHtml(e).replace(/<\/li>$/, `${whatToDo(e)}</li>`) : eventHtml(e))).join("");
     $("#sh-empty").hidden = list.length > 0;
     const alerts = month.filter((e) => ["exploit_behavior", "decoy_touched", "logon_attack"].includes(e.event)).length;
     $("#st-alerts").textContent = alerts ? String(alerts) : "";

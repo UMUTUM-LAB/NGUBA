@@ -140,7 +140,7 @@ Si la clé répond que Windows est en veille prolongée, redémarrez Windows, ch
 
 Un fichier en quarantaine est enfermé et brouillé : il ne peut plus s'ouvrir ni se lancer. Le fichier d'origine a été retiré de son dossier.
 
-Dans **Quarantaine** (menu de gauche), chaque ligne montre le fichier, son emplacement d'origine, la menace et la date. Deux boutons :
+Dans **Quarantaine** (menu de gauche), chaque ligne montre le fichier, son emplacement d'origine, la menace et la date. **Détails** affiche le chemin complet, la taille, l'empreinte et toutes les règles. Dans tous les tableaux, tirez le bord droit d'un en-tête pour changer la largeur d'une colonne (double-clic : largeur automatique). Deux autres boutons :
 
 - **Restaurer** : remet le fichier à sa place. Ne le faites que si vous êtes **certain** que le fichier est sain (par exemple un outil que vous connaissez, détecté par erreur). Nguba refuse de restaurer un élément dans un dossier de Windows ou des programmes (message « dossier protégé ») : un tel élément peut avoir été déposé par un logiciel malveillant. Supprimez-le.
 - **Supprimer** : efface définitivement le fichier.
