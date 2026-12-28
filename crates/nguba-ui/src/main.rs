@@ -764,6 +764,13 @@ async fn ui_settings_save(settings: background::UiSettings) -> Result<(), String
 struct AppUpdateInfo {
     current: &'static str,
     available: Option<nguba_update::app::AppRelease>,
+    /// Octets déjà téléchargés lors d'un essai interrompu, et total.
+    downloaded: (u64, u64),
+}
+
+/// Dossier des mises à jour en cours de téléchargement (un dossier par version).
+fn app_update_dir() -> PathBuf {
+    nguba_net::user_dir().join("app-update")
 }
 
 fn update_base() -> String {
@@ -774,22 +781,28 @@ fn update_base() -> String {
 async fn app_update_check() -> Result<AppUpdateInfo, String> {
     background(|| {
         let a = nguba_update::app::check(&update_base(), env!("CARGO_PKG_VERSION"))?;
-        Ok(AppUpdateInfo { current: env!("CARGO_PKG_VERSION"), available: a.map(|a| a.release) })
+        let downloaded = a.as_ref().map_or((0, 0), |a| nguba_update::app::downloaded(&a.release, &app_update_dir().join(&a.release.version)));
+        Ok(AppUpdateInfo { current: env!("CARGO_PKG_VERSION"), available: a.map(|a| a.release), downloaded })
     })
     .await?
 }
 
-/// Télécharge, vérifie, installe (en administrateur) puis relance l'interface.
+/// Télécharge (en reprenant un essai interrompu), vérifie, installe (en administrateur) puis relance l'interface.
 #[tauri::command]
 async fn app_update_install(app: AppHandle) -> Result<String, String> {
     let app2 = app.clone();
     let (version, install_dir) = background(move || -> Result<(String, PathBuf), String> {
         let base = update_base();
         let a = nguba_update::app::check(&base, env!("CARGO_PKG_VERSION"))?.ok_or("NGUBA est déjà à jour.")?;
-        let staged = nguba_net::user_dir().join("app-update").join(&a.release.version);
-        let _ = fs::remove_dir_all(&staged);
+        let root = app_update_dir();
+        nguba_update::app::remove_other_versions(&root, &a.release.version);
+        let staged = root.join(&a.release.version);
+        let mut last: Option<std::time::Instant> = None;
         nguba_update::app::download(&base, &a, &staged, |d, t| {
-            let _ = app2.emit("app-update-progress", (d, t));
+            if d == t || last.is_none_or(|l| l.elapsed() >= Duration::from_millis(250)) {
+                last = Some(std::time::Instant::now());
+                let _ = app2.emit("app-update-progress", (d, t));
+            }
         })?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let install_dir = exe.parent().ok_or("dossier introuvable")?.to_path_buf();
@@ -1386,7 +1399,8 @@ fn main() {
     if std::env::args().any(|a| a == "--after-update") {
         // Laisse l'ancienne version se fermer (une seule interface à la fois).
         std::thread::sleep(Duration::from_secs(3));
-        // Nettoyage des programmes remplacés.
+        // Nettoyage du téléchargement et des programmes remplacés.
+        let _ = fs::remove_dir_all(app_update_dir());
         if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
             for n in nguba_update::app::ALLOWED {
                 let _ = fs::remove_file(dir.join(format!("{n}.old")));
