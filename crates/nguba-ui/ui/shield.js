@@ -87,7 +87,7 @@
     $("#ss-decoy-sub").textContent = hits.length ? `${plural(hits.length, "piège déclenché", "pièges déclenchés")} (30 j)` : `${data.decoys_total || 0} sur l'ordinateur, jamais ouverts`;
     setVerdict("#sv-decoy", s.decoys === false ? "warn" : hits.length ? "bad" : decoys.length ? "ok" : "idle", s.decoys === false ? "Désactivés" : hits.length ? "Déclenché" : decoys.length ? "En place" : "En attente");
     const ai = data.ai || { servers: [], risks: [] };
-    const apps = new Set([...(ai.servers || []).map((x) => x.app), ...(ai.risks || []).map((x) => x.app)]);
+    const apps = new Set([...(ai.agents || []), ...(ai.servers || []).map((x) => x.app), ...(ai.risks || []).map((x) => x.app)]);
     const highRisk = (ai.risks || []).filter((r) => r.severity === "haute").length;
     const medRisk = (ai.risks || []).filter((r) => r.severity === "moyenne").length;
     countUp($("#ss-ai"), apps.size);

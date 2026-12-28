@@ -17,6 +17,8 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - **Mise à jour interrompue** : le téléchargement continue là où il s'était arrêté, après une coupure d'Internet, la fermeture de Nguba ou l'arrêt de l'ordinateur. Nguba réessaie seul plusieurs fois, puis propose « Reprendre la mise à jour ». Les programmes déjà reçus ne sont plus retéléchargés, même si l'autorisation administrateur a été refusée.
 - **Envoyer mes activités** (Réglages, décoché au départ) : si vous l'acceptez, Nguba envoie une fois par semaine les alertes, celles que vous avez jugées fausses et les pannes, pour corriger les versions suivantes. Le rapport est montré en entier avant l'accord, et ne contient ni fichier, ni nom, ni adresse. La politique de confidentialité est mise à jour.
 - L'avancement est affiché en Mo, et une connexion lente n'est plus coupée au bout de 10 minutes par programme.
+- **Rapport imprimable, agents d'IA** : les agents dont les réglages sont surveillés sont nommés, même quand rien n'est risqué. Le rapport disait à tort « Aucun agent d'IA configuré trouvé ». Un fichier de réglages trop gros pour être vérifié est maintenant signalé.
+- **Rapport imprimable, applications** : il explique pourquoi une application à la signature non reconnue garde une partie de son risque après « C'est normal ».
 
 ## 1.1.0 — 27/12/2026 — Verrou sur Android, moins de fausses alertes sur PC
 
