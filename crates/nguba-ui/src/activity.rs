@@ -34,26 +34,13 @@ fn set_consent(version: u32) -> Result<(), String> {
     s.save(&settings_path()).map_err(|e| e.to_string())
 }
 
-#[cfg(windows)]
-fn windows_version() -> String {
-    use nguba_privacy::reg::{Key, HKEY_LOCAL_MACHINE};
-    let Some(k) = Key::open(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") else { return String::new() };
-    let num = |n: &str| k.value(n).and_then(|v| v.qword()).unwrap_or(0);
-    let build = k.value("CurrentBuildNumber").and_then(|v| v.string()).unwrap_or_default();
-    format!("{}.{}.{build}.{}", num("CurrentMajorVersionNumber"), num("CurrentMinorVersionNumber"), num("UBR"))
-}
-#[cfg(not(windows))]
-fn windows_version() -> String {
-    String::new()
-}
-
 fn build(since: u64) -> Report {
     let data = data_dir();
     let env = |n: &str| std::env::var(n).unwrap_or_default();
     let profile = env("USERPROFILE");
     let ctx = Context {
         nguba: env!("CARGO_PKG_VERSION").into(),
-        windows: windows_version(),
+        windows: nguba_privacy::windows_version(),
         rules_version: nguba_engine::bundle::best(&data).version,
         protection: crate::elevate::service_state() == "running",
         // Le dossier du profil ne porte pas toujours le nom du compte.

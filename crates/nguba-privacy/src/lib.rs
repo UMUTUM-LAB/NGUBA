@@ -23,6 +23,19 @@ pub(crate) mod reg;
 pub mod signature;
 pub mod usage;
 
+/// Version complète de Windows, par exemple « 10.0.26100.4061 » (vide si inconnue).
+#[cfg(windows)]
+pub fn windows_version() -> String {
+    let Some(k) = reg::Key::open(reg::HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") else { return String::new() };
+    let num = |n: &str| k.value(n).and_then(|v| v.qword()).unwrap_or(0);
+    let build = k.value("CurrentBuildNumber").and_then(|v| v.string()).unwrap_or_default();
+    format!("{}.{}.{build}.{}", num("CurrentMajorVersionNumber"), num("CurrentMinorVersionNumber"), num("UBR"))
+}
+#[cfg(not(windows))]
+pub fn windows_version() -> String {
+    String::new()
+}
+
 /// Heure actuelle en secondes depuis 1970.
 pub fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -81,5 +94,15 @@ mod tests {
         assert_eq!(filetime_to_unix(0), None);
         assert_eq!(file_name(r"C:\Program Files\App\app.exe"), "app.exe");
         assert_eq!(file_name("app.exe"), "app.exe");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod version_tests {
+    #[test]
+    fn windows_version_is_read() {
+        let v = super::windows_version();
+        let parts: Vec<u64> = v.split('.').map(|p| p.parse().unwrap()).collect();
+        assert!(parts.len() == 4 && parts[0] >= 10 && parts[2] > 10_000, "{v}");
     }
 }
