@@ -725,6 +725,16 @@ jobs:
           if ($fp -gt 0) { throw "faux positif sur des fichiers de Windows" }
           Write-Host "Aucun faux positif"
 
+      - name: Fausses alertes « à vérifier » sur les programmes de Windows
+        shell: pwsh
+        run: |
+          $j = & target\release\nguba.exe evaluer --sains C:\Windows\System32 --sans-debit --json | Out-String | ConvertFrom-Json
+          $b = $j.benign
+          Write-Host "$($b.pe_files) programmes et bibliothèques : $($b.review) à vérifier, $($b.risk_high) au score élevé"
+          $b.samples | ForEach-Object { Write-Host "$($_.path) : $($_.why -join ' ; ')" }
+          if ($b.pe_files -lt 1000) { throw "trop peu de programmes analysés" }
+          if ($b.review * 1000 -gt $b.pe_files) { throw "plus de 1 programme sain sur 1000 signalé à vérifier" }
+
       - name: Mise à jour des règles (refus d'un paquet non signé)
         shell: pwsh
         run: |

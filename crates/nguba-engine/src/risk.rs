@@ -52,6 +52,11 @@ pub struct RiskReport {
     /// Avis du modèle d'apprentissage (absent si aucun modèle intégré).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ml: Option<MlOpinion>,
+    /// « À vérifier » : un modèle est très sûr de lui, même si le score reste
+    /// bas faute d'autre indice (voir [`needs_review`]). L'appelant doit encore
+    /// écarter les fichiers dont Windows reconnaît la signature : le contrôle
+    /// fait ici accepte un certificat fabriqué et ignore les catalogues.
+    pub review: bool,
 }
 
 /// Avis des modèles d'apprentissage sur un exécutable. `probability` et
@@ -87,6 +92,17 @@ pub const ML_POINTS_HIGH: i32 = 30;
 pub const ML_POINTS_MEDIUM: i32 = 15;
 /// Plafond commun aux indices de structure et au modèle d'apprentissage.
 pub const ML_STRUCT_CAP: i32 = 35;
+
+/// Faut-il montrer ce programme à l'utilisateur alors que son score reste sous
+/// le seuil d'alerte ? Oui si un modèle le juge très semblable aux logiciels
+/// malveillants (seuil calibré à 0,01 % de faux positifs).
+/// Un compresseur courant (UPX...) suffit parfois à tromper un modèle : sur 400
+/// programmes sains compressés par UPX, EMBER2024 seul en accuse 3. Il faut
+/// alors que tous les modèles soient du même avis. Ce n'est qu'une demande
+/// d'attention : jamais de quarantaine d'office sur ce seul motif.
+fn needs_review(known_packer: bool, ml: Option<&MlOpinion>) -> bool {
+    ml.is_some_and(|o| o.level == "eleve" && (!known_packer || o.models.iter().all(|m| m.level == "eleve")))
+}
 
 fn level_rank(l: &str) -> u8 {
     match l {
@@ -399,6 +415,7 @@ pub fn assess_bytes(name: &str, location: &str, data: &[u8]) -> Option<RiskRepor
         sections: n_sections,
         imports: n_imports,
         sha256: crate::sha256_hex(data),
+        review: needs_review(packer_name.is_some(), ml.as_ref()),
         ml,
     })
 }
@@ -527,6 +544,18 @@ pub(crate) mod tests {
     /// pas d'import, pas de signature.
     pub fn tiny_pe(section_name: &[u8; 8], body: &[u8]) -> Vec<u8> {
         synthetic_pe(section_name, body, &[])
+    }
+
+    #[test]
+    fn review_needs_a_very_sure_model() {
+        let m = |name: &str, level| ModelOpinion { name: name.into(), probability: 0.5, level, threshold_medium: 0.9, threshold_high: 0.99 };
+        let op = |level, other| MlOpinion { probability: 0.999, level, model: "A".into(), models: vec![m("A", level), m("B", other)] };
+        assert!(!needs_review(false, None));
+        assert!(!needs_review(false, Some(&op("moyen", "moyen"))));
+        assert!(needs_review(false, Some(&op("eleve", "faible"))));
+        // Compressé par un outil courant : un seul modèle ne suffit pas.
+        assert!(!needs_review(true, Some(&op("eleve", "faible"))));
+        assert!(needs_review(true, Some(&op("eleve", "eleve"))));
     }
 
     #[test]

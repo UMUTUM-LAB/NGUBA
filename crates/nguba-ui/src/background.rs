@@ -102,6 +102,10 @@ pub fn toast_for(ev: &Value, s: &UiSettings) -> Option<(String, String)> {
                 format!("{} → {}", file_name(st("parent_image")), file_name(st("image"))),
             ))
         }
+        "risky_file" if ev.get("review").and_then(Value::as_bool) == Some(true) => Some((
+            "Programme à vérifier".into(),
+            format!("{} ressemble beaucoup à des logiciels malveillants connus. Rien n'a été enlevé : ouvrez « Que faire ? » dans le journal.", file_name(st("path"))),
+        )),
         "risky_file" => {
             let score = ev.get("score").and_then(Value::as_u64).unwrap_or(0);
             Some(("Programme inconnu à risque".into(), format!("{} · score de risque {score}/100. Ne l'ouvrez pas si vous n'êtes pas sûr de sa provenance.", file_name(st("path")))))

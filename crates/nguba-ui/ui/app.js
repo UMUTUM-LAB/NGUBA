@@ -2597,7 +2597,7 @@ function advEventHtml(e) {
       ${(e.actions || []).length ? `<div class="actions">${e.actions.map(esc).join(" · ")}</div>` : ""}`;
   }
   if (e.event === "risky_file") {
-    return `<span class="tag ${e.score >= 75 ? "" : "warn"}">Programme à risque ${e.score}/100</span> <strong>${esc(baseName(e.path))}</strong>${e.quarantine_id ? ' <span class="tag ok">En quarantaine</span>' : ""}
+    return `<span class="tag ${e.score >= 75 ? "" : "warn"}">${riskTag(e)}</span> <strong>${esc(baseName(e.path))}</strong>${e.quarantine_id ? ' <span class="tag ok">En quarantaine</span>' : ""}
       <ul class="reasons">${(e.reasons || []).slice(0, 4).map((r) => `<li>${esc(r)}</li>`).join("")}</ul><div class="mono">${esc(e.path)}</div>`;
   }
   if (e.event === "files_restored") {
@@ -2873,9 +2873,13 @@ $("#btn-risk-pick").addEventListener("click", async () => {
     $("#risk-out").innerHTML = `<div class="empty-state"><p>${esc(errText(e))}</p></div>`;
   }
 });
+/** « À vérifier » : signalé sur l'avis du modèle, avec un score encore sous le seuil. */
+function riskTag(e) {
+  return e.review ? "Programme à vérifier" : `Programme à risque ${e.score}/100`;
+}
 function renderRiskRecent() {
   const ev = ((adv && adv.events) || []).filter((e) => e.event === "risky_file").slice(0, 20);
-  $("#risk-recent").innerHTML = ev.map((e) => `<li><span class="tag ${e.score >= 75 ? "" : "warn"}">${e.score}/100</span> <strong>${esc(baseName(e.path))}</strong> <span class="muted small-text">${fmtDate(e.time)}</span><div class="mono">${esc(dirName(e.path))}</div>${allowedHashes.has(String(e.sha256 || "").toLowerCase()) ? '<span class="tag ok">Autorisé par vous</span> ' : ""}${whatToDo(e)}</li>`).join("");
+  $("#risk-recent").innerHTML = ev.map((e) => `<li><span class="tag ${e.score >= 75 ? "" : "warn"}">${e.review ? "À vérifier" : `${e.score}/100`}</span> <strong>${esc(baseName(e.path))}</strong> <span class="muted small-text">${fmtDate(e.time)}</span><div class="mono">${esc(dirName(e.path))}</div>${allowedHashes.has(String(e.sha256 || "").toLowerCase()) ? '<span class="tag ok">Autorisé par vous</span> ' : ""}${whatToDo(e)}</li>`).join("");
   $("#risk-recent-empty").hidden = ev.length > 0;
 }
 

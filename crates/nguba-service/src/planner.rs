@@ -27,6 +27,10 @@ struct State {
     /// Réglage en vigueur lors de `last_run` : un nouveau réglage repart de zéro
     /// (pas d'analyse surprise juste après l'avoir changé).
     signature: String,
+    /// Empreintes déjà signalées « à vérifier » au démarrage automatique : une
+    /// seule alerte par fichier, pas une à chaque allumage.
+    #[serde(default)]
+    reviewed: Vec<String>,
 }
 
 fn state_path() -> PathBuf {
@@ -61,7 +65,8 @@ fn schedule_due(s: &Schedule, state: &mut State, now: u64) -> bool {
     }
     let sig = signature(s);
     if state.signature != sig {
-        *state = State { last_run: now, signature: sig };
+        state.last_run = now;
+        state.signature = sig;
         return false;
     }
     let (secs, wd) = local_clock();
@@ -97,7 +102,11 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
     let mut state: State = std::fs::read(state_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut last_check = Instant::now();
     // Déjà installé avant Nguba, ou avant cette version : à chercher dès le démarrage.
-    report_hidden_libraries(&nguba_privacy::autoruns::list(), &sink);
+    let entries = nguba_privacy::autoruns::list();
+    report_hidden_libraries(&entries, &sink);
+    if report_risky_autostart(&entries, &cfg, &mut state, &sink) {
+        save_state(&state);
+    }
     let mut usb_threads: Vec<JoinHandle<()>> = Vec::new();
     loop {
         std::thread::park_timeout(DRIVE_POLL);
@@ -127,7 +136,7 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
             if schedule_due(&cfg.schedule, &mut state, now) {
                 let kind = Kind::parse(&cfg.schedule.kind).unwrap_or(Kind::Quick);
                 let t = match kind {
-                    Kind::Quick => quick_with_autostart(&sink),
+                    Kind::Quick => quick_with_autostart(&cfg, &mut state, &sink),
                     Kind::Full => targets::full(),
                 };
                 // Priorité aux autres programmes : 2 fils seulement pour une analyse planifiée.
@@ -153,10 +162,13 @@ fn save_state(s: &State) {
 /// Analyse rapide, avec en plus ce qui démarre tout seul sans être visible sous
 /// son vrai nom : tâches planifiées, services, et bibliothèques lancées par
 /// rundll32 (sinon seul rundll32, signé par Microsoft, serait analysé).
-fn quick_with_autostart(sink: &Sink) -> Vec<PathBuf> {
+fn quick_with_autostart(cfg: &Config, state: &mut State, sink: &Sink) -> Vec<PathBuf> {
     let mut t = targets::quick(true);
     let entries = nguba_privacy::autoruns::list();
     report_hidden_libraries(&entries, sink);
+    if report_risky_autostart(&entries, cfg, state, sink) {
+        save_state(state);
+    }
     for e in &entries {
         if let Some(p) = e.image.as_ref().map(PathBuf::from).filter(|p| p.is_file()) {
             if !t.iter().any(|d| p.starts_with(d)) {
@@ -185,6 +197,31 @@ fn report_hidden_libraries(entries: &[nguba_privacy::autoruns::Entry], sink: &Si
             actions: vec!["signalé seulement : rien n'a été arrêté".into()],
         });
     }
+}
+
+/// Score de risque de ce qui démarre tout seul, y compris dans Program Files, que
+/// la surveillance en temps réel ne couvre pas. Signale seulement. Renvoie `true`
+/// si l'état a changé et doit être enregistré.
+fn report_risky_autostart(entries: &[nguba_privacy::autoruns::Entry], cfg: &Config, state: &mut State, sink: &Sink) -> bool {
+    if !cfg.advanced.risk_scoring {
+        return false;
+    }
+    let alert = cfg.advanced.risk_alert_score.clamp(1, 100);
+    let paths: std::collections::BTreeSet<PathBuf> = entries.iter().filter(|e| e.enabled).filter_map(|e| e.image.as_ref().map(PathBuf::from)).filter(|p| p.is_file()).collect();
+    let before = state.reviewed.len();
+    for path in paths {
+        let Some(r) = nguba_monitor::assess_risky(&path, alert) else { continue };
+        if state.reviewed.contains(&r.sha256) || nguba_engine::allow::contains(&data_dir(), &r.sha256) {
+            continue;
+        }
+        state.reviewed.push(r.sha256.clone());
+        let mut ev = nguba_monitor::risky_event(path, &r, alert, None);
+        if let MonitorEvent::RiskyFile { reasons, .. } = &mut ev {
+            reasons.push("démarre tout seul avec Windows".into());
+        }
+        sink(ev);
+    }
+    state.reviewed.len() != before
 }
 
 /// Lance une analyse et publie ses événements (début, menaces, fin).
@@ -250,6 +287,32 @@ pub fn scan(cfg: &Config, kind: &str, reason: &str, targets: &[PathBuf], threads
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un programme suspect qui démarre tout seul est signalé une seule fois,
+    /// sans être enlevé ; désactivé, le score de risque ne regarde rien.
+    #[test]
+    fn risky_autostart_is_reported_once() {
+        let dll = std::env::temp_dir().join(format!("nguba-demarrage-{}.dll", std::process::id()));
+        std::fs::write(&dll, nguba_engine::risk::synthetic_pe(b".text\0\0\0", &[0x90; 4096], &[])).unwrap();
+        let mut entries = nguba_privacy::autoruns::parse_tasks_xml(r"<!-- \x --><Task><Settings><Enabled>true</Enabled></Settings><Actions><Exec><Command>C:\x.exe</Command></Exec></Actions></Task>");
+        entries[0].image = Some(dll.to_string_lossy().into_owned());
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let s2 = seen.clone();
+        let sink: Sink = Arc::new(move |e| s2.lock().unwrap().push(serde_json::to_value(&e).unwrap()));
+        let mut cfg = Config::default();
+        cfg.advanced.risk_alert_score = 1;
+        let mut state = State::default();
+        cfg.advanced.risk_scoring = false;
+        assert!(!report_risky_autostart(&entries, &cfg, &mut state, &sink));
+        cfg.advanced.risk_scoring = true;
+        assert!(report_risky_autostart(&entries, &cfg, &mut state, &sink));
+        assert!(!report_risky_autostart(&entries, &cfg, &mut state, &sink));
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["event"], "risky_file");
+        assert!(dll.exists());
+        std::fs::remove_file(&dll).unwrap();
+    }
 
     #[test]
     fn hidden_library_in_a_scheduled_task_is_reported() {
