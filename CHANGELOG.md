@@ -3,9 +3,9 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## À venir
+## 1.2.0 — 28/12/2026 — Analyse hors ligne, clé USB de secours, quarantaine et journal plus clairs (PC)
 
-### PC
+### Analyse hors de Windows
 
 - **Analyse hors ligne avec Microsoft Defender** : dans Analyse, un bouton redémarre le PC et lance l'analyse de Defender avant Windows, pour les virus qui se cachent ou reviennent. Nguba vérifie d'abord que c'est possible (Defender actif, environnement de récupération présent), propose de mettre BitLocker en pause, et montre le résultat au retour.
 - **Clé USB de secours Nguba** : une clé qui démarre le PC sans Windows et analyse le disque avec les règles de Nguba. Un disque chiffré par BitLocker s'ouvre avec sa clé de récupération.
@@ -14,18 +14,27 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - La clé n'a pas de réseau, et son contenu est vérifié par signature avant d'être écrit.
 - En ligne de commande : `nguba hors-ligne etat|defender|cles|creer-cle|vider-cle`.
 - **Limites** : la clé demande un PC à démarrage UEFI et un processeur Intel ou AMD 64 bits. Un disque caché par le mode RAID ou Intel VMD du BIOS n'est pas visible.
-- **Mise à jour interrompue** : le téléchargement continue là où il s'était arrêté, après une coupure d'Internet, la fermeture de Nguba ou l'arrêt de l'ordinateur. Nguba réessaie seul plusieurs fois, puis propose « Reprendre la mise à jour ». Les programmes déjà reçus ne sont plus retéléchargés, même si l'autorisation administrateur a été refusée.
-- **Envoyer mes activités** (Réglages, décoché au départ) : si vous l'acceptez, Nguba envoie une fois par semaine les alertes, celles que vous avez jugées fausses et les pannes, pour corriger les versions suivantes. Le rapport est montré en entier avant l'accord, et ne contient ni fichier, ni nom, ni adresse. La politique de confidentialité est mise à jour.
-- L'avancement est affiché en Mo, et une connexion lente n'est plus coupée au bout de 10 minutes par programme.
-- **Envoyer mes activités** (Réglages, décoché au départ) : si vous l'acceptez, Nguba envoie une fois par semaine les alertes, celles que vous avez jugées fausses et les pannes, pour corriger les versions suivantes. Le rapport est montré en entier avant l'accord, et ne contient ni fichier, ni nom, ni adresse. La politique de confidentialité est mise à jour.
+
+### Quarantaine, alertes et journal
+
 - **Nguba ne met plus son propre fichier en quarantaine** : `AppData\Local\Nguba\rules.cache`, la copie compilée de ses signatures, contenait en clair les motifs de tous les virus recherchés et était reconnu par plus de 600 règles. Il est maintenant compressé. Aucun dossier n'est exclu de l'analyse.
 - **Quarantaine plus lisible** : trois menaces au plus par ligne, un bouton « Détails » (emplacement, taille, empreinte, toutes les règles), et des boutons toujours visibles.
 - **« Que faire ? »** aussi dans les résultats d'analyse, les alertes de trafic et les pièges déclenchés du Bouclier IA.
 - **Rapport du journal à part** : un bouton « Créer le rapport » dans chaque onglet du journal, « Alertes de la protection » et « Arrêts et redémarrages », avec sa période. Le rapport comportemental reste inchangé.
-- **Bouton ✕** sur les messages, les bandeaux de l'accueil et la bulle de l'assistant. Une alerte fermée reste dans le journal.
-- **Colonnes redimensionnables** : tirez le bord droit d'un en-tête de tableau ; double-clic pour revenir aux largeurs automatiques. Les largeurs sont gardées.
 - **Rapport imprimable, agents d'IA** : les agents dont les réglages sont surveillés sont nommés, même quand rien n'est risqué. Le rapport disait à tort « Aucun agent d'IA configuré trouvé ». Un fichier de réglages trop gros pour être vérifié est maintenant signalé.
 - **Rapport imprimable, applications** : il explique pourquoi une application à la signature non reconnue garde une partie de son risque après « C'est normal ».
+- **Bouton ✕** sur les messages, les bandeaux de l'accueil et la bulle de l'assistant. Une alerte fermée reste dans le journal.
+- **Colonnes redimensionnables** : tirez le bord droit d'un en-tête de tableau ; double-clic pour revenir aux largeurs automatiques. Les largeurs sont gardées.
+
+### Mise à jour et activités
+
+- **Mise à jour interrompue** : à partir de cette version, le téléchargement continue là où il s'était arrêté, après une coupure d'Internet, la fermeture de Nguba ou l'arrêt de l'ordinateur. Nguba réessaie seul plusieurs fois, puis propose « Reprendre la mise à jour ». Les programmes déjà reçus ne sont plus retéléchargés, même si l'autorisation administrateur a été refusée.
+- L'avancement est affiché en Mo, et une connexion lente n'est plus coupée au bout de 10 minutes par programme.
+- **Envoyer mes activités** (Réglages, décoché au départ) : si vous l'acceptez, Nguba envoie une fois par semaine les alertes, celles que vous avez jugées fausses et les pannes, pour corriger les versions suivantes. Le rapport est montré en entier avant l'accord, et ne contient ni fichier, ni nom, ni adresse. La politique de confidentialité est mise à jour.
+
+### Android
+
+- Pas de changement : l'application Android reste en 1.1.0.
 
 ## 1.1.0 — 27/12/2026 — Verrou sur Android, moins de fausses alertes sur PC
 
