@@ -3,6 +3,13 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
+## À venir
+
+### PC
+
+- **Rapport imprimable, agents d'IA** : les agents dont les réglages sont surveillés sont nommés, même quand rien n'est risqué. Le rapport disait à tort « Aucun agent d'IA configuré trouvé ». Un fichier de réglages trop gros pour être vérifié est maintenant signalé.
+- **Rapport imprimable, applications** : il explique pourquoi une application à la signature non reconnue garde une partie de son risque après « C'est normal ».
+
 ## 1.1.0 — 27/12/2026 — Verrou sur Android, moins de fausses alertes sur PC
 
 ### Android
