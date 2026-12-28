@@ -12,7 +12,7 @@
 Merci de **ne pas ouvrir de ticket public** pour une faille de sécurité.
 
 Utilisez le signalement privé de GitHub : onglet **Security** du dépôt
-`UMUTUM-LAB/cubic-defender`, puis **Report a vulnerability**. Indiquez :
+`UMUTUM-LAB/NGUBA`, puis **Report a vulnerability**. Indiquez :
 
 - la version concernée (écran À propos, ou `nguba info`) ;
 - la description du problème et son impact (par exemple : élévation de privilèges, contournement de la détection, mise à jour malveillante) ;

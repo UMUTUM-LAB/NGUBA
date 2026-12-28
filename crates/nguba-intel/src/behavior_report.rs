@@ -449,7 +449,7 @@ pub fn render(input: &Input) -> String {
     }
 
     // 3. Applications
-    let _ = write!(h, "<h2>3. Comportement des applications ({})</h2><p class=\"muted small\">Risque de 0 à 100 calculé à partir des alertes réseau et des alertes de comportement (lancements suspects, scripts, fichiers pièges). Pays et ports : destinations habituelles apprises par Nguba.</p>", apps.len());
+    let _ = write!(h, "<h2>3. Comportement des applications ({})</h2><p class=\"muted small\">Risque de 0 à 100 calculé à partir des alertes réseau et des alertes de comportement (lancements suspects, scripts, fichiers pièges). Pays et ports : destinations habituelles apprises par Nguba. Une application dont la signature n'est pas reconnue garde une partie du risque d'une alerte grave, même marquée « C'est normal ».</p>", apps.len());
     h.push_str("<table><tr><th>Application</th><th>Risque</th><th>Alertes réseau</th><th>Alertes comportement</th><th>Pays contactés</th><th>Ports distants</th><th>En écoute</th><th>Serveurs</th><th>Dernière activité</th></tr>");
     for a in apps.iter().take(120) {
         let _ = write!(
@@ -516,7 +516,11 @@ pub fn render(input: &Input) -> String {
         Some(ai) => {
             let servers = ai.get("servers").and_then(|x| x.as_array()).cloned().unwrap_or_default();
             let risks = ai.get("risks").and_then(|x| x.as_array()).cloned().unwrap_or_default();
-            if servers.is_empty() && risks.is_empty() {
+            let agents: Vec<String> = ai.get("agents").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).map(esc).collect()).unwrap_or_default();
+            if !agents.is_empty() {
+                let state = if risks.is_empty() { " Aucun réglage risqué trouvé." } else { "" };
+                let _ = write!(h, "<p class=\"small\">Réglages surveillés : <b>{}</b>.{state}</p>", agents.join(", "));
+            } else if servers.is_empty() && risks.is_empty() {
                 h.push_str("<p class=\"muted small\">Aucun agent d'IA configuré trouvé (Claude, Cursor, VS Code, Windsurf, Gemini CLI, Codex, Cline).</p>");
             }
             if !servers.is_empty() {
@@ -627,6 +631,10 @@ mod tests {
         let posture = serde_json::json!({"level":"alerte","learned":[{"kind":"exe_sha256","value":"ab","reason":"piège","first":995,"last":995,"hits":1}],"history":[{"time":995,"from":"vigilance","to":"alerte","cause":"fichier piège ouvert"}]});
         let devices = vec![serde_json::json!({"key":"aa","ip":"192.168.1.9","mac":"aa:bb","name":null,"label":"Imprimante","first_seen":10,"last_seen":990,"trusted":false})];
         let input = Input { now: 1000, days: 30, computer: "PC-TEST".into(), version: "0.22.0".into(), network: &ov, events: &events, posture: Some(&posture), ai: None, devices: &devices, decoys: 3 };
+        let with_ai = |v: Value| render(&Input { computer: "PC".into(), version: "1".into(), ai: Some(&v), ..input });
+        let watched = with_ai(serde_json::json!({"agents":["Claude Code"],"servers":[],"risks":[]}));
+        assert!(watched.contains("Claude Code</b>. Aucun réglage risqué") && !watched.contains("Aucun agent d'IA configuré"));
+        assert!(with_ai(serde_json::json!({"servers":[],"risks":[]})).contains("Aucun agent d'IA configuré"));
         let al = alerts(&input);
         assert!(al.iter().any(|a| a.source == "Attaque automatisée" && a.program == "svc.exe"));
         assert!(al.iter().any(|a| a.source == "Agent IA"), "{al:?}");

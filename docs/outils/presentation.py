@@ -278,7 +278,7 @@ pied(s, n)
 s = nouvelle()
 texte(s, 0.8, 2.2, 11.5, 1.0, NOM_MAJ, 54, BLANC, True)
 texte(s, 0.8, 3.3, 11.5, 0.6, "Protéger, expliquer, rendre la main à l'utilisateur.", 24, CYAN)
-texte(s, 0.8, 4.4, 11.5, 1.2, [f"Créé par {P['createur']}", "Code source : github.com/UMUTUM-LAB/cubic-defender (Apache 2.0)"], 16, GRIS)
+texte(s, 0.8, 4.4, 11.5, 1.2, [f"Créé par {P['createur']}", "Code source : github.com/UMUTUM-LAB/NGUBA (Apache 2.0)"], 16, GRIS)
 
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else DOCS / "presentation.pptx"
 prs.save(out)

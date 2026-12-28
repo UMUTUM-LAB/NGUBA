@@ -23,6 +23,8 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - **Rapport du journal à part** : un bouton « Créer le rapport » dans chaque onglet du journal, « Alertes de la protection » et « Arrêts et redémarrages », avec sa période. Le rapport comportemental reste inchangé.
 - **Bouton ✕** sur les messages, les bandeaux de l'accueil et la bulle de l'assistant. Une alerte fermée reste dans le journal.
 - **Colonnes redimensionnables** : tirez le bord droit d'un en-tête de tableau ; double-clic pour revenir aux largeurs automatiques. Les largeurs sont gardées.
+- **Rapport imprimable, agents d'IA** : les agents dont les réglages sont surveillés sont nommés, même quand rien n'est risqué. Le rapport disait à tort « Aucun agent d'IA configuré trouvé ». Un fichier de réglages trop gros pour être vérifié est maintenant signalé.
+- **Rapport imprimable, applications** : il explique pourquoi une application à la signature non reconnue garde une partie de son risque après « C'est normal ».
 
 ## 1.1.0 — 27/12/2026 — Verrou sur Android, moins de fausses alertes sur PC
 
