@@ -217,6 +217,29 @@ class Vm:
         die(f"jamais vu : {pattern}")
 
 
+def start_pc(disk, key, work, shots):
+    """Démarre le faux PC sur la clé.
+
+    Sur les machines de GitHub, l'UEFI de QEMU ne voit parfois pas la clé et
+    abandonne avant d'en lire le premier fichier. La même clé est alors
+    représentée à un PC neuf : si elle était en cause, elle échouerait toujours.
+    """
+    for n in range(1, 5):
+        vm = Vm(disk, key, work, shots)
+        end = time.time() + 120
+        while time.time() < end and vm.p.poll() is None:
+            log = vm.log.read_text(errors="replace")
+            if "Linux version" in log:
+                return vm
+            if "BdsDxe: failed to load" in log:
+                break
+            time.sleep(0.3)
+        print(f"   démarrage {n} : l'UEFI n'a pas lu la clé", flush=True)
+        vm.p.kill()
+        vm.p.wait()
+    die("le PC ne démarre jamais sur la clé : " + log[-500:])
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("archive")
@@ -243,7 +266,7 @@ def main():
     key_image(a.archive, key, work)
 
     t0 = time.time()
-    vm = Vm(disk, key, work, a.captures)
+    vm = start_pc(disk, key, work, a.captures)
     if a.bitlocker:
         vm.wait("ecran bitlocker")
         vm.key(*"000011")
