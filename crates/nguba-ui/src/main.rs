@@ -1043,7 +1043,7 @@ async fn open_cve_page(url: String) -> Result<(), String> {
 #[tauri::command]
 async fn open_about_link(id: String) -> Result<(), String> {
     let url = match id.as_str() {
-        "repo" => "https://github.com/UMUTUM-LAB/cubic-defender",
+        "repo" => "https://github.com/UMUTUM-LAB/NGUBA",
         "licence" => "https://www.apache.org/licenses/LICENSE-2.0",
         "yarax" => "https://virustotal.github.io/yara-x/",
         "rl" => "https://github.com/reversinglabs/reversinglabs-yara-rules",
