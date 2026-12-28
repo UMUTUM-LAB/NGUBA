@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "id": "0123456789abcdef0123456789abcdef",
+  "du": "2026-12-21",
+  "au": "2026-12-28",
+  "nguba": "1.1.0",
+  "windows": "10.0.26100",
+  "signatures": 7,
+  "protection_active": true,
+  "alertes": [
+    {
+      "alerte": "lancement suspect",
+      "regles": [
+        "office_shell"
+      ],
+      "gravite": "haute",
+      "programme": "cmd.exe",
+      "lance_par": "winword.exe",
+      "dossier": "Windows",
+      "suite": "programme arrêté",
+      "nombre": 1
+    },
+    {
+      "alerte": "menace",
+      "regles": [
+        "EICAR_Test_File"
+      ],
+      "programme": "[masqué]",
+      "dossier": "téléchargements",
+      "sha256": "eed5c861bc3358f097394a218fba79ccb3aadf56f40c3334856cc33943433857",
+      "suite": "quarantaine",
+      "nombre": 1
+    },
+    {
+      "alerte": "programme inconnu à risque",
+      "gravite": "élevé",
+      "score": 71,
+      "programme": "outil.exe",
+      "dossier": "logiciels installés",
+      "signe": false,
+      "sha256": "eed5c861bc3358f097394a218fba79ccb3aadf56f40c3334856cc33943433857",
+      "suite": "signalé",
+      "nombre": 1
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "fichier autorisé",
+      "regles": [
+        "EICAR_Test_File"
+      ],
+      "programme": "outil.exe",
+      "sha256": "eed5c861bc3358f097394a218fba79ccb3aadf56f40c3334856cc33943433857"
+    }
+  ],
+  "compteurs": {
+    "analyses automatiques": 1,
+    "fichiers analysés": 1200,
+    "fichiers illisibles": 2,
+    "secondes d'analyse": 61
+  }
+}
