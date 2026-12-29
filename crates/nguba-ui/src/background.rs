@@ -67,10 +67,12 @@ pub fn toast_for(ev: &Value, s: &UiSettings) -> Option<(String, String)> {
     }
     let st = |k: &str| ev.get(k).and_then(Value::as_str).unwrap_or("");
     match st("event") {
+        // Signature valide et règle imprécise : dans le journal, sans déranger.
+        "threat" if st("held") == "likely_false" => None,
         "threat" => {
             let rules: Vec<&str> = ev.get("detections")?.as_array()?.iter().filter_map(|d| d.get("rule")?.as_str()).collect();
-            let done = if ev.get("quarantine_id").is_some_and(|q| !q.is_null()) { "mise en quarantaine" } else { "détectée" };
-            Some((format!("Menace {done}"), format!("{} · {}", file_name(st("path")), short_list(&rules))))
+            let done = if ev.get("quarantine_id").is_some_and(|q| !q.is_null()) { "Menace mise en quarantaine" } else if st("held") == "review" { "Outil à vérifier" } else { "Menace détectée" };
+            Some((done.into(), format!("{} · {}", file_name(st("path")), short_list(&rules))))
         }
         "behavior" => {
             let who = ev.get("image").and_then(Value::as_str).map(file_name).unwrap_or("un programme");
@@ -238,6 +240,9 @@ mod tests {
         let t = toast_for(&json!({"event":"threat","path":"C:\\Users\\a\\Downloads\\x.exe","detections":[{"rule":"EICAR"}],"quarantine_id":"1"}), &s).unwrap();
         assert_eq!(t.0, "Menace mise en quarantaine");
         assert!(t.1.starts_with("x.exe"));
+        let held = |k: &str| toast_for(&json!({"event":"threat","path":"C:\\x.dll","detections":[{"rule":"R"}],"quarantine_id":null,"held":k}), &s);
+        assert!(held("likely_false").is_none());
+        assert_eq!(held("review").unwrap().0, "Outil à vérifier");
         assert!(toast_for(&json!({"event":"new_program_online","name":"a","remote":"b"}), &s).is_none(), "désactivé par défaut");
         assert!(toast_for(&json!({"event":"exfiltration_suspected","name":"a","sent":10485760,"severity":"high"}), &s).unwrap().1.contains("10.0 Mo"));
         assert!(toast_for(&json!({"event":"exfiltration_suspected","name":"OneDrive","sent":1,"severity":"info"}), &s).is_none());

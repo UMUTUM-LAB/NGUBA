@@ -5,6 +5,11 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 
 ## À venir
 
+### PC : résultat d'une analyse
+
+- **Vraies menaces comptées à part** : un fichier dont la signature d'éditeur est valide et que seule une règle peu précise accuse (bibliothèques de Lenovo, antivirus qui cite le nom des activateurs pirates) reste montré, en bas de la liste, comme « fausse alerte probable ». Il n'est plus compté comme une menace et ne déclenche plus de notification. Une règle précise de Nguba l'emporte toujours, même sur un fichier signé.
+- **« Accès refusé »** : quand un fichier dangereux se trouve dans un dossier protégé, le résultat dit comment l'enlever avec l'autorisation de Windows.
+
 ### PC : agents d'intelligence artificielle
 
 - **Compétences installées** (« skills » de Claude Code, Cursor, Codex, Gemini CLI, Windsurf, Copilot) : contrôlées automatiquement. Nguba signale celles qui contiennent un programme, un dossier `node_modules`, des consignes cachées ou une commande qui télécharge et lance un script.

@@ -54,6 +54,8 @@ pub fn culprit(ev: &Value) -> Option<String> {
 /// Courte phrase qui résume l'événement (pour une liste d'alertes).
 pub fn headline(ev: &Value) -> Option<String> {
     let t = match s(ev, "event") {
+        "threat" if s(ev, "held") == "likely_false" => format!("fausse alerte probable : {}", short_name(s(ev, "path"))),
+        "threat" if s(ev, "held") == "review" => format!("outil à vérifier : {}", short_name(s(ev, "path"))),
         "threat" => {
             let done = if ev.get("quarantine_id").is_some_and(|q| !q.is_null()) { "mis en quarantaine" } else { "détecté" };
             format!("virus {done} : {}", short_name(s(ev, "path")))
@@ -93,6 +95,14 @@ pub fn headline(ev: &Value) -> Option<String> {
 pub fn explain(ev: &Value) -> String {
     let mut parts: Vec<String> = Vec::new();
     match s(ev, "event") {
+        "threat" if s(ev, "held") == "likely_false" => parts.push(format!(
+            "Une règle peu précise reconnaît le fichier {}, mais la signature de son éditeur est valide : c'est probablement une fausse alerte. Il a été laissé en place.",
+            short_name(s(ev, "path"))
+        )),
+        "threat" if s(ev, "held") == "review" => parts.push(format!(
+            "Le fichier {} ressemble à un activateur pirate. Ce n'est pas forcément un virus, mais ce genre d'outil en installe souvent un. Il a été laissé en place : à vous de décider.",
+            short_name(s(ev, "path"))
+        )),
         "threat" => {
             let rules: Vec<&str> = ev.get("detections").and_then(Value::as_array).map(|a| a.iter().filter_map(|d| d.get("rule")?.as_str()).collect()).unwrap_or_default();
             parts.push(format!("Le fichier {} contient un programme malveillant connu", short_name(s(ev, "path"))));
@@ -266,6 +276,8 @@ pub fn explain_full(ev: &Value, tz_offset_min: i32) -> String {
 fn advice(ev: &Value) -> &'static str {
     match s(ev, "event") {
         "threat" if ev.get("quarantine_id").is_some_and(|q| !q.is_null()) => "Que faire : rien, la menace est neutralisée. Si vous pensez que c'est une erreur, vous pouvez restaurer le fichier depuis l'écran Quarantaine.",
+        "threat" if s(ev, "held") == "likely_false" => "Que faire : rien. Laissez ce fichier en place si vous utilisez un logiciel de cet éditeur.",
+        "threat" if s(ev, "held") == "review" => "Que faire : si vous n'en avez pas besoin, mettez-le en quarantaine avec le bouton « Que faire ? », puis lancez une analyse complète.",
         "threat" => "Que faire : lancez une analyse rapide et supprimez le fichier si vous ne le connaissez pas.",
         "behavior" | "exploit_behavior" | "script_threat" | "decoy_touched" => "Que faire : si vous ne reconnaissez pas ce programme, demandez-moi de l'isoler, puis lancez une analyse complète.",
         "logon_attack" => "Que faire : vérifiez que vos mots de passe sont solides ; les adresses qui attaquent sont bloquées automatiquement pendant 24 heures.",
@@ -302,6 +314,14 @@ mod tests {
         let e = explain(&ev);
         assert!(e.contains("facture") && e.contains("EICAR") && e.contains("quarantaine"), "{e}");
         assert!(!e.contains("C:\\"), "pas de chemin complet à voix haute : {e}");
+    }
+
+    #[test]
+    fn fausse_alerte_probable_sans_conseil_de_suppression() {
+        let ev = |held: &str| json!({"event":"threat","path":"C:\\Windows\\x.dll","detections":[{"rule":"R"}],"quarantine_id":null,"held":held});
+        let e = explain(&ev("likely_false"));
+        assert!(e.contains("fausse alerte") && !e.contains("supprimez") && !e.contains("malveillant"), "{e}");
+        assert!(headline(&ev("review")).unwrap().starts_with("outil à vérifier"));
     }
 
     #[test]

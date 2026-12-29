@@ -647,11 +647,12 @@ fn print_event(ev: &MonitorEvent) {
             }
         }
         MonitorEvent::WatchFailed { path, error } => eprintln!("Impossible de surveiller {} : {error}", path.display()),
-        MonitorEvent::Threat { path, detections, quarantine_id, quarantine_error, .. } => {
+        MonitorEvent::Threat { path, detections, quarantine_id, quarantine_error, held, .. } => {
             let names: Vec<_> = detections.iter().map(|d| d.rule.as_str()).collect();
             println!("MENACE   {}  [{}]", path.display(), names.join(", "));
             match (quarantine_id, quarantine_error) {
                 (Some(id), _) => println!("         -> mis en quarantaine (id {id})"),
+                (None, Some(e)) if held.is_some() => println!("         -> {e}"),
                 (None, Some(e)) => println!("         -> quarantaine impossible : {e}"),
                 _ => {}
             }

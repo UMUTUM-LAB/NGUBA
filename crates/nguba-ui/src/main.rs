@@ -71,6 +71,18 @@ struct Threat {
     sha256: String,
     quarantine_id: Option<String>,
     error: Option<String>,
+    /// Laissé en place exprès (voir [`nguba_monitor::hold_back`]).
+    held: Option<nguba_monitor::HeldKind>,
+}
+
+/// L'analyse de l'interface tourne sans droits d'administrateur : elle ne peut
+/// rien enlever de Program Files ni de Windows.
+fn quarantine_failure(e: &std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        "pas encore enlevé : son dossier est protégé. Cliquez « Que faire ? » puis « Mettre en quarantaine », et Windows demandera votre autorisation".into()
+    } else {
+        format!("quarantaine impossible : {e}")
+    }
 }
 
 #[derive(Serialize)]
@@ -281,6 +293,7 @@ async fn scan(
         let vault = if quarantine { Quarantine::open(quarantine_dir()).ok() } else { None };
         let start = Instant::now();
         let mut last_emit = Instant::now() - Duration::from_secs(1);
+        let mut suspects = 0u64; // sans les fausses alertes probables
         let mut sum = ScanSummary { scanned: 0, skipped: 0, errors: 0, seconds: 0.0, cancelled: false, threats: vec![], cached: 0 };
         let roots: Vec<PathBuf> = targets.iter().map(PathBuf::from).filter(|p| p.exists()).collect();
         let excluded = vec![data_dir()];
@@ -298,19 +311,21 @@ async fn scan(
                         if r.is_infected() {
                             let held = nguba_monitor::hold_back(&r.path, &r.detections);
                             let (qid, err) = match &vault {
-                                Some(_) if held.is_some() => (None, held),
+                                Some(_) if held.is_some() => (None, held.as_ref().map(|h| h.text.clone())),
                                 Some(v) => match v.add(&r.path, &r.detections) {
                                     Ok(e) => (Some(e.id), None),
-                                    Err(e) => (None, Some(format!("quarantaine impossible : {e}"))),
+                                    Err(e) => (None, Some(quarantine_failure(&e))),
                                 },
                                 None => (None, None),
                             };
+                            suspects += held.as_ref().is_none_or(|h| h.kind != nguba_monitor::HeldKind::LikelyFalse) as u64;
                             sum.threats.push(Threat {
                                 path: current.clone(),
                                 rules: r.detections.iter().map(|d| d.rule.clone()).collect(),
                                 sha256: r.sha256,
                                 quarantine_id: qid,
                                 error: err,
+                                held: held.map(|h| h.kind),
                             });
                         }
                         current
@@ -326,7 +341,7 @@ async fn scan(
                 };
                 if last_emit.elapsed() > Duration::from_millis(120) {
                     last_emit = Instant::now();
-                    let _ = app.emit("scan-progress", Progress { scanned: sum.scanned, threats: sum.threats.len() as u64, current });
+                    let _ = app.emit("scan-progress", Progress { scanned: sum.scanned, threats: suspects, current });
                 }
             });
         }

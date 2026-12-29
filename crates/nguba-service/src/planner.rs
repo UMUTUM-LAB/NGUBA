@@ -242,10 +242,10 @@ pub fn scan(cfg: &Config, kind: &str, reason: &str, targets: &[PathBuf], threads
                 ScanEvent::Scanned(r) => {
                     scanned += 1;
                     if r.is_infected() {
-                        threats += 1;
                         let held = nguba_monitor::hold_back(&r.path, &r.detections);
+                        threats += held.as_ref().is_none_or(|h| h.kind != nguba_monitor::HeldKind::LikelyFalse) as u64;
                         let (qid, qerr) = match &vault {
-                            Some(_) if held.is_some() => (None, held),
+                            Some(_) if held.is_some() => (None, held.as_ref().map(|h| h.text.clone())),
                             Some(v) => match v.add(&r.path, &r.detections) {
                                 Ok(e) => (Some(e.id), None),
                                 Err(e) => (None, Some(e.to_string())),
@@ -259,6 +259,7 @@ pub fn scan(cfg: &Config, kind: &str, reason: &str, targets: &[PathBuf], threads
                             detections: r.detections,
                             quarantine_id: qid,
                             quarantine_error: qerr,
+                            held: held.map(|h| h.kind),
                         });
                     }
                 }
