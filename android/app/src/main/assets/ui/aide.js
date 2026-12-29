@@ -134,7 +134,7 @@ const QUESTIONS = [
   ['Android refuse l\'autorisation des SMS', 'Android bloque ce droit pour les applications installées hors du Play Store. La marche à suivre « Débloquer les autorisations » l\'explique plus bas.'],
   ['Mon téléphone a été volé', 'Depuis un autre téléphone, envoyez votre mot secret suivi de « position » ou « alarme ». Ouvrez aussi google.com/android/find pour le verrouiller ou l\'effacer. Demandez à votre opérateur de bloquer la carte SIM, et portez plainte avec le numéro IMEI écrit sur la boîte.'],
   ['Faut-il garder Google Play Protect ?', 'Oui. Les deux ne se gênent pas, et chacun peut voir ce que l\'autre manque.'],
-  ['Comment mettre Nguba à jour ?', 'Les listes de menaces se mettent à jour toutes seules, une fois par jour. Une nouvelle version de l\'application s\'installe par-dessus l\'ancienne : vos réglages, votre coffre et vos mots de passe restent.'],
+  ['Comment mettre Nguba à jour ?', 'Les listes de menaces se mettent à jour toutes seules, une fois par jour. Nguba cherche aussi ses nouvelles versions : par Wi-Fi, elle les télécharge et vous prévient ; avec un forfait limité, elle attend votre accord. Touchez « Installer », puis confirmez dans Android : vos réglages, votre coffre et vos mots de passe restent.'],
 ];
 const MOTS = [
   ['APK', 'Le fichier d\'installation d\'une application Android. Reçu par message, c\'est un moyen courant de poser un virus.'],

@@ -3,7 +3,14 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## À venir
+## 1.3.0 — 29/12/2026 — Nguba pour Android se met à jour elle-même
+
+### Android
+
+- **Nouvelles versions trouvées toutes seules** : Nguba cherche une fois par jour, et à chaque ouverture (au plus toutes les 6 heures).
+- **Téléchargement par Nguba** : tout de suite par Wi-Fi, à votre demande avec un forfait limité. Un téléchargement coupé reprend où il en était.
+- **Fichier contrôlé** : son empreinte doit être celle de l'avis signé par Nguba. Il est ensuite remis à Android, qui demande votre accord et refuse toute APK signée par une autre clé.
+- **Réglages, « Version de Nguba »** : un bouton pour chercher tout de suite.
 
 ### Protection (PC)
 

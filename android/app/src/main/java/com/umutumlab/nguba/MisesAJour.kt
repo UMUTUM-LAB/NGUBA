@@ -57,17 +57,11 @@ object MisesAJour {
         Memoire.retenirSignature(nom, sig)
     }
 
-    /** Avis de nouvelle version de Nguba : l'utilisateur choisit de la télécharger ou non. */
-    private fun chercherVersion() {
-        val avis = try {
-            Noyau.lire(Noyau.nouvelleVersion(telecharger("nguba-android.json"), String(telecharger("nguba-android.json.sig")).trim()))?.toString() ?: ""
-        } catch (e: FileNotFoundException) {
-            ""
-        }
-        if (avis.isNotEmpty() && avis != Memoire.nouvelleVersion) org.json.JSONObject(avis).let {
-            Alertes.prevenir(NgubaApp.instance, "version", "Nguba ${it.getString("version")} est disponible", it.getString("notes").ifEmpty { "Touchez pour voir." }, "accueil", Alertes.INFOS)
-        }
-        Memoire.nouvelleVersion = avis
+    /** Avis de nouvelle version, contrôlé par le noyau ; vide s'il n'y en a pas de plus récente. */
+    fun avis(): String = try {
+        Noyau.lire(Noyau.nouvelleVersion(telecharger("nguba-android.json"), String(telecharger("nguba-android.json.sig")).trim()))?.toString() ?: ""
+    } catch (e: FileNotFoundException) {
+        ""
     }
 
     /** Renvoie une phrase à afficher. Ne pas appeler sur le fil d'affichage. */
@@ -80,7 +74,7 @@ object MisesAJour {
         } catch (e: FileNotFoundException) {
             // Pas de liste plus récente que celle de l'application.
         }
-        runCatching(::chercherVersion)
+        runCatching { NouvelleVersion.chercher() }
         Memoire.derniereMaj = System.currentTimeMillis()
         if (etat() == avant) return "Listes de menaces déjà à jour"
         Memoire.journal("ok", "Listes de menaces mises à jour", NgubaApp.noyau().let { "${it.getInt("rules")} règles, ${it.getInt("families")} familles et ${it.getInt("sites")} sites d'arnaque" })

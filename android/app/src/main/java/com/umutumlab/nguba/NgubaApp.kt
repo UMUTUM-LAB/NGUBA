@@ -29,6 +29,7 @@ class NgubaApp : Application() {
         Thread(chargement, "nguba-noyau").start()
         Coffre.vider()
         ModuleJoint.verifiee(this).delete()
+        NouvelleVersion.nettoyer()
         Analyse.revoir()
         TacheQuotidienne.planifier(this)
         TacheNuit.planifier(this)
