@@ -1,0 +1,58 @@
+name: Page web
+
+# Publie le dossier site/ sur https://umutum-lab.github.io/NGUBA/
+# À activer une fois : Settings > Pages > Source : GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/site.yml"]
+  pull_request:
+    paths: ["site/**", ".github/workflows/site.yml"]
+  # Les fichiers sont ajoutés à une version par ces travaux, bien après sa publication.
+  workflow_run:
+    workflows: ["Windows build", "APK signées dans la version publiée"]
+    types: [completed]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: page-web-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+
+jobs:
+  preparer:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.sha || 'main' }}
+      - name: Liens vers les dernières versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node site/versions.mjs
+          grep -o 'data-lien="[^>]*' site/index.html | sed 's/.*href="//;s/"$//' | sort -u | while read -r U; do
+            curl -fsSLI --retry 5 -o /dev/null "$U" && echo "ok $U"
+          done
+          rm site/versions.mjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  publier:
+    if: github.event_name != 'pull_request'
+    needs: preparer
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - id: deploiement
+        uses: actions/deploy-pages@v4
