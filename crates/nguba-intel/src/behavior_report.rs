@@ -109,7 +109,7 @@ pub fn alert_from_event(e: &Value) -> Option<Alert> {
             Alert {
                 time,
                 severity: sev_of(&s(e, "severity")),
-                source: if s(e, "rule") == "ai_agent_hijack" { "Agent IA" } else if agentic { "Attaque automatisée" } else { "Application" },
+                source: if matches!(s(e, "rule").as_str(), "ai_agent_hijack" | nguba_behavior::agentic::MASS_DELETE) { "Agent IA" } else if agentic { "Attaque automatisée" } else { "Application" },
                 title: s(e, "title"),
                 program: e.get("culprit").and_then(|c| c.as_str()).map(base).unwrap_or_else(|| base(&s(e, "image"))),
                 detail: format!("{} ({}) · {} → {}", s(e, "explanation"), s(e, "mitre"), base(&s(e, "parent_image")), base(&s(e, "image"))),

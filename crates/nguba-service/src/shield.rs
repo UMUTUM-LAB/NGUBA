@@ -235,7 +235,8 @@ pub fn wrap(inner: Sink, adaptive: bool) -> Sink {
         // Apprentissage (avant d'écrire l'événement, qui est déplacé).
         match &ev {
             MonitorEvent::DecoyTouched { image, severity, .. } if severity == "critique" => sh.learn_exe(&inner, image, "a ouvert un fichier piège"),
-            MonitorEvent::ExploitBehavior { image, finding, actions, .. } if finding.severity == nguba_behavior::exploit::Severity::Critique && killed(actions) => {
+            MonitorEvent::ExploitBehavior { image, finding, actions, .. } // `rd` ou `rm` lancé par un agent maladroit n'est pas un programme dangereux à retenir.
+                if finding.severity == nguba_behavior::exploit::Severity::Critique && finding.rule != nguba_behavior::agentic::MASS_DELETE && killed(actions) => {
                 let who = finding.culprit.clone().unwrap_or_else(|| image.clone());
                 sh.learn_exe(&inner, &who, &finding.title);
             }

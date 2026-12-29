@@ -37,11 +37,14 @@ fn changes_path() -> PathBuf {
 /// Inventaire actuel, comparé au précédent ; les changements sont journalisés.
 pub fn check_agents() -> (Inventory, Vec<aiconfig::Change>) {
     let now = nguba_net::now_secs();
-    let new = aiconfig::inventory(&home(), &appdata(), now);
     let old: Inventory = std::fs::read(inv_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let programdata = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+    let places = aiconfig::Places { home: &home(), appdata: &appdata(), programdata: &programdata, trusted: &nguba_privacy::owner::is_admin_owned };
+    let new = aiconfig::inventory(&places, &old, now);
     let changes = aiconfig::diff(&old, &new);
     let _ = std::fs::create_dir_all(dir());
-    if old.files != new.files || old.time == 0 {
+    // Un changement signalé est toujours retenu : il ne doit être annoncé qu'une fois.
+    if old.files != new.files || old.time == 0 || !old.skills_checked || !changes.is_empty() {
         let _ = std::fs::write(inv_path(), serde_json::to_vec(&new).unwrap_or_default());
     }
     if !changes.is_empty() {
@@ -95,8 +98,14 @@ const SHIELD_EVENTS: &[&str] = &["decoy_touched", "decoys_ready", "logon_attack"
 /// Règles de la garde contre les attaques automatisées.
 pub const AGENT_RULES: &[&str] = &[
     "agent_recon_burst", "agent_secret_sweep", "agent_retry_loop", "webshell_exec", "agent_staging", "oob_exfil", "tunnel_tool", "agentic_framework",
-    "ad_attack", "offensive_tool", "ai_agent_hijack", "learned_threat",
+    "ad_attack", "offensive_tool", "ai_agent_hijack", "agent_mass_delete", "learned_threat",
 ];
+
+/// Fiche de chaque application d'IA : envois, destinations, caméra et micro.
+#[tauri::command]
+pub async fn ai_apps() -> Result<serde_json::Value, String> {
+    background(|| serde_json::json!({ "apps": nguba_privacy::aiapps::list(), "since": nguba_privacy::read_usage().map(|u| u.since) })).await
+}
 
 #[tauri::command]
 pub async fn shield_overview() -> Result<serde_json::Value, String> {

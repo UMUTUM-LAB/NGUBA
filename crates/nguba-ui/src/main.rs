@@ -1518,6 +1518,7 @@ fn main() {
             offline::offline_key_progress,
             offline::offline_key_reboot,
             shield::shield_overview,
+            shield::ai_apps,
             shield::shield_save,
             shield::shield_forget,
             shield::ai_check_path,
