@@ -3,6 +3,20 @@
 # Usage : essai_emulateur.sh APP_DEBUG.apk LEURRE.apk [DOSSIER_CAPTURES] [NGUBA_SMS.apk] [BANQUE.apk] [NGUBA_SUIVANTE.apk]
 set -euo pipefail
 P=com.umutumlab.nguba
+# Aucune commande ne peut bloquer l'essai. « am start -W » attend sans fin quand Android arrête
+# l'application pendant son ouverture (vu sur Android 8, juste après une réinstallation) : on rouvre.
+adb() {
+  local r=0
+  if [ "${1:-} ${2:-} ${3:-} ${4:-}" = "shell am start -W" ]; then
+    timeout --foreground 90 adb "$@" || r=$?
+    [ "$r" = 124 ] || return "$r"
+    echo "Ouverture sans réponse d'Android, second essai : ${*:5}" >&2
+    r=0
+  fi
+  timeout --foreground 300 adb "$@" || r=$?
+  [ "$r" != 124 ] || echo "::error::Commande sans réponse d'Android : adb $*" >&2
+  return "$r"
+}
 CAP=${3:-/tmp/captures}; mkdir -p "$CAP"
 note() { echo "$1"; [ -z "${GITHUB_ACTIONS:-}" ] || echo "::notice::$1"; }
 rate() {
@@ -88,7 +102,9 @@ note "OK : VPN local actif"
 capture 2b-reseau
 if [ "$API" -ge 31 ]; then
   # Le Wi-Fi des émulateurs n'a pas de mot de passe.
-  attendre 30 journal.json "Wi-Fi ouvert" "Wi-Fi sans mot de passe signalé"
+  for _ in $(seq 60); do lire journal.json | grep -q "Wi-Fi ouvert" && break; sleep 1; done
+  lire journal.json | grep -q "Wi-Fi ouvert" || adb shell dumpsys connectivity | grep -E "Active default network|NetworkAgentInfo" | cut -c1-300 | head -8 || true
+  attendre 5 journal.json "Wi-Fi ouvert" "Wi-Fi sans mot de passe signalé"
 fi
 
 # 3. L'application factice disparaît de l'écran et allume le micro puis la caméra.

@@ -3,6 +3,12 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
+## À venir
+
+### Android
+
+- **Wi-Fi sans mot de passe** : l'alerte part dès la connexion, sans attendre la fin du test du réseau, et n'est plus manquée quand Android tarde à donner la protection du Wi-Fi.
+
 ## 1.4.0 — 29/12/2026 — Détection par apprentissage entraînée sur la totalité des données (PC)
 
 - **Modèle EMBER2024 réentraîné sur la totalité du jeu**, doublons retirés : 2 299 221 programmes Windows uniques au lieu de 1 226 909 lignes tirées au hasard (chaque programme figurait deux fois dans les archives publiques). 2 739 arbres au lieu de 1 000.
