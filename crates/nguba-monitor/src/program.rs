@@ -107,6 +107,10 @@ struct Facts<'a> {
     hidden_library: bool,
     libraries: &'a [String],
     score: Option<u32>,
+    /// Un modèle d'apprentissage est très sûr de lui (voir `RiskReport::review`).
+    review: bool,
+    /// Reconnu seulement comme outil douteux (activateur pirate...).
+    tool: bool,
     allowed: bool,
 }
 
@@ -117,6 +121,9 @@ fn advise(f: &Facts) -> Advice {
     }
     if f.allowed {
         return a("ok", "Autorisé par vous", "Vous avez déclaré que ce programme est à vous. Nguba le signale seulement s'il se comporte comme un rançongiciel, sans l'arrêter.".into(), None);
+    }
+    if f.tool {
+        return a("suspect", "Outil à risque", "Ce n'est pas forcément un virus, mais ce genre d'outil en installe souvent un. Mettez-le en quarantaine, puis lancez une analyse complète.".into(), Some("quarantine"));
     }
     if f.detected {
         return a("danger", "Programme malveillant connu", "Une signature de Nguba reconnaît ce fichier. Mettez-le en quarantaine.".into(), Some("quarantine"));
@@ -135,6 +142,9 @@ fn advise(f: &Facts) -> Advice {
     }
     if matches!(f.signature, Signature::Invalid { .. }) || f.score.is_some_and(|s| s >= risk::HIGH) {
         return a("suspect", "Suspect", "Si vous ne l'avez pas installé vous-même, mettez-le en quarantaine : vous pourrez le restaurer. Si c'est votre propre logiciel, autorisez-le.".into(), Some("quarantine"));
+    }
+    if f.review {
+        return a("suspect", "À vérifier", "Personne n'a signé ce programme, et il ressemble beaucoup à des logiciels malveillants connus. Si vous ne l'avez pas installé vous-même, mettez-le en quarantaine : vous pourrez le restaurer. Si c'est votre propre logiciel, autorisez-le.".into(), Some("quarantine"));
     }
     a("unknown", "Éditeur inconnu", "Rien ne prouve qu'il est dangereux, mais personne ne l'a signé. Si son nom ou son dossier ne vous dit rien, mettez-le en quarantaine : vous pourrez le restaurer si un logiciel cesse de marcher.".into(), None)
 }
@@ -177,6 +187,8 @@ pub fn inspect(path: &str, data_dir: &Path, scan: impl Fn(&[u8]) -> Vec<Detectio
         hidden_library,
         libraries: &libraries,
         score,
+        review: report.as_ref().is_some_and(|r| r.review),
+        tool: !detections.is_empty() && detections.iter().all(Detection::is_tool),
         allowed,
     });
     Details {
@@ -278,7 +290,7 @@ mod tests {
     const RUNDLL: &str = r"C:\Windows\System32\rundll32.exe";
 
     fn facts<'a>(path: &'a str, signature: &'a Signature) -> Facts<'a> {
-        Facts { path, signature, exists: true, detected: false, hidden_library: false, libraries: &[], score: None, allowed: false }
+        Facts { path, signature, exists: true, detected: false, hidden_library: false, libraries: &[], score: None, review: false, tool: false, allowed: false }
     }
 
     #[test]
@@ -295,6 +307,9 @@ mod tests {
         assert_eq!(advise(&facts(DLL, &none)).level, "unknown");
         assert_eq!(advise(&Facts { hidden_library: true, ..facts(DLL, &none) }).action, Some("quarantine"));
         assert_eq!(advise(&Facts { score: Some(60), ..facts(DLL, &none) }).level, "suspect");
+        assert_eq!(advise(&Facts { review: true, ..facts(DLL, &none) }).title, "À vérifier");
+        assert_eq!(advise(&Facts { review: true, ..facts(r"C:\x\a.exe", &signed) }).level, "ok");
+        assert_eq!(advise(&Facts { tool: true, detected: true, ..facts(r"C:\x\a.exe", &none) }).title, "Outil à risque");
         assert_eq!(advise(&facts(r"C:\x\a.exe", &signed)).level, "ok");
         // Une signature valide n'innocente pas un fichier reconnu comme malveillant.
         assert_eq!(advise(&Facts { detected: true, ..facts(r"C:\x\a.exe", &signed) }).level, "danger");

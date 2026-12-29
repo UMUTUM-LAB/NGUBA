@@ -3,6 +3,14 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
+## À venir
+
+### Protection (PC)
+
+- **Alerte « à vérifier »** : un programme non signé que le modèle d'apprentissage juge très semblable à des virus connus est maintenant signalé, même si son score de risque reste sous le seuil. Rien n'est mis en quarantaine d'office.
+- **Bibliothèques (DLL) notées aussi** : la surveillance leur donne un score de risque, et Nguba vérifie à son démarrage tout ce qui se lance avec Windows, y compris dans Program Files.
+- **Activateurs pirates de Windows et d'Office** : nouvelle règle, signalée comme « outil à risque » et laissée en place, car ils sont souvent livrés avec un virus.
+
 ## 1.2.0 — 28/12/2026 — Analyse hors ligne, clé USB de secours, quarantaine et journal plus clairs (PC)
 
 ### Analyse hors de Windows
