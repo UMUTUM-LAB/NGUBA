@@ -27,5 +27,7 @@ que nos propres scripts ; aucune donnée ni aucun modèle SOREL.
 3. `ember18_ref.py vecfiles` (référence) et `nguba-ml-tool ember18` (Rust),
    puis `cmp18.py` / `cmpmut.py`.
 
-Mesures du modèle (période de test SOREL, 212 825 programmes) : AUC 0,9984 ;
+Mesures du premier modèle (période de test SOREL, 212 825 programmes) : AUC 0,9984 ;
 94,7 % détectés à 0,1 % de fausses alertes ; 87,7 % à 0,01 %.
+
+Modèle actuel (29/12/2026) : entraîné sur la totalité de l'apprentissage, voir `complet/README.md`.
