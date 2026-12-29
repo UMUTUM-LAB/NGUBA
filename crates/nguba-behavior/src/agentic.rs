@@ -24,12 +24,15 @@
 //!   Chisel, outils de vol de tickets Kerberos...) ;
 //! - `ai_agent_hijack` : un agent d'IA installé sur le PC (Claude Code,
 //!   Codex, Aider...) lance des actions dangereuses : il a probablement été
-//!   manipulé par des consignes cachées (« injection de prompt »).
+//!   manipulé par des consignes cachées (« injection de prompt ») ;
+//! - `agent_mass_delete` : un agent d'IA efface un disque, un profil ou un
+//!   dossier personnel entier, par erreur ou parce qu'il a été manipulé.
 //!
 //! Le moteur ne lit que les noms des programmes et leurs lignes de
 //! commande ; il n'envoie rien en ligne.
 
 use crate::hidden::hidden;
+use crate::massdelete::{self, Target};
 use crate::exploit::{Finding, ProcStart, Severity};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
@@ -44,6 +47,8 @@ pub const RETRY_WINDOW: u64 = 120;
 /// Une même alerte (règle + groupe) n'est répétée qu'après ce délai.
 const COOLDOWN: u64 = 600;
 const MAX_PROCS: usize = 20_000;
+/// Règle d'effacement massif : une erreur d'agent, pas la preuve d'une attaque.
+pub const MASS_DELETE: &str = "agent_mass_delete";
 
 pub(crate) fn base(p: &str) -> String {
     p.rsplit(['\\', '/']).next().unwrap_or(p).trim_matches('"').to_lowercase()
@@ -645,6 +650,29 @@ impl Correlator {
                 }
             }
         }
+
+        // 8. Agent d'IA qui efface un disque ou des dossiers personnels.
+        if let Some(target) = massdelete::wide_target(&p.image, &p.cmdline) {
+            if let Some((apid, aimage)) = self.ai_ancestor(p.pid) {
+                let (sev, what) = match target {
+                    Target::Vital(w) => (Severity::Critique, w),
+                    Target::Folder(w) => (Severity::Haute, format!("votre dossier {w} entier")),
+                };
+                // Un effacement vital est arrêté à chaque essai : il n'est jamais passé sous silence.
+                if sev == Severity::Critique || self.fire(MASS_DELETE, apid ^ fnv(&what) as u32, now) {
+                    out.push(mk(
+                        MASS_DELETE,
+                        sev,
+                        "T1485",
+                        "Agent d'IA qui efface beaucoup de fichiers",
+                        format!(
+                            "L'agent d'IA « {} » a lancé une commande qui efface {what}. Un agent peut se tromper de dossier ou obéir à des consignes cachées. Si vous ne l'avez pas demandé, arrêtez-le tout de suite. Des fichiers ont pu être effacés avant la réaction de Nguba : cherchez leurs copies dans Protection avancée > Coffre.",
+                            base(&aimage)
+                        ),
+                    ));
+                }
+            }
+        }
         out
     }
 }
@@ -812,6 +840,25 @@ mod tests {
         c.observe(&start(71, 70, CMD, "cmd /c net user hacker P@ss /add", r"C:\Users\a\.local\bin\claude.exe"), 1, &[]);
         let r = c.observe(&start(72, 71, r"C:\Windows\System32\net.exe", "net user hacker P@ss /add", CMD), 1, &[]);
         assert!(r.iter().any(|f| f.rule == "ai_agent_hijack"));
+    }
+
+    #[test]
+    fn mass_delete_by_an_ai_agent() {
+        let mut c = Correlator::new();
+        let agent = r"C:\Users\a\AppData\Local\Programs\cursor\Cursor.exe";
+        c.observe(&start(80, 1, agent, "Cursor.exe", ""), 0, &[]);
+        let wipe = r"cmd /c rd /s /q C:\Users\a";
+        for (pid, t) in [(81, 1), (82, 2)] {
+            let r = c.observe(&start(pid, 80, CMD, wipe, agent), t, &[]);
+            assert!(r.len() == 1 && r[0].rule == MASS_DELETE && r[0].severity == Severity::Critique, "{r:?}");
+        }
+        let docs = r"cmd /c rd /s /q C:\Users\a\Documents";
+        assert_eq!(c.observe(&start(83, 80, CMD, docs, agent), 3, &[])[0].severity, Severity::Haute);
+        assert!(c.observe(&start(84, 80, CMD, docs, agent), 4, &[]).is_empty(), "déjà signalé");
+        assert!(c.observe(&start(85, 80, CMD, r"cmd /c rd /s /q C:\Users\a\projet\node_modules", agent), 5, &[]).is_empty());
+        // La même commande tapée par l'utilisateur ne regarde pas Nguba.
+        c.observe(&start(90, 1, r"C:\Windows\explorer.exe", "explorer.exe", ""), 6, &[]);
+        assert!(c.observe(&start(91, 90, CMD, wipe, r"C:\Windows\explorer.exe"), 7, &[]).is_empty());
     }
 
     #[test]

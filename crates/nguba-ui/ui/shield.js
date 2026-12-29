@@ -11,7 +11,7 @@
   const RULE_LABEL = {
     agent_recon_burst: "Reconnaissance à vitesse de machine", agent_secret_sweep: "Balayage de secrets", agent_retry_loop: "Essais répétés",
     webshell_exec: "Porte dérobée Web", agent_staging: "Dépôt d'attaque automatisée", oob_exfil: "Service de collecte", tunnel_tool: "Tunnel caché",
-    agentic_framework: "Cadre d'attaque par IA", ad_attack: "Vol d'identifiants", offensive_tool: "Outil d'attaque", ai_agent_hijack: "Agent d'IA détourné",
+    agentic_framework: "Cadre d'attaque par IA", ad_attack: "Vol d'identifiants", offensive_tool: "Outil d'attaque", ai_agent_hijack: "Agent d'IA détourné", agent_mass_delete: "Effacement par un agent d'IA",
     learned_threat: "Programme déjà reconnu dangereux",
   };
   const KIND = { exe_path: "programme", exe_sha256: "empreinte", ip: "adresse IP", domain: "domaine" };
@@ -30,6 +30,53 @@
     }
   }
   window.loadShield = load;
+
+  // Fiches des applications d'IA : lues à l'ouverture de l'onglet.
+  let appsBusy = false;
+  async function loadApps() {
+    if (appsBusy) return;
+    appsBusy = true;
+    try {
+      const r = await invoke("ai_apps", {}, 30000);
+      renderApps(r);
+      const ips = r.apps.flatMap((a) => a.places.map((p) => p.ip)).filter((ip) => !ipInfo.has(ip));
+      if (ips.length) {
+        (await invoke("osint_lookup", { ips: ips.slice(0, 80) }, 30000)).forEach((i) => ipInfo.set(i.ip, i));
+        renderApps(r);
+      }
+    } catch (e) {
+      if (!$("#sh-apps .sh-app")) $("#sh-apps").innerHTML = `<p class="muted">Lecture impossible : ${esc(errText(e))}</p>`;
+    } finally {
+      appsBusy = false;
+    }
+  }
+
+  function placeHtml(p) {
+    const i = ipInfo.get(p.ip) || {};
+    const who = p.name || i.org || p.ip;
+    return `<li title="${esc(p.ip)}">${i.country ? flag(i.country) + " " : ""}<span>${esc(who)}</span> <b>↑ ${esc(fmtB(p.sent))}</b></li>`;
+  }
+
+  function accessHtml(a, cap, label) {
+    const x = a.accesses.find((y) => y.capability === cap);
+    if (!x) return `<li>${label} : <b>jamais utilisé${cap === "webcam" ? "e" : ""}</b></li>`;
+    if (x.allowed === false) return `<li>${label} : <b>refusé${cap === "webcam" ? "e" : ""}</b></li>`;
+    const when = x.in_use ? "en cours d'utilisation" : x.last_start ? `utilisé${cap === "webcam" ? "e" : ""} ${ago(x.last_start)}` : `autorisé${cap === "webcam" ? "e" : ""}, jamais utilisé${cap === "webcam" ? "e" : ""}`;
+    return `<li${x.in_use ? ' class="on"' : ""}>${label} : <b>${esc(when)}</b></li>`;
+  }
+
+  function renderApps(r) {
+    $("#sh-apps").innerHTML = r.apps.map((a) => `<article class="card sh-app">
+      <header><span class="app-ic">${esc(a.name[0])}</span><div><strong>${esc(a.name)}</strong>${a.version ? ` <span class="muted small-text">${esc(a.version)}</span>` : ""}<br>${a.signature ? sigChip(a.signature) : ""}</div><span class="${a.running ? "tag info" : "muted small-text sh-closed"}">${a.running ? "ouverte" : "fermée"}</span></header>
+      ${a.notice ? `<p class="sh-notice">${esc(a.notice)}</p>` : ""}
+      <p class="sh-flow"><span><b>↑ ${esc(fmtB(a.sent))}</b> envoyés</span><span><b>↓ ${esc(fmtB(a.recv))}</b> reçus</span></p>
+      <ul class="sh-places">${a.places.slice(0, 4).map(placeHtml).join("") || '<li class="muted">Aucun échange vu avec Internet.</li>'}${a.places.length > 4 ? `<li class="muted">et ${plural(a.places.length - 4, "autre destination", "autres destinations")}</li>` : ""}</ul>
+      <ul class="sh-access">${accessHtml(a, "webcam", "Caméra")}${accessHtml(a, "microphone", "Micro")}</ul>
+      ${a.exe ? whatToDoPath(a.exe) : ""}
+    </article>`).join("") || '<p class="muted">Aucune application d\'IA vue sur cet ordinateur.</p>';
+    if (r.since) $("#sh-apps-note").textContent = `Ce que chaque application a échangé avec Internet depuis le ${fmtDate(r.since)}. NGUBA voit les quantités et les destinations, jamais le contenu, car les échanges sont chiffrés.`;
+  }
+  document.querySelector('.tab[data-pane="sagents"]').addEventListener("click", loadApps);
 
   function eventHtml(e) {
     const when = `<span class="when">${fmtDate(e.time)}</span>`;
@@ -113,6 +160,10 @@
       ? ai.risks.map((r) => `<li data-sev="${esc(r.severity)}"><strong>${esc(r.app)}</strong>${r.server ? ` · ${esc(r.server)}` : ""} : ${esc(r.text)}<div class="mono muted">${esc(r.file)}</div></li>`).join("")
       : '<li class="muted">Aucun réglage risqué trouvé.</li>';
     $("#sh-servers tbody").innerHTML = (ai.servers || []).map((x) => `<tr><td>${esc(x.app)}</td><td><strong>${esc(x.name)}</strong></td><td class="mono">${esc(x.url || [x.command, ...(x.args || [])].join(" "))}</td><td class="mono">${esc((x.env_keys || []).join(", "))}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Aucun outil MCP configuré.</td></tr>';
+    $("#sh-skills tbody").innerHTML = (ai.skills || []).map((x) => {
+      const bad = x.risks.some((r) => r.severity === "haute"), warn = x.risks.some((r) => r.severity === "moyenne");
+      return `<tr><td>${esc(x.app)}</td><td><strong>${esc(x.name)}</strong></td><td class="mono">${esc(x.path)}</td><td><span class="tag${bad ? "" : warn ? " warn" : " ok"}">${bad ? "à vérifier" : warn ? "prudence" : "rien trouvé"}</span></td></tr>`;
+    }).join("") || '<tr><td colspan="4" class="muted">Aucune compétence installée.</td></tr>';
     $("#sh-changes").innerHTML = (data.ai_changes || []).map((c) => `<li><span class="muted small-text">${fmtDate(c.time)}</span> <strong>${esc(c.title)}</strong>${c.detail ? `<div class="small-text">${esc(c.detail)}</div>` : ""}</li>`).join("") || '<li class="muted">Aucun changement depuis la première vérification.</li>';
     // Apprentissage.
     const learned = (p.learned || []).slice().sort((a, b) => b.last - a.last);

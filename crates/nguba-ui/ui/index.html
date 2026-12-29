@@ -1125,11 +1125,16 @@
       </div>
 
       <div class="pane" id="pane-sagents">
-        <p class="muted small-text">Outils (serveurs MCP) et réglages des agents d'IA de cet ordinateur : Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, Codex, Cline. NGUBA vérifie chaque minute et vous prévient si un outil est ajouté ou si un réglage devient risqué. Un attaquant peut piloter un agent en lui ajoutant un outil malveillant ou en glissant des consignes cachées dans une page ou un fichier.</p>
+        <h3 class="sh-h3">Vos applications d'IA</h3>
+        <p class="muted small-text" id="sh-apps-note">Ce que chaque application a échangé avec Internet. NGUBA voit les quantités et les destinations, jamais le contenu, car les échanges sont chiffrés.</p>
+        <div class="sh-apps" id="sh-apps"><p class="muted">Lecture en cours…</p></div>
+        <p class="muted small-text">NGUBA vérifie aussi chaque minute les outils (serveurs MCP), les compétences et les réglages des agents d'IA : Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, Codex, Cline. Il vous prévient si un outil est ajouté ou si un réglage devient risqué. Un attaquant peut piloter un agent en lui ajoutant un outil ou une compétence malveillante, ou en glissant des consignes cachées dans une page ou un fichier.</p>
         <h3 class="sh-h3">Réglages risqués</h3>
         <ul class="sh-risks" id="sh-risks"></ul>
         <h3 class="sh-h3">Outils installés</h3>
         <div class="table-wrap"><table class="table" id="sh-servers"><thead><tr><th>Agent</th><th>Outil</th><th>Ce qu'il lance</th><th>Variables</th></tr></thead><tbody></tbody></table></div>
+        <h3 class="sh-h3">Compétences installées</h3>
+        <div class="table-wrap"><table class="table" id="sh-skills"><thead><tr><th>Agent</th><th>Compétence</th><th>Dossier</th><th>Contrôle</th></tr></thead><tbody></tbody></table></div>
         <h3 class="sh-h3">Derniers changements</h3>
         <ul class="sh-changes" id="sh-changes"></ul>
       </div>
@@ -1184,6 +1189,7 @@
             <tr><td>Exfiltration vers webhook.site, tunnels Chisel, SoftEther, ngrok</td><td>Outils et services reconnus dans les commandes et dans le trafic réseau.</td></tr>
             <tr><td>Appels aux API d'IA (DeepSeek, Claude, GPT, GLM, Grok, Kimi) et revendeurs (xcai.pro)</td><td>Programme inconnu ou non signé qui parle à une IA : alerte dans Intelligence réseau.</td></tr>
             <tr><td>Kerberoasting, DCSync, Mimikatz, vol de la base SAM</td><td>Arrêt immédiat (gravité critique).</td></tr>
+            <tr><td>Agent d'IA qui efface un disque, un profil ou un dossier personnel entier</td><td>Alerte ; la commande est arrêtée quand un disque ou un profil entier est visé.</td></tr>
             <tr><td>Agent d'IA de l'utilisateur détourné par des consignes cachées</td><td>Action dangereuse lancée par Claude Code, Codex, Aider… : arrêtée ; outils MCP et réglages surveillés ; vérification des fichiers avant de les confier à une IA.</td></tr>
           </tbody></table></div>
           <p class="small-text"><strong>Limites honnêtes.</strong> NGUBA protège cet ordinateur. ARTEX vise aussi des services en ligne (comptes Microsoft 365, cloud Azure ou AWS, sites Web) que seul leur fournisseur peut surveiller : activez la double authentification partout et ne laissez aucune clé secrète dans un dépôt de code. Sans pilote noyau, la réaction arrive environ une seconde après le lancement d'un programme.</p>

@@ -5,6 +5,14 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 
 ## À venir
 
+### PC : agents d'intelligence artificielle
+
+- **Compétences installées** (« skills » de Claude Code, Cursor, Codex, Gemini CLI, Windsurf, Copilot) : contrôlées automatiquement. Nguba signale celles qui contiennent un programme, un dossier `node_modules`, des consignes cachées ou une commande qui télécharge et lance un script.
+- **Réglages communs à tous les comptes** (`C:\ProgramData`, CVE-2026-35603) : surveillés pour Claude Code, Cursor, Codex et Gemini CLI. Un réglage posé par un administrateur n'est qu'une information.
+- **Effacement massif par un agent d'IA** : alerte quand un agent efface un disque, un profil ou un dossier personnel entier ; la commande est arrêtée si un disque ou un profil est visé. Effacer un dossier de travail ne déclenche rien, et la même commande tapée par vous non plus.
+- **Fiche par application d'IA** : quantités envoyées et reçues, destinations, caméra, micro, version et éditeur. Un conseil de mise à jour s'affiche si Claude contient encore l'essai « umber-finch ».
+- Un changement de réglage n'est annoncé qu'une fois, même après une mise à jour de Nguba.
+
 ### Android
 
 - **Wi-Fi sans mot de passe** : l'alerte part dès la connexion, sans attendre la fin du test du réseau, et n'est plus manquée quand Android tarde à donner la protection du Wi-Fi.
