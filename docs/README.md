@@ -27,6 +27,6 @@ Il faut `pandoc`, LibreOffice (`soffice`), Python avec `python-docx` et `python-
 
 Le nom affiché vient de [produit.json](produit.json) (`nom`, `nom_majuscules`). Pour un futur changement de nom, renseignez aussi `remplacements` (ancien texte → nouveau texte, par exemple les noms de programmes) : le script les applique à tous les documents, diagrammes et au diaporama au moment de la production, sans toucher aux sources.
 
-Les captures d'écran (`images/`) datent de la version 1.2.0 sur PC et de la 1.1.0 sur Android. Elles montrent des exemples inventés et se refont avec le kit de captures du projet (`outils-captures/`).
+Les captures d'écran (`images/`) datent de la version 1.4.0 sur PC et de la 1.3.0 sur Android. Elles montrent des exemples inventés et se refont avec le kit de captures du projet (`outils-captures/`).
 
 Les deux modes d'emploi sont publiés en pages web par `site/manuel.mjs` à chaque modification sur `main`.
