@@ -97,6 +97,7 @@ object Reseau {
     }
 
     @Synchronized fun enregistrer() {
+        Habitudes.enregistrer()
         if (!modifie) return
         modifie = false
         ecritLe = System.currentTimeMillis()
@@ -122,6 +123,7 @@ object Reseau {
     @Synchronized fun effacer() {
         releves.clear()
         Compteurs.effacer()
+        Habitudes.effacer()
         Memoire.retenirReseau(JSONObject())
     }
 
@@ -139,7 +141,16 @@ object Reseau {
         Comportements.noter(v.put("genre", "reseau"), 6 * HEURE, "reseau")
     }
 
-    private fun navigateurs(): Set<String> = ctx.packageManager
+    private var navigateursLus: Pair<Long, Set<String>> = 0L to emptySet()
+
+    /** Relus au plus toutes les dix minutes. */
+    @Synchronized fun navigateurs(): Set<String> {
+        val maintenant = System.currentTimeMillis()
+        if (maintenant - navigateursLus.first !in 0..600_000) navigateursLus = maintenant to chercherNavigateurs()
+        return navigateursLus.second
+    }
+
+    private fun chercherNavigateurs(): Set<String> = ctx.packageManager
         .queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("https://exemple.org")).addCategory(Intent.CATEGORY_BROWSABLE), android.content.pm.PackageManager.MATCH_ALL)
         // Une application qui n'ouvre que ses propres liens ne répond pas pour une adresse quelconque.
         .map { it.activityInfo.packageName }.toSet()
@@ -172,7 +183,7 @@ object Reseau {
             }
         }
         val reglees = (Memoire.appsLibres + Memoire.appsCoupees).filter { runCatching { ctx.packageManager.getApplicationInfo(it, 0) }.isSuccess }
-        return JSONObject().put("active", GardeReseau.active).put("coupure", GardeReseau.coupure).put("jours", Compteurs.jours(::nom))
+        return JSONObject().put("active", GardeReseau.active).put("coupure", GardeReseau.coupure).put("barrage", Barrage.etat() ?: JSONObject.NULL).put("jours", Compteurs.jours(::nom))
             .put("reglees", JSONArray(reglees.map { JSONObject().put("package", it).put("label", nom(it)).put("acces", acces(it)) })).put("obstacle", obstacle() ?: JSONObject.NULL)
             .put("teste", essai?.let { it.first == reseauReel() } == true)
             .put("identifiable", Build.VERSION.SDK_INT >= 29).put("autorisee", VpnService.prepare(ctx) == null)
@@ -226,10 +237,27 @@ object Reseau {
     /** Cherche un piège sur le réseau utilisé. Quelques secondes ; pas sur le fil d'affichage. */
     fun tester(): JSONObject {
         val n = reseauReel() ?: throw java.io.IOException("Le téléphone n'est relié à aucun réseau")
-        val r = Piege.tester(n)
+        val r = sitesEssai?.let { Piege.tester(n, it) } ?: Piege.tester(n)
         if (r.getInt("good") == 0 && r.getJSONArray("forged").length() == 0 && !r.getBoolean("altered")) throw java.io.IOException("Internet ne répond pas : test impossible")
         essai = n to r
-        return Noyau.objet(Noyau.liaison(liaison().toString()))
+        val v = Noyau.objet(Noyau.liaison(liaison().toString()))
+        return v.put("piege", v.getString("level") == "danger" && r.getJSONArray("forged").length() + r.getJSONArray("hijacked").length() > 0)
+    }
+
+    /** Sites du test, remplacés dans la version d'essai seulement. */
+    @Volatile var sitesEssai: List<String>? = null
+
+    /** Teste le réseau, et coupe Internet si deux tests de suite le trouvent piégé. */
+    fun testerEtProteger(): JSONObject {
+        val n = reseauReel()
+        val v = tester()
+        if (!v.getBoolean("piege")) {
+            Barrage.lever(ctx, "Ce réseau ne paraît plus piégé.")
+            return v
+        }
+        if (n == null || n != reseauReel() || cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return v
+        val w = runCatching(::tester).getOrNull() ?: return v
+        return if (w.getBoolean("piege") && n == reseauReel()) w.put("coupe", Barrage.poser(ctx, n, w.getString("title"), w.getString("detail"))) else w
     }
 
     /** Protection du Wi-Fi : Android ne la donne sans la position que depuis la version 12. */
@@ -254,11 +282,15 @@ object Reseau {
         override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) {
             if (n == vu) return
             vu = n
+            Barrage.changer(ctx, n, c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
             // Le temps que le réseau soit vérifié par Android.
             h?.postDelayed({ verifierLiaison(4) }, 4000)
         }
         override fun onLinkPropertiesChanged(n: Network, l: LinkProperties) = GardeReseau.appliquer(ctx)
-        override fun onLost(n: Network) { if (n == vu) vu = null }
+        override fun onLost(n: Network) {
+            if (n == vu) vu = null
+            Barrage.perdu(ctx, n)
+        }
     }
 
     /** Prévient quand le téléphone rejoint un réseau peu sûr. */
@@ -273,7 +305,7 @@ object Reseau {
         // Un Wi-Fi sans mot de passe est signalé sans attendre le test, qui peut durer.
         signalerLiaison()
         // Seuls les Wi-Fi sont testés d'office ; une panne d'Internet n'est pas une alerte.
-        if (wifi && runCatching { tester() }.isSuccess) signalerLiaison()
+        if (wifi) runCatching { testerEtProteger() }.onSuccess { if (!it.optBoolean("coupe")) signalerLiaison() }
     }
 
     private fun signalerLiaison() {
@@ -303,6 +335,8 @@ object Reseau {
     @Synchronized fun arreter() {
         val t = fil ?: return
         runCatching { cm.unregisterNetworkCallback(ecoute) }
+        // Sans surveillance, personne ne verrait la fin du danger.
+        Barrage.lever(ctx, "La surveillance a été arrêtée.")
         t.quitSafely()
         fil = null
         h = null

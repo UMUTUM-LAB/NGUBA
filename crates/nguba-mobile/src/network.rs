@@ -84,6 +84,8 @@ fn question(dns: &[u8]) -> Option<(String, u16, usize)> {
 pub struct Query {
     pub port: u16,
     pub name: String,
+    /// Site auquel ce serveur appartient (voir `habits`).
+    pub site: String,
     pub qtype: u16,
     /// Début et fin du message DNS dans le paquet.
     pub start: usize,
@@ -133,6 +135,7 @@ pub fn query(packet: &[u8], known: &Indicators, sites: &Sites, ads: &Sites) -> O
         block: scam || fake.is_some() || k.is_some_and(|k| k.kind != Kind::Tracker),
         known: k.map(Into::into).or_else(|| scam.then(|| KnownServer { family: "Site d'arnaque".into(), kind: "arnaque".into(), du: "d'un site d'arnaque connu".into() }))
             .or_else(|| fake.map(|b| KnownServer { family: format!("{FAKE}{b}"), kind: "arnaque".into(), du: format!("d'un site qui imite {b}") })),
+        site: crate::habits::site(&name),
         name,
     })
 }

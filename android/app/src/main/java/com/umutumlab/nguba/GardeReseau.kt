@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
  * Nguba note qui les pose, refuse celles qui visent un serveur d'espion ou de virus
  * et transmet les autres au réseau habituel. Le contenu des connexions n'y entre pas.
  *
- * En urgence, tout le trafic y entre et rien n'en sort : Internet est coupé.
+ * En urgence ou sur un Wi-Fi piégé, tout le trafic y entre et rien n'en sort : Internet est coupé.
  */
 class GardeReseau : VpnService() {
     /**
@@ -73,6 +73,7 @@ class GardeReseau : VpnService() {
     override fun onRevoke() {
         if (Memoire.urgence != 0L) Urgence.finir(this)
         Memoire.reseau = false
+        Barrage.lever(this, "La protection réseau a été arrêtée.")
         Memoire.journal("attention", "Protection réseau arrêtée", "Un autre VPN a pris sa place, ou elle a été coupée dans les réglages d'Android.")
         Alertes.prevenir(this, "reseau", "Protection réseau arrêtée", "Un autre VPN a pris sa place, ou elle a été coupée dans les réglages d'Android. Touchez pour la réactiver.", "reseau", Alertes.VERIFIER)
         terminer()
@@ -180,6 +181,8 @@ class GardeReseau : VpnService() {
         q.put("motif", motif)
         if (motif.isNotEmpty()) rendre(Noyau.dnsRefuser(paquet, NOM_INCONNU)) else transmettre(paquet, q)
         Reseau.noter(qui.firstOrNull(), q)
+        // Une publicité change sans cesse de serveur : elle n'a pas d'habitudes.
+        if (motif.isEmpty() && !q.getBoolean("ad")) qui.firstOrNull()?.let { Habitudes.noter(it, q.getString("site")) }
     }
 
     /** Application qui a posé la question depuis ce port, plusieurs si elles partagent leur identité ; aucune si Android ne le dit pas. */
@@ -258,7 +261,7 @@ class GardeReseau : VpnService() {
         @Volatile private var plan: Plan? = null
         /** Les connexions sont filtrées. */
         val active get() = plan?.coupure == false
-        /** Internet est coupé par le bouton « Urgence ». */
+        /** Internet est coupé, par le bouton « Urgence » ou à cause d'un Wi-Fi piégé. */
         val coupure get() = plan?.coupure == true
 
         private var service: GardeReseau? = null
@@ -266,7 +269,7 @@ class GardeReseau : VpnService() {
         private fun voulu(c: Context): Plan? = when {
             prepare(c) != null -> null
             // Rien à lire dans le tunnel : ni le noyau ni le réglage du DNS ne comptent.
-            Memoire.urgence != 0L -> Plan(true)
+            Memoire.urgence != 0L || Barrage.actif -> Plan(true)
             // Sans noyau, aucune question n'aurait de réponse : le tunnel attend son chargement.
             NgubaApp.noyauPret && Memoire.reseau && Memoire.garde && Reseau.obstacle() == null -> Plan(
                 false, Memoire.appsLibres.toSet(), listOf(Memoire.pubs, Memoire.maximale.isNotEmpty(), Memoire.appsCoupees.toSet(), Memoire.sitesAutorises.toSet()))

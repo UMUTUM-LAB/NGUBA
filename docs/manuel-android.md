@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour téléphone : mode d'emploi"
-subtitle: "Version 1.1.0 pour Android"
+subtitle: "Version 1.5.0 pour Android"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---
@@ -121,6 +121,10 @@ Dans **Réseau**, activez la protection pour bloquer les serveurs connus d'espio
 
 Nguba teste aussi votre Wi-Fi pour savoir si quelqu'un détourne vos connexions.
 
+**Wi-Fi piégé** : à partir de la version 1.5.0, et si la protection réseau est active, Nguba coupe Internet dès que deux tests de suite montrent un piège. Les appels et les SMS marchent toujours. Touchez **Changer de Wi-Fi** ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l'école, ce contrôle peut être voulu : demandez, puis touchez **Rester sur ce Wi-Fi**.
+
+**Habitudes des applications** : après quelques jours, Nguba connaît les sites habituels de chaque application. Elle vous prévient si l'une d'elles se connecte à intervalles réguliers, sans être à l'écran, et qu'un autre signe est inquiétant. Tout reste dans le téléphone. Ces deux protections se désactivent dans **Réseau**.
+
 # En cas de problème
 
 ## Urgence
@@ -219,7 +223,7 @@ L'onglet **Téléphone** note vos réglages de sécurité : verrouillage de l'é
 - **Affichage** : langue, taille du texte, thème, accueil simple.
 - **Diagnostic** : vérifie que Nguba marche bien et prépare un rapport sans données personnelles pour demander de l'aide.
 
-**Mettre à jour** : les listes de menaces se mettent à jour toutes seules, une fois par jour. Pour l'application, téléchargez la nouvelle version sur la [page web](https://umutum-lab.github.io/NGUBA/#telecharger) et installez-la **par-dessus l'ancienne**, sans désinstaller. Vos réglages, votre coffre et vos mots de passe restent. À partir de la version 1.3.0, Nguba téléchargera elle-même ses nouvelles versions et vous n'aurez plus qu'à toucher **Installer**.
+**Mettre à jour** : les listes de menaces se mettent à jour toutes seules, une fois par jour. À partir de la version 1.3.0, Nguba télécharge aussi ses propres nouvelles versions : touchez **Installer**, puis confirmez dans Android. Avec une version plus ancienne, prenez la nouvelle sur la [page web](https://umutum-lab.github.io/NGUBA/#telecharger) et installez-la **par-dessus l'ancienne**, sans désinstaller. Vos réglages, votre coffre et vos mots de passe restent.
 
 # Questions fréquentes
 

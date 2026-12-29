@@ -84,6 +84,7 @@ const parJour = i => ({ jour: new Date(T - (12 - i) * 864e5).toISOString().slice
   applications: [{ package: 'com.exemple.jeu', label: 'Jeu gratuit', contacts: 120, bloques: 30 + i * 41 % 90 }, { package: 'com.exemple.meteo', label: 'Météo', contacts: 80, bloques: 14 }, { package: 'com.exemple.espion', label: 'Sync Services', contacts: 20, bloques: i > 9 ? 6 : 0 }, { package: '', label: '', contacts: 60, bloques: 0 }] });
 Object.assign(donnees.reseau, { coupure: false, jours: cas === 'ok' ? [] : Array.from({ length: 13 }, (_, i) => parJour(i)),
   reglees: cas === 'alerte' ? [{ package: 'com.exemple.jeu', label: 'Jeu gratuit', acces: 'coupe' }, { package: 'com.exemple.radio', label: 'Radio', acces: 'libre' }] : [] });
+donnees.habitudes = { active: true, assistant: q.get('piege') === 'assistant', reste: 0, envoye: 12.4e6, nouveaux: ['images.exemple.net', 'exemple.net'] };
 donnees.acces = { acces: cas === 'alerte' ? 'coupe' : 'protege', active: true, possible: cas !== 'ok' };
 donnees.urgence = { depuis: etatUrgence(), coupure: true, etapes: ['banque'] };
 function etatUrgence() { return cas === 'ok' ? 0 : T - 2e5; }
@@ -100,13 +101,14 @@ donnees.verrou = { actif: cas.indexOf('verrou') === 0, chiffres: true, delai: 60
 donnees.rapportAnonyme = 'Rapport de Nguba, sans données personnelles\nFait le 25/12/2026 10:00\n\nNguba 1.3.0\nAndroid 15 (API 35), 2026-11-05\nOnePlus CPH0000, arm64-v8a, RAM 7800 Mo\n\nDiagnostic\n  [ok] Le moteur d\'analyse marche\n\nJournal\n  25/12/2026 09:41 [ok] Listes de menaces mises à jour\n  25/12/2026 09:50 [danger] [masqué] : application malveillante\n';
 const etatFictif = {
   visite: cas !== 'debut', accueil: { ordre: ['reseau', 'mots'], caches: ['quarantaine'] }, langue: q.get('langue') || 'fr', theme: q.get('theme') || 'cobalt', echelle: Number(q.get('echelle')) || 100, leger: false,
-  nouvelleVersion: cas === 'acces' ? { version: '1.4.0', url: 'https://github.com/UMUTUM-LAB/NGUBA', notes: 'Protection réseau et bouton d\'urgence.', taille: 18.3e6, prete: q.get('maj') === 'prete', enCours: q.get('maj') === 'encours', fait: 7.6e6, erreur: '' } : null,
+  nouvelleVersion: cas === 'acces' ? { version: '1.6.0', url: 'https://github.com/UMUTUM-LAB/NGUBA', notes: 'Protection réseau et bouton d\'urgence.', taille: 18.3e6, prete: q.get('maj') === 'prete', enCours: q.get('maj') === 'encours', fait: 7.6e6, erreur: '' } : null,
   noyau: { rules: 1261, rules_version: 2026122401, families: 181, families_version: 2026122402, sites: 379746, sites_version: 2026122401, ads: 24090 }, version: '1.3.0', derniereMaj: T - 9e6, gardeActive: true, reseauActif: cas === 'alerte',
   verrou: { actif: cas.indexOf('verrou') === 0, ferme: cas.indexOf('verrou-') === 0, chiffres: true, delai: 60, empreinte: cas === 'verrou-attente' ? 'absente' : cas === 'ok' ? 'possible' : 'active', attente: cas === 'verrou-attente' ? 42000 : 0, oubli: cas === 'verrou-attente' ? T + 7e7 : 0, oubliPret: false },
   avancement: cas === 'analyse' ? { enCours: true, etape: 'Messagerie', fait: 34, total: 81 } : { enCours: false, etape: '', fait: 0, total: 0 },
   derniereAnalyse: { date: T - 2e5, complete: true, arretee: false, duree: 74e3, inchanges: 389, alertes: cas === 'alerte' ? 3 : 0, applications: 81, fichiers: 412 }, alertes: cas === 'alerte' ? 3 : 0, alertesFichiers: cas === 'alerte' ? 1 : 0,
+  barrage: q.get('piege') === '1' ? { depuis: T - 6e4, titre: 'Ce réseau ouvre vos connexions chiffrées', detail: 'Quelqu\'un se place entre vous et les sites (faux certificat au nom de « Wifi Gratuit »). Quittez ce réseau tout de suite, et n\'acceptez aucun avertissement de certificat. Seul un réseau d\'entreprise ou d\'école peut le faire en vous l\'ayant dit.' } : null,
   urgence: cas === 'analyse' ? T - 2e5 : 0, maximale: cas === 'alerte', sosPret: cas !== 'ok',
-  reglages: { pubs: cas === 'alerte', alerteBanque: true, garde: true, telechargements: true, comportements: true, nuit: true, economie: true, reseau: cas === 'alerte', majAuto: true, theme: q.get('theme') || 'cobalt', langue: 'auto', taille: 100, simple: cas === 'simple' }, autorisations: { fichiers: cas !== 'acces', utilisation: cas === 'alerte', notifications: true, batterie: false },
+  reglages: { coupureAuto: true, habitudes: true, pubs: cas === 'alerte', alerteBanque: true, garde: true, telechargements: true, comportements: true, nuit: true, economie: true, reseau: cas === 'alerte', majAuto: true, theme: q.get('theme') || 'cobalt', langue: 'auto', taille: 100, simple: cas === 'simple' }, autorisations: { fichiers: cas !== 'acces', utilisation: cas === 'alerte', notifications: true, batterie: false },
 };
 window.Pont = { appeler(id, nom, args) {
   const a = JSON.parse(args);
