@@ -31,9 +31,11 @@ pub mod exploit;
 mod hidden;
 mod intrusion;
 pub mod logons;
+pub mod massdelete;
 pub mod posture;
 pub mod promptguard;
 pub mod script;
+pub mod skills;
 
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};

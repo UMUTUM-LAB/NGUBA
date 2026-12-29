@@ -3,7 +3,15 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## 1.5.0 — 29/12/2026 — Nguba pour Android réagit seule sur le réseau
+## 1.5.0 — 29/12/2026 — Nguba surveille mieux les agents d'IA (PC) et réagit seule sur le réseau (Android)
+
+### PC : agents d'intelligence artificielle
+
+- **Compétences installées** (« skills » de Claude Code, Cursor, Codex, Gemini CLI, Windsurf, Copilot) : contrôlées automatiquement. Nguba signale celles qui contiennent un programme, un dossier `node_modules`, des consignes cachées ou une commande qui télécharge et lance un script.
+- **Réglages communs à tous les comptes** (`C:\ProgramData`, CVE-2026-35603) : surveillés pour Claude Code, Cursor, Codex et Gemini CLI. Un réglage posé par un administrateur n'est qu'une information.
+- **Effacement massif par un agent d'IA** : alerte quand un agent efface un disque, un profil ou un dossier personnel entier ; la commande est arrêtée si un disque ou un profil est visé. Effacer un dossier de travail ne déclenche rien, et la même commande tapée par vous non plus.
+- **Fiche par application d'IA** : quantités envoyées et reçues, destinations, caméra, micro, version et éditeur. Un conseil de mise à jour s'affiche si Claude contient encore l'essai « umber-finch ».
+- Un changement de réglage n'est annoncé qu'une fois, même après une mise à jour de Nguba.
 
 ### Android
 

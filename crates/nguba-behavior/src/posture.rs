@@ -234,6 +234,10 @@ impl Posture {
 /// `MonitorEvent`), pour alimenter la posture sans dépendre de leur type.
 pub fn event_points(ev: &serde_json::Value) -> Option<(String, u32)> {
     let kind = ev.get("event")?.as_str()?;
+    // Un agent maladroit n'est pas une attaque : la défense ne se durcit pas pour lui.
+    if ev.get("rule").and_then(|r| r.as_str()) == Some(crate::agentic::MASS_DELETE) {
+        return None;
+    }
     let sev = ev.get("severity").and_then(|s| s.as_str()).unwrap_or("");
     let p = match kind {
         "threat" => 20,
@@ -307,7 +311,8 @@ mod tests {
     fn event_points_from_json() {
         let ev: serde_json::Value = serde_json::from_str(r#"{"event":"exploit_behavior","severity":"critique","title":"Faux programme Windows","rule":"masquerading"}"#).unwrap();
         assert_eq!(event_points(&ev).unwrap().1, 40);
-        let ev: serde_json::Value = serde_json::from_str(r#"{"event":"scan_finished"}"#).unwrap();
-        assert!(event_points(&ev).is_none());
+        for quiet in [r#"{"event":"scan_finished"}"#, r#"{"event":"exploit_behavior","severity":"critique","rule":"agent_mass_delete"}"#] {
+            assert!(event_points(&serde_json::from_str(quiet).unwrap()).is_none(), "{quiet}");
+        }
     }
 }

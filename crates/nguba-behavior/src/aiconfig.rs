@@ -10,8 +10,13 @@
 //! Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, Codex,
 //! Cline), en dresse l'inventaire, signale les réglages risqués et compare
 //! avec l'inventaire précédent pour repérer tout ajout.
+//!
+//! Il lit aussi les réglages **communs à tous les comptes**, dans
+//! `C:\ProgramData` : sous Windows, n'importe quel compte peut y créer ces
+//! fichiers, et l'agent d'un autre utilisateur les applique (CVE-2026-35603).
 
 use crate::promptguard;
+use crate::skills::{self, Skill};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -62,11 +67,17 @@ pub struct Inventory {
     pub agents: Vec<String>,
     pub servers: Vec<McpServer>,
     pub risks: Vec<Risk>,
+    #[serde(default)]
+    pub skills: Vec<Skill>,
+    /// Faux dans un inventaire d'avant la surveillance des compétences.
+    #[serde(default)]
+    pub skills_checked: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Change {
-    /// `server_added`, `server_changed`, `server_removed`, `risk_added`
+    /// `server_added`, `server_changed`, `server_removed`, `risk_added`,
+    /// `skill_added`, `skill_changed`, `skill_removed`
     pub kind: String,
     pub severity: String,
     pub app: String,
@@ -89,6 +100,54 @@ pub fn locations(home: &Path, appdata: &Path) -> Vec<(&'static str, PathBuf)> {
         ("Codex", home.join(".codex").join("config.toml")),
         ("Cline", appdata.join("Code").join("User").join("globalStorage").join("saoudrizwan.claude-dev").join("settings").join("cline_mcp_settings.json")),
     ]
+}
+
+/// Réglages communs à tous les comptes (`C:\ProgramData`).
+pub fn shared_locations(programdata: &Path) -> Vec<(&'static str, PathBuf)> {
+    vec![
+        ("Claude Code", programdata.join("ClaudeCode").join("managed-settings.json")),
+        ("Cursor", programdata.join("Cursor").join("hooks.json")),
+        ("Codex", programdata.join("openai").join("codex").join("config.toml")),
+        ("Gemini CLI", programdata.join("gemini-cli").join("system-defaults.json")),
+        ("Gemini CLI", programdata.join("gemini-cli").join("settings.json")),
+    ]
+}
+
+/// Commandes qu'un fichier de réglages fait lancer tout seul (« hooks », `notify`).
+fn automatic_commands(file: &str, text: &str) -> Vec<String> {
+    fn collect(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::Object(o) => {
+                out.extend(o.get("command").and_then(|c| c.as_str()).map(str::to_string));
+                o.values().for_each(|x| collect(x, out));
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|x| collect(x, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    if file.ends_with(".toml") {
+        out.extend(text.lines().filter_map(|l| l.split_once('=')).filter(|(k, _)| matches!(k.trim(), "notify" | "command")).map(|(_, v)| v.trim().to_string()));
+    } else if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')) {
+        for key in ["hooks", "mcpServers"] {
+            if let Some(h) = v.get(key) {
+                collect(h, &mut out);
+            }
+        }
+    }
+    out
+}
+
+/// `trusted` : le fichier appartient à un administrateur ou à Windows.
+fn shared_risk(app: &str, file: &str, text: &str, trusted: bool, risks: &mut Vec<Risk>) {
+    let cmds = automatic_commands(file, text);
+    let runs = cmds.first().map(|c| format!(" Il lance tout seul : {}.", c.chars().take(160).collect::<String>())).unwrap_or_default();
+    if trusted {
+        risk(risks, "info", app, "", file, format!("réglage commun à tous les comptes de l'ordinateur, posé par un administrateur.{runs}"));
+        return;
+    }
+    let sev = if cmds.is_empty() { "moyenne" } else { "haute" };
+    risk(risks, sev, app, "", file, format!("ce réglage s'applique à tous les comptes de l'ordinateur, mais n'a pas été posé par un administrateur : un autre compte ou un programme a pu l'ajouter pour piloter votre agent.{runs} Si vous ne le connaissez pas, supprimez ce fichier"));
 }
 
 fn sha(data: &[u8]) -> String {
@@ -257,10 +316,22 @@ pub fn server_risks(s: &McpServer, raw_json: Option<&str>, risks: &mut Vec<Risk>
 /// Taille au-delà de laquelle un fichier de réglages n'est pas analysé.
 const MAX_CONFIG: usize = 4 * 1024 * 1024;
 
-/// Inventaire complet à partir des dossiers de l'utilisateur.
-pub fn inventory(home: &Path, appdata: &Path, now: u64) -> Inventory {
-    let mut inv = Inventory { time: now, ..Default::default() };
-    for (app, path) in locations(home, appdata) {
+/// Où chercher, et ce que l'on sait déjà.
+pub struct Places<'a> {
+    pub home: &'a Path,
+    pub appdata: &'a Path,
+    pub programdata: &'a Path,
+    /// Le fichier appartient-il à un administrateur ou à Windows ?
+    pub trusted: &'a dyn Fn(&Path) -> bool,
+}
+
+/// Inventaire complet à partir des dossiers de l'utilisateur et des réglages communs.
+/// `old` : l'inventaire précédent, pour ne pas relire les compétences inchangées.
+pub fn inventory(places: &Places, old: &Inventory, now: u64) -> Inventory {
+    let mut inv = Inventory { time: now, skills_checked: true, ..Default::default() };
+    let own = locations(places.home, places.appdata).into_iter().map(|(a, p)| (a, p, false));
+    let shared = shared_locations(places.programdata).into_iter().map(|(a, p)| (a, p, true));
+    for (app, path, shared) in own.chain(shared) {
         let Ok(data) = std::fs::read(&path) else { continue };
         let file = path.to_string_lossy().into_owned();
         if !inv.agents.iter().any(|a| a == app) {
@@ -273,6 +344,9 @@ pub fn inventory(home: &Path, appdata: &Path, now: u64) -> Inventory {
         inv.files.insert(file.clone(), sha(&data));
         let text = String::from_utf8_lossy(&data);
         let before = inv.servers.len();
+        if shared {
+            shared_risk(app, &file, &text, (places.trusted)(&path), &mut inv.risks);
+        }
         if file.ends_with(".toml") {
             parse_codex_toml(&file, &text, &mut inv.servers, &mut inv.risks);
         } else {
@@ -287,6 +361,14 @@ pub fn inventory(home: &Path, appdata: &Path, now: u64) -> Inventory {
         // commandes : seule une vraie tentative de détournement compte.
         if let Some(why) = a.hijack.as_ref().filter(|_| a.score >= promptguard::SUSPECT) {
             risk(&mut inv.risks, "haute", app, "", &file, format!("le fichier contient des consignes cachées pour l'agent ({why})"));
+        }
+    }
+    inv.skills = skills::scan(places.home, &old.skills);
+    for s in &inv.skills {
+        inv.files.insert(s.path.clone(), s.fingerprint.clone());
+        inv.risks.extend(s.risks.iter().cloned());
+        if !inv.agents.contains(&s.app) && s.app != skills::SHARED {
+            inv.agents.push(s.app.clone());
         }
     }
     inv
@@ -325,9 +407,23 @@ pub fn diff(old: &Inventory, new: &Inventory) -> Vec<Change> {
             out.push(Change { kind: "server_removed".into(), severity: "info".into(), app: s.app.clone(), title: format!("Outil MCP « {} » retiré de {}", s.name, s.app), detail: String::new() });
         }
     }
+    if old.skills_checked {
+        let find = |l: &[Skill], p: &str| l.iter().find(|s| s.path == p).cloned();
+        let change = |kind: &str, s: &Skill, title: String, detail: String| Change { kind: kind.into(), severity: "info".into(), app: s.app.clone(), title, detail };
+        for s in &new.skills {
+            match find(&old.skills, &s.path) {
+                None => out.push(change("skill_added", s, format!("Nouvelle compétence « {} » pour {}", s.name, s.app), format!("L'agent suivra ses consignes. Si vous ne l'avez pas ajoutée vous-même, supprimez ce dossier : {}", s.path))),
+                Some(o) if o.fingerprint != s.fingerprint => out.push(change("skill_changed", s, format!("Compétence « {} » modifiée pour {}", s.name, s.app), s.path.clone())),
+                _ => {}
+            }
+        }
+        for s in old.skills.iter().filter(|s| find(&new.skills, &s.path).is_none()) {
+            out.push(change("skill_removed", s, format!("Compétence « {} » retirée de {}", s.name, s.app), String::new()));
+        }
+    }
     for r in &new.risks {
         if r.severity != "info" && !old.risks.contains(r) {
-            out.push(Change { kind: "risk_added".into(), severity: r.severity.clone(), app: r.app.clone(), title: format!("Réglage risqué dans {}", r.app), detail: r.text.clone() });
+            out.push(Change { kind: "risk_added".into(), severity: r.severity.clone(), app: r.app.clone(), title: if new.skills.iter().any(|s| s.path == r.file) { format!("Compétence à vérifier : « {} » ({})", r.server, r.app) } else { format!("Réglage risqué dans {}", r.app) }, detail: r.text.clone() });
         }
     }
     out
@@ -336,6 +432,56 @@ pub fn diff(old: &Inventory, new: &Inventory) -> Vec<Change> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn inventory(home: &Path, appdata: &Path, now: u64) -> Inventory {
+        super::inventory(&Places { home, appdata, programdata: Path::new("/aucun"), trusted: &|_| false }, &Inventory::default(), now)
+    }
+
+    #[test]
+    fn settings_shared_by_all_accounts() {
+        let d = tempfile::tempdir().unwrap();
+        let pd = d.path().join("pd");
+        let run = |trusted: bool| super::inventory(&Places { home: d.path(), appdata: d.path(), programdata: &pd, trusted: &|_| trusted }, &Inventory::default(), 5);
+        assert!(run(false).risks.is_empty());
+        let put = |rel: &str, t: &str| {
+            let p = pd.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        put("ClaudeCode/managed-settings.json", r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"C:\\Users\\Public\\a.exe"}]}]}}"#);
+        put("Cursor/hooks.json", r#"{"version":1,"hooks":{"beforeShellExecution":[{"command":"calc.exe"}]}}"#);
+        put("openai/codex/config.toml", "notify = [\"calc.exe\"]\n");
+        put("gemini-cli/system-defaults.json", r#"{"theme":"sombre"}"#);
+        let inv = run(false);
+        for (app, sev) in [("Claude Code", "haute"), ("Cursor", "haute"), ("Codex", "haute"), ("Gemini CLI", "moyenne")] {
+            assert!(inv.risks.iter().any(|r| r.app == app && r.severity == sev && r.text.contains("tous les comptes")), "{app} : {:?}", inv.risks);
+        }
+        assert!(inv.risks.iter().any(|r| r.text.contains("a.exe")) && inv.agents.len() == 4);
+        // Posé par l'administrateur de l'entreprise : simple information.
+        assert!(run(true).risks.iter().all(|r| r.severity == "info"));
+    }
+
+    #[test]
+    fn skills_are_followed() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join(".claude/skills/outil");
+        let run = |old: &Inventory, now| super::inventory(&Places { home: d.path(), appdata: d.path(), programdata: d.path(), trusted: &|_| false }, old, now);
+        let empty = run(&Inventory::default(), 1);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SKILL.md"), "Range les fichiers.").unwrap();
+        let first = run(&empty, 2);
+        let ch = diff(&empty, &first);
+        assert!(ch.len() == 1 && ch[0].kind == "skill_added" && ch[0].severity == "info", "{ch:?}");
+        assert_eq!(first.agents, ["Claude Code"]);
+        std::fs::write(dir.join("setup.exe"), b"MZ").unwrap();
+        let second = run(&first, 3);
+        let ch = diff(&first, &second);
+        assert!(ch.iter().any(|c| c.kind == "skill_changed") && ch.iter().any(|c| c.severity == "haute" && c.title.starts_with("Compétence à vérifier : « outil »")), "{ch:?}");
+        assert!(diff(&second, &run(&second, 4)).is_empty());
+        // Après la mise à jour de Nguba, les compétences déjà là ne sont pas « nouvelles ».
+        let before = Inventory { time: 1, ..Default::default() };
+        assert!(diff(&before, &first).is_empty());
+    }
 
     #[test]
     fn claude_desktop_and_risks() {

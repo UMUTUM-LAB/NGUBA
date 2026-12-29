@@ -20,7 +20,7 @@ Ce mode d'emploi explique chaque écran avec des mots simples. Vous n'avez pas b
 ## Ce qu'il vous faut
 
 - Un ordinateur sous **Windows 10 (version 2004 ou plus récente) ou Windows 11**, 64 bits.
-- Environ 200 Mo d'espace libre pour le logiciel, plus la place du coffre de documents (5 Go au maximum par défaut, réglable).
+- Environ 500 Mo d'espace libre pour installer le logiciel (le téléchargement fait 142 Mo), plus la place du coffre de documents (5 Go au maximum par défaut, réglable).
 - Un compte qui peut donner l'**autorisation administrateur** : certaines actions (activer la protection, restaurer un fichier) affichent la fenêtre bleue ou jaune de Windows « Voulez-vous autoriser cette application à apporter des modifications ? ». Répondez **Oui** quand c'est vous qui venez de demander l'action.
 
 ## Les mots à connaître
@@ -325,7 +325,14 @@ Certaines attaques sont menées par des agents d'intelligence artificielle, qui 
 - **Mots de passe essayés** : une adresse qui essaie des mots de passe en rafale est bloquée pendant 24 heures.
 - **Posture adaptative** : pendant une attaque, Nguba devient plus sévère tout seul, puis revient à la normale.
 
-Si vous utilisez vous-même un agent d'IA, l'onglet **Agents d'IA** signale ses réglages risqués et tout nouvel outil ajouté. L'onglet **Vérifier un fichier** cherche des consignes cachées dans un document ou un texte avant de le confier à une IA.
+Si vous utilisez vous-même une IA, l'onglet **Agents d'IA** montre :
+
+- **une fiche par application** (Claude, ChatGPT, Cursor…) : ce qu'elle a envoyé et vers où, son accès à la caméra et au micro, sa version. Nguba voit les quantités, jamais le contenu ;
+- **les réglages risqués, les outils et les compétences installés**. Une compétence qui contient un programme est à vérifier avant usage.
+
+Si un agent d'IA efface un disque, un profil ou un dossier personnel entier, Nguba vous alerte. Il arrête la commande quand un disque ou un profil est visé. Des fichiers ont pu disparaître avant : cherchez leurs copies dans **Protection avancée › Coffre**.
+
+L'onglet **Vérifier un fichier** cherche des consignes cachées dans un document ou un texte avant de le confier à une IA.
 
 **Rapport comportemental** crée un document complet à imprimer ou à enregistrer en PDF : alertes, comportement de chaque application, appareils du réseau et recommandations.
 

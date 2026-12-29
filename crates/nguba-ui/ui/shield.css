@@ -40,3 +40,18 @@
 .sh-verdict .mono { white-space: pre-wrap; font-size: 12px; }
 .sh-artex td:first-child { width: 42%; }
 @media (max-width: 1100px) { .sh-top { grid-template-columns: minmax(0, 1fr); } }
+/* Fiches des applications d'IA. */
+.sh-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin: 10px 0 14px; }
+.sh-app { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; margin: 0; }
+.sh-app header { display: flex; gap: 10px; align-items: center; width: 100%; }
+.sh-app header .tag, .sh-closed { margin-left: auto; }
+.sh-app p, .sh-app ul { margin: 0; }
+.sh-app ul { list-style: none; padding: 0; font-size: 13px; width: 100%; }
+.sh-flow { display: flex; gap: 18px; font-size: 13.5px; }
+.sh-places li { display: flex; gap: 6px; padding: 3px 0; }
+.sh-places li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-places li b { margin-left: auto; white-space: nowrap; font-weight: 600; }
+.sh-access { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.sh-access .on b { color: var(--warn); }
+.sh-app > .what-btn { margin-top: auto; }
+.sh-notice { border-left: 4px solid var(--warn); padding: 8px 10px; font-size: 13px; background: color-mix(in srgb, var(--warn) 8%, transparent); border-radius: 6px; }

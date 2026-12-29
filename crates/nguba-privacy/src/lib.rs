@@ -10,13 +10,17 @@
 //!   CapabilityAccessManager de Windows).
 //! - [`signature`] : signature numérique Authenticode (fichier ou catalogue).
 //! - [`processes`] : programmes en cours, leur commande et leur origine.
+//! - [`aiapps`] : fiche de chaque application d'IA.
+//! - [`owner`] : propriétaire et version d'un fichier.
 //! - [`firewall`] : blocage d'un programme par le pare-feu Windows.
 
+pub mod aiapps;
 pub mod autoruns;
 pub mod capability;
 pub mod dnsmap;
 pub mod firewall;
 pub mod lnk;
+pub mod owner;
 pub mod processes;
 #[cfg(windows)]
 pub(crate) mod reg;
