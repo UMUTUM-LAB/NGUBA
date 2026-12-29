@@ -300,7 +300,7 @@ pub async fn journal_report(kind: String, days: u64, all: bool) -> Result<String
         let days = days.clamp(1, 90);
         let head = Header { now, days, computer: computer_name(), version: env!("CARGO_PKG_VERSION").into() };
         let html = match kind.as_str() {
-            "alertes" => render_alerts(&head, &crate::read_threat_events()),
+            "alertes" => render_alerts(&head, &crate::read_threat_events(), &crate::scan_events()),
             "arrets" => {
                 let events: Vec<serde_json::Value> = crate::windows_events(days)?.iter().filter_map(|e| serde_json::to_value(e).ok()).collect();
                 render_system(&head, &events, all)

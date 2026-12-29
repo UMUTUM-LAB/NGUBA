@@ -486,7 +486,7 @@ $("#btn-open-map").addEventListener("click", () => show("map"));
 /* ---------- analyse ---------- */
 let scanning = false;
 let scanT0 = 0, scanTimer = null, lastCount = 0, scanTitle = "Analyse";
-async function runScan(targets, title = "Analyse") {
+async function runScan(targets, title = "Analyse", kind = "custom") {
   if (scanning) return;
   if (!targets.length) {
     renderResult(null, "Nguba n'a trouvé aucun disque ni dossier à analyser. Essayez l'analyse personnalisée.");
@@ -512,7 +512,7 @@ async function runScan(targets, title = "Analyse") {
   $("#run-current").textContent = targets.join(" · ");
   setPaused(false);
   try {
-    const r = await invoke("scan", { targets, quarantine: $("#opt-quarantine").checked }, 0);
+    const r = await invoke("scan", { targets, quarantine: $("#opt-quarantine").checked, kind }, 0);
     renderResult(r);
   } catch (e) {
     renderResult(null, String(e));
@@ -521,11 +521,12 @@ async function runScan(targets, title = "Analyse") {
     clearInterval(scanTimer);
     $("#scan-run").hidden = true;
     refreshStatus();
+    loadScanSettings(); // l'analyse rejoint l'historique
   }
 }
 async function startProfile(kind) {
   try {
-    runScan(await invoke("scan_targets", { kind }, 30000), kind === "full" ? "Analyse complète" : "Analyse rapide");
+    runScan(await invoke("scan_targets", { kind }, 30000), kind === "full" ? "Analyse complète" : "Analyse rapide", kind);
   } catch (e) {
     renderResult(null, errText(e));
   }
@@ -565,7 +566,7 @@ $("#custom-list").addEventListener("click", (ev) => {
 $("#btn-custom-go").addEventListener("click", () => runScan([...customItems], "Analyse personnalisée"));
 
 /* Analyses automatiques (service). */
-const KIND_LABEL = { quick: "rapide", full: "complète", usb: "disque entier", offline: "hors ligne" };
+const KIND_LABEL = { quick: "rapide", full: "complète", custom: "personnalisée", usb: "disque entier", offline: "hors ligne" };
 function fmtDur(s) {
   s = Math.round(s || 0);
   return s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s} s`;
@@ -606,7 +607,7 @@ async function loadScanSettings() {
       <td>${e.running ? '<span class="tag info">en cours…</span>' : e.scanned.toLocaleString("fr-FR")}</td>
       <td>${e.running ? "–" : e.threats ? `<span class="tag">${e.threats}</span>` : '<span class="tag ok">0</span>'}</td>
       <td>${e.running ? "–" : fmtDur(e.seconds) + (e.cancelled ? " (arrêtée)" : "")}</td></tr>`).join("") ||
-      '<tr><td colspan="6" class="muted">Aucune analyse automatique pour l\'instant.</td></tr>';
+      '<tr><td colspan="6" class="muted">Aucune analyse pour l\'instant.</td></tr>';
   } catch (_) {}
 }
 function schUi() {

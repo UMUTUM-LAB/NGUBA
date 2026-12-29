@@ -5,6 +5,11 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 
 ## À venir
 
+### PC : historique des analyses
+
+- **Le rapport du journal contient l'historique des analyses** : date, type, origine, fichiers vérifiés, menaces, fichiers détectés et ce qui en a été fait, durée. Il couvre les analyses planifiées, les clés USB, la clé de secours et celles que vous lancez.
+- **Les analyses lancées à la main sont maintenant gardées** (les 500 dernières, sur l'ordinateur seulement). Avant, leur résultat disparaissait à la fermeture de Nguba. Elles apparaissent aussi dans « Dernières analyses ».
+
 ### PC : agents d'intelligence artificielle
 
 - **Compétences installées** (« skills » de Claude Code, Cursor, Codex, Gemini CLI, Windsurf, Copilot) : contrôlées automatiquement. Nguba signale celles qui contiennent un programme, un dossier `node_modules`, des consignes cachées ou une commande qui télécharge et lance un script.
