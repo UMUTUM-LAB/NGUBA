@@ -516,8 +516,8 @@ if [ -n "${5:-}" ]; then
   # Wi-Fi piégé : un vrai faux certificat (site public d'essai) fait couper Internet, l'accord de l'utilisateur le rétablit.
   if ! adb shell dumpsys connectivity | tr -d '\r' | grep "NetworkAgentInfo" | grep -q "WIFI.*VALIDATED"; then note "Wi-Fi piégé non essayé : cet émulateur n'a pas de Wi-Fi vérifié"
   else
-    # Android 8 termine « svc wifi » par une erreur même quand le Wi-Fi a bien changé.
-    wifi() { adb shell svc wifi "$1" || true; }
+    # Android 8 réserve « svc wifi » au superutilisateur, présent sur l'émulateur.
+    wifi() { adb shell svc wifi "$1" || adb shell su 0 svc wifi "$1" || rate "ÉCHEC : Wi-Fi de l'émulateur non commandé ($1)"; }
     piege() { adb shell run-as $P rm -f files/piege.txt; nguba --es essai_piege "$1"; }
     piege self-signed.badssl.com
     attendre 60 piege.txt '"piege":' "test du réseau contre un faux certificat"
