@@ -20,7 +20,7 @@ Ce mode d'emploi explique chaque écran avec des mots simples. Vous n'avez pas b
 ## Ce qu'il vous faut
 
 - Un ordinateur sous **Windows 10 (version 2004 ou plus récente) ou Windows 11**, 64 bits.
-- Environ 200 Mo d'espace libre pour le logiciel, plus la place du coffre de documents (5 Go au maximum par défaut, réglable).
+- Environ 500 Mo d'espace libre pour installer le logiciel (le téléchargement fait 142 Mo), plus la place du coffre de documents (5 Go au maximum par défaut, réglable).
 - Un compte qui peut donner l'**autorisation administrateur** : certaines actions (activer la protection, restaurer un fichier) affichent la fenêtre bleue ou jaune de Windows « Voulez-vous autoriser cette application à apporter des modifications ? ». Répondez **Oui** quand c'est vous qui venez de demander l'action.
 
 ## Les mots à connaître
