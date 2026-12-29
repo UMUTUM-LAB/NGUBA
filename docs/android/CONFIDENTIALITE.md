@@ -12,7 +12,7 @@ Nguba travaille sur votre téléphone. Il n'y a ni compte, ni publicité, ni mes
 
 | Connexion | Quand | Ce qui est envoyé | Vers |
 |---|---|---|---|
-| Listes de menaces et avis de nouvelle version | une fois par jour, ou à votre demande | une demande de téléchargement | GitHub |
+| Listes de menaces, avis et fichier de nouvelle version | une fois par jour, à l'ouverture de Nguba (au plus toutes les 6 heures), ou à votre demande | une demande de téléchargement | GitHub |
 | Essai du réseau | quand vous rejoignez un Wi-Fi, ou à votre demande | une connexion sans contenu personnel | GitHub et Google |
 | Questions de noms de sites | si vous activez la protection réseau | les noms demandés par vos applications, comme sans Nguba | les serveurs de noms de votre réseau |
 | SMS de SOS | quand vous touchez « SOS » | votre message et, si vous l'avez choisi, votre position | les proches que vous avez choisis |
@@ -49,7 +49,7 @@ In force from version 1.0.0. Published by METSIEM Éric Gabriel, creator of Ngub
 
 **In short.** Nguba works on your phone. There is no account, no advertising, no usage measurement, and no server that receives your data.
 
-**What leaves the phone.** A download request to GitHub for the threat lists and the new-version notice, once a day. A connection without personal content to GitHub and Google to test a network. If you turn on network protection, the site names your apps ask for go to your network's name servers, as they do without Nguba. An SOS message, with your location if you chose so, goes to the people you selected. A reply to your secret word, with the location and battery level, goes to the number that sent it. GitHub and Google see the Internet address of your connection, as with any site you visit.
+**What leaves the phone.** A download request to GitHub for the threat lists and the new-version notice, once a day and when Nguba opens (at most every 6 hours), and the new version itself. A connection without personal content to GitHub and Google to test a network. If you turn on network protection, the site names your apps ask for go to your network's name servers, as they do without Nguba. An SOS message, with your location if you chose so, goes to the people you selected. A reply to your secret word, with the location and battery level, goes to the number that sent it. GitHub and Google see the Internet address of your connection, as with any site you visit.
 
 **What stays on the phone.** Scan results, the last 300 journal lines, your settings, servers contacted over 7 days and daily totals over 30 days if network protection is on, recorded camera and microphone use, a way to check your Nguba lock code (never the code itself, and never your fingerprint), the vault and the passwords (encrypted with your password, which nobody else can open), and the last 12 alarm photos if you turned that option on. A checked SMS is neither kept nor sent. Uninstalling Nguba erases all this, except the copies you made yourself; Android may offer to keep it.
 

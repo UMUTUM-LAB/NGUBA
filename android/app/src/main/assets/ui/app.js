@@ -313,8 +313,7 @@ VUES.accueil = async () => {
       : h('div', { class: 'boutons' },
         h('button', { class: 'btn danger', clic: () => aller('urgence') }, icone('alerte'), h('span', {}, 'Urgence')),
         h('button', { class: 'btn danger', clic: () => aller('sos') }, icone('message'), h('span', {}, etat.sosPret ? 'SOS' : 'Préparer un SOS'))),
-    etat.nouvelleVersion && h('section', { class: 'carte' }, h('h2', {}, `Nguba ${etat.nouvelleVersion.version} est disponible`), etat.nouvelleVersion.notes && h('p', {}, etat.nouvelleVersion.notes),
-      h('button', { class: 'btn', clic: () => appel('ouvrirLien', { adresse: etat.nouvelleVersion.url }).catch(echec) }, 'Voir la page de téléchargement')),
+    carteVersion(),
     manque && h('section', { class: 'carte avis' }, h('h2', {}, icone('info'), manque[1]), h('p', {}, manque[2]),
       h('button', { class: 'btn', clic: () => appel('autoriser', { quoi: manque[0] }).catch(echec) }, 'Autoriser')),
     h('div', { class: 'boutons' },
@@ -1305,6 +1304,23 @@ function courbe(points) {
   return h('section', { class: 'carte' }, h('h2', {}, 'Votre note dans le temps'), svg, lecture);
 }
 
+/** Nouvelle version de Nguba : téléchargée par Nguba, installée avec l'accord d'Android. */
+function carteVersion() {
+  const v = etat.nouvelleVersion;
+  if (!v) return null;
+  const agir = async nom => { await appel(nom).catch(echec); await rafraichir(); };
+  return h('section', { class: 'carte', id: 'version' },
+    h('h2', {}, v.prete ? `Nguba ${v.version} est prête` : v.enCours ? `Téléchargement de Nguba ${v.version}` : `Nguba ${v.version} est disponible`),
+    v.notes && h('p', {}, v.notes),
+    v.erreur && !v.enCours && h('p', { class: 'refus' }, v.erreur),
+    v.enCours ? h('progress', { max: v.taille, value: v.fait, 'aria-label': 'Téléchargement' })
+      : v.prete ? h('button', { class: 'btn fort', clic: () => agir('versionInstaller') }, 'Installer')
+        : v.taille ? h('button', { class: 'btn fort', clic: () => agir('versionTelecharger') }, `Télécharger (${taille(v.taille)})`)
+          : h('button', { class: 'btn', clic: () => appel('ouvrirLien', { adresse: v.url }).catch(echec) }, 'Voir la page de téléchargement'),
+    v.prete && h('p', { class: 'muet' }, 'Android vous demandera votre accord. Vos réglages, votre coffre et vos mots de passe sont gardés.'),
+    v.enCours && h('p', { class: 'muet' }, `${taille(v.fait)} sur ${taille(v.taille)}`));
+}
+
 VUES.reglages = async () => {
   const r = etat.reglages, a = etat.autorisations, n = etat.noyau;
   const inter = (cle, nom, detail) => h('button', { class: 'ligne', role: 'switch', 'aria-checked': String(r[cle]), clic: async () => {
@@ -1319,6 +1335,12 @@ VUES.reglages = async () => {
     try { bulle(await appel('majSignatures')); } catch (e) { bulle('Mise à jour impossible : ' + e.message); }
     await rafraichir();
   } }, 'Mettre à jour maintenant');
+  const version = h('button', { class: 'btn', disabled: !n, clic: async () => {
+    version.disabled = true;
+    ecrire(version, 'Recherche en cours');
+    try { if (!await appel('versionChercher')) bulle('Vous avez la dernière version'); } catch (e) { bulle('Recherche impossible : ' + e.message); }
+    await rafraichir();
+  } }, 'Chercher une nouvelle version');
   return [
     titre('Réglages', false),
     h('h2', {}, 'Protection'),
@@ -1330,10 +1352,12 @@ VUES.reglages = async () => {
       inter('pubs', 'Bloquer les publicités et les traqueurs', 'Avec la protection réseau, dans toutes les applications'),
       inter('nuit', 'Analyse complète la nuit', 'Entre 23 h et 6 h, seulement si le téléphone est en charge'),
       inter('economie', 'Ménager la batterie', 'Sous 20 % de batterie, Nguba espace ses relevés'),
-      inter('majAuto', 'Mise à jour automatique', 'Les listes de menaces, une fois par jour'),
+      inter('majAuto', 'Mise à jour automatique', 'Les listes de menaces, et les nouvelles versions de Nguba par Wi-Fi'),
       ligne({ icone: 'cadenas', ton: etat.maximale ? 'ok' : '', nom: 'Sécurité maximale', detail: etat.maximale ? 'En marche' : 'Tout activer d\'un coup', clic: () => aller('maximale') }),
       ligne({ icone: 'cadenas', ton: etat.verrou.actif ? 'ok' : '', nom: 'Verrou de Nguba', detail: etat.verrou.actif ? 'Code demandé à l\'ouverture' : 'Un code ou votre empreinte pour ouvrir Nguba', clic: () => aller('verrou-reglages') }),
       ligne({ icone: 'cle', nom: 'Contrôler Nguba', detail: 'Vérifier que cette application n\'a pas été modifiée', clic: () => aller('controle') })),
+    h('h2', {}, 'Version de Nguba'),
+    carteVersion() || h('section', { class: 'carte' }, h('p', {}, `Version ${etat.version}`), version),
     h('h2', {}, 'Listes de menaces'),
     h('section', { class: 'carte' }, n
       ? h('p', {}, `${nombre(n.rules)} règles du ${versionDate(n.rules_version)}, ${n.families} familles d'applications malveillantes et espionnes du ${versionDate(n.families_version)}, ${nombre(n.sites)} sites d\'arnaque du ${versionDate(n.sites_version)}.`) : h('p', {}, 'Chargement'),
@@ -1363,7 +1387,7 @@ VUES.reglages = async () => {
     h('section', { class: 'carte' },
       h('div', { class: 'marque' }, h('img', { src: 'logo.svg', alt: '' }), 'NGUBA'),
       h('p', {}, `Version ${etat.version}. Créé par METSIEM Éric Gabriel. Licence Apache 2.0.`),
-      h('p', { class: 'muet' }, 'Tout est analysé sur ce téléphone : aucune application, aucun fichier et aucun résultat n\'est envoyé. Nguba se connecte seulement pour télécharger les listes de menaces et tester votre réseau. Sa protection réseau transmet les questions de vos applications aux serveurs de noms de votre réseau, comme sans elle.'),
+      h('p', { class: 'muet' }, 'Tout est analysé sur ce téléphone : aucune application, aucun fichier et aucun résultat n\'est envoyé. Nguba se connecte seulement pour télécharger les listes de menaces et ses nouvelles versions, et tester votre réseau. Sa protection réseau transmet les questions de vos applications aux serveurs de noms de votre réseau, comme sans elle.'),
       h('p', { class: 'muet' }, 'Avec YARA-X (VirusTotal, BSD), les règles de ReversingLabs (MIT), de Telekom Security (MIT), Volexity et WithSecure (BSD), Sekoia.io (DRL 1.1), les listes d\'Echap (CC BY 4.0), ESET (BSD), MVT (MIT), Amnesty International (CC BY 2.0) et PRODAFT (MIT), les sites d\'arnaque de Phishing.Database (MIT), les serveurs de publicité d\'AdAway (CC BY 3.0, liste modifiée), d\'Anudeep ND et de Steven Black (MIT) et des modèles entraînés sur EMBER2024 (Apache 2.0) et SOREL-20M, utilisé avec l\'autorisation écrite de Sophos Limited. Sophos est une marque déposée de Sophos Limited.')),
   ];
 };
@@ -1492,15 +1516,19 @@ async function battement() {
       const avant = JSON.stringify(etat);
       const nouveau = await appel('etat');
       const occupe = nouveau.avancement.enCours || !nouveau.noyau;
-      if (occupe || nouveau.alarme) attente = 600;
+      if (occupe || nouveau.alarme || (nouveau.nouvelleVersion && nouveau.nouvelleVersion.enCours)) attente = 600;
       if (JSON.stringify(nouveau) !== avant) {
         const fini = etat.avancement.enCours && !nouveau.avancement.enCours;
         const a0 = etat.avancement;
         etat = nouveau;
         const change = verrouille() !== (affichee === 'verrou');
         const seule = JSON.stringify(Object.assign({}, JSON.parse(avant), { avancement: 0 })) === JSON.stringify(Object.assign({}, nouveau, { avancement: 0 })) && a0.enCours && nouveau.avancement.enCours;
+        // Pendant un téléchargement, seule sa carte change.
+        const sauf = o => JSON.stringify(Object.assign({}, o, { nouvelleVersion: 0 }));
+        const carte = $('version') && nouveau.nouvelleVersion && sauf(JSON.parse(avant)) === sauf(nouveau);
         // Pendant une analyse, seul le bouclier change : la place d'un lecteur d'écran est gardée.
         if (change) await redessiner();
+        else if (carte) $('version').parentNode.replaceChild(carteVersion(), $('version'));
         else if (seule && page().vue === 'accueil') $('heros').parentNode.replaceChild(heros(), $('heros'));
         else if (page().vue === 'accueil' || ['comportements', 'reseau', 'ecoute', 'comptes', 'alarme', 'urgence', 'maximale', 'verrou'].includes(page().vue) || fini) await redessiner(); else dessinerOnglets();
       }

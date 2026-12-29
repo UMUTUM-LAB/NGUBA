@@ -45,6 +45,7 @@ const VUES = [
   ['90-grandes-lettres', 'ok', 'cobalt', 'accueil', undefined, undefined, { echelle: 200 }], ['91-grandes-lettres-applications', 'alerte', 'cobalt', 'applications', undefined, undefined, { echelle: 200 }], ['92-grandes-lettres-reglages', 'ok', 'clair', 'reglages', undefined, undefined, { echelle: 200 }],
   ['93-anglais', 'ok', 'cobalt', 'accueil', undefined, undefined, { langue: 'en' }], ['94-anglais-aide', 'ok', 'clair', 'aide', undefined, undefined, { langue: 'en' }], ['95-anglais-alertes', 'alerte', 'cobalt', 'application', 'com.exemple.maj', undefined, { langue: 'en' }],
   ['96-verrou', 'verrou-ferme', 'cobalt', 'accueil'], ['97-verrou-attente', 'verrou-attente', 'clair', 'accueil'], ['98-verrou-nouveau', 'ok', 'cobalt', 'verrou-reglages'], ['99-verrou-reglages', 'verrou', 'cobalt', 'verrou-reglages'],
+  ['100-version', 'acces', 'cobalt', 'accueil', undefined, undefined, { maj: 'encours' }], ['101-version-prete', 'acces', 'clair', 'accueil', undefined, undefined, { maj: 'prete' }], ['102-version-reglages', 'acces', 'cobalt', 'reglages', undefined, () => { document.getElementById('version').scrollIntoView(); }],
   ['46-note-claire', 'ok', 'clair', 'telephone'], ['47-reglages-haut', 'ok', 'cobalt', 'reglages'],
 ];
 function agrandir(z) {
@@ -63,7 +64,7 @@ function agrandir(z) {
     if (o.largeur) await p.setViewportSize({ width: o.largeur, height: o.hauteur });
     p.on('pageerror', e => { console.error(nom, e.message); process.exitCode = 1; });
     p.on('console', m => { if (m.type() === 'error') { console.error(nom, m.text()); process.exitCode = 1; } });
-    await p.goto(`file://${ui}?cas=${cas}&theme=${theme}&langue=${o.langue || process.env.LANGUE || 'fr'}&echelle=${o.echelle || process.env.ECHELLE || 100}`);
+    await p.goto(`file://${ui}?cas=${cas}&theme=${theme}&maj=${o.maj || ''}&langue=${o.langue || process.env.LANGUE || 'fr'}&echelle=${o.echelle || process.env.ECHELLE || 100}`);
     // Comme Android : chaque taille de texte est multipliée.
     const zoom = (o.echelle || Number(process.env.ECHELLE) || 100) / 100;
     await p.waitForSelector('#onglets button', { state: 'attached' });

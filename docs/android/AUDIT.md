@@ -1,6 +1,6 @@
 # Nguba pour Android : dossier d'audit
 
-Version 1.1.0. Ce dossier aide une personne extérieure à vérifier Nguba sans devoir tout redécouvrir. Il dit aussi ce qui n'est pas prouvé. Aucun audit extérieur n'a encore eu lieu.
+Version 1.3.0. Ce dossier aide une personne extérieure à vérifier Nguba sans devoir tout redécouvrir. Il dit aussi ce qui n'est pas prouvé. Aucun audit extérieur n'a encore eu lieu.
 
 ## 1. Où est le code
 
@@ -22,6 +22,7 @@ Le Kotlin appelle le Rust par JNI : toutes les entrées sont dans `crates/nguba-
 | Le contenu du coffre et des mots de passe | voleur qui a le téléphone, le fichier de sauvegarde ou une copie du stockage | XChaCha20-Poly1305, clé tirée du mot de passe par Argon2id (32 Mo, 3 passes), captures d'écran interdites, fermeture après une minute |
 | Les alertes et les réglages de Nguba | personne qui prend le téléphone déverrouillé | verrou facultatif par code ou empreinte (`Verrou.kt`) : les demandes de l'interface sont refusées par le Kotlin, pas seulement cachées ; essais limités |
 | Les listes de menaces | serveur de mise à jour piraté, réseau piégé | signature Ed25519 vérifiée avant usage, refus d'une version plus ancienne |
+| La mise à jour de l'application | fichier remplacé en route, serveur piraté | avis signé Ed25519 qui donne l'empreinte de l'APK (`release.rs`, `NouvelleVersion.kt`), puis contrôle de la clé par Android |
 | L'application elle-même | copie modifiée | signature d'Android, contrôle du certificat (`own.rs`), empreinte publiée |
 | Le noyau | fichier ou APK fabriqué pour l'attaquer | Rust, tailles bornées, arrêt des paniques |
 | L'interface | nom d'application ou de fichier qui contient du code | tout nom est posé comme texte, jamais comme HTML ; politique de contenu (CSP) sans réseau ni code en ligne |
