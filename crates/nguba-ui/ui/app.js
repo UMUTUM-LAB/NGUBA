@@ -487,7 +487,11 @@ $("#btn-open-map").addEventListener("click", () => show("map"));
 let scanning = false;
 let scanT0 = 0, scanTimer = null, lastCount = 0, scanTitle = "Analyse";
 async function runScan(targets, title = "Analyse") {
-  if (scanning || !targets.length) return;
+  if (scanning) return;
+  if (!targets.length) {
+    renderResult(null, "Nguba n'a trouvé aucun disque ni dossier à analyser. Essayez l'analyse personnalisée.");
+    return;
+  }
   scanning = true;
   scanTitle = title;
   scanT0 = Date.now();
@@ -528,18 +532,8 @@ async function startProfile(kind) {
 }
 const startQuick = () => startProfile("quick");
 $("#btn-quick").addEventListener("click", startQuick);
-// L'analyse complète demande une confirmation (elle peut être longue).
-$("#btn-full").addEventListener("click", () => {
-  const b = $("#btn-full");
-  if (!b.classList.contains("active")) {
-    b.classList.add("active");
-    b.querySelector("span").textContent = "Cliquez encore pour lancer l'analyse de tous les disques.";
-    setTimeout(() => { b.classList.remove("active"); b.querySelector("span").textContent = "Tous les fichiers de tous les disques. Peut durer une heure ou plus."; }, 5000);
-    return;
-  }
-  b.classList.remove("active");
-  startProfile("full");
-});
+// Un seul clic suffit : « Pause » et « Arrêter » restent sous la main pendant l'analyse.
+$("#btn-full").addEventListener("click", () => startProfile("full"));
 /* Analyse personnalisée : plusieurs dossiers et fichiers. */
 let customItems = [];
 function renderCustom() {

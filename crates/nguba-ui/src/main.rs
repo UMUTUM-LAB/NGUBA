@@ -267,7 +267,10 @@ async fn scan(
         return Err("Aucun dossier à analyser.".into());
     }
     let Some(engine) = state.engine() else {
-        return Err("Les règles sont encore en cours de chargement, réessayez dans quelques secondes.".into());
+        return Err(match state.engine_error.lock().unwrap().clone() {
+            Some(e) => format!("Les règles de détection n'ont pas pu être chargées : {e}"),
+            None => "Les règles sont encore en cours de chargement, réessayez dans quelques secondes.".into(),
+        });
     };
     let cancel = state.cancel.clone();
     let paused = state.paused.clone();
