@@ -27,6 +27,7 @@ NODE_PATH = os.environ.get("NODE_PATH", "") + os.pathsep + "/opt/node22/lib/node
 DOCUMENTS = [
     # (source, nom de sortie, numéroter les sections)
     ("manuel-utilisateur.md", "01-Mode-d-emploi", False),
+    ("manuel-android.md", "01b-Mode-d-emploi-Android", False),
     ("installation.md", "02-Guide-d-installation", False),
     ("rapport-tests-pentest.md", "04-Rapport-de-tests-et-pentest", True),
     ("architecture.md", "05-Architecture-technique", True),

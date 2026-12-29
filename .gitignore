@@ -5,3 +5,6 @@ docs/_production/
 node_modules/
 .wrangler/
 .dev.vars
+
+# Produit par site/manuel.mjs
+/site/manuel/
