@@ -161,7 +161,8 @@ et donne l'empreinte SHA-256 de chaque programme. L'interface télécharge, vér
 `nguba-service app-update` (en administrateur) revérifie la signature et les
 empreintes, arrête la protection, remplace les programmes et la relance. Publication :
 `nguba-rules-tool app-manifest <version> <dossier des exe> <dépôt de mises à jour> "nouveauté" …`
-(variable `RULES_SIGNING_KEY`).
+(variable `RULES_SIGNING_KEY`). Dès qu'un programme dépasse 100 Mio, limite d'un dépôt
+GitHub, ajouter `--url <adresse des fichiers de la release>` avant les nouveautés.
 
 ## Anti-rançongiciel (analyse comportementale)
 
