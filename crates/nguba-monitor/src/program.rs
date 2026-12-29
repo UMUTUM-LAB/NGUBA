@@ -111,6 +111,8 @@ struct Facts<'a> {
     review: bool,
     /// Reconnu seulement comme outil douteux (activateur pirate...).
     tool: bool,
+    /// Signature valide, accusé seulement par des règles imprécises (voir `hold_back`).
+    false_alarm: bool,
     allowed: bool,
 }
 
@@ -121,6 +123,13 @@ fn advise(f: &Facts) -> Advice {
     }
     if f.allowed {
         return a("ok", "Autorisé par vous", "Vous avez déclaré que ce programme est à vous. Nguba le signale seulement s'il se comporte comme un rançongiciel, sans l'arrêter.".into(), None);
+    }
+    if f.false_alarm {
+        let who = match f.signature {
+            Signature::Signed { publisher, .. } => publisher.as_str(),
+            _ => "son éditeur",
+        };
+        return a("ok", "Fausse alerte probable", format!("Une règle peu précise reconnaît ce fichier, mais la signature de {who} est valide : il n'a pas été modifié depuis sa publication. Laissez-le en place si vous utilisez un logiciel de cet éditeur."), None);
     }
     if f.tool {
         return a("suspect", "Outil à risque", "Ce n'est pas forcément un virus, mais ce genre d'outil en installe souvent un. Mettez-le en quarantaine, puis lancez une analyse complète.".into(), Some("quarantine"));
@@ -189,6 +198,7 @@ pub fn inspect(path: &str, data_dir: &Path, scan: impl Fn(&[u8]) -> Vec<Detectio
         score,
         review: report.as_ref().is_some_and(|r| r.review),
         tool: !detections.is_empty() && detections.iter().all(Detection::is_tool),
+        false_alarm: crate::hold_back(p, &detections).is_some_and(|h| h.kind == crate::HeldKind::LikelyFalse),
         allowed,
     });
     Details {
@@ -290,7 +300,7 @@ mod tests {
     const RUNDLL: &str = r"C:\Windows\System32\rundll32.exe";
 
     fn facts<'a>(path: &'a str, signature: &'a Signature) -> Facts<'a> {
-        Facts { path, signature, exists: true, detected: false, hidden_library: false, libraries: &[], score: None, review: false, tool: false, allowed: false }
+        Facts { path, signature, exists: true, detected: false, hidden_library: false, libraries: &[], score: None, review: false, tool: false, false_alarm: false, allowed: false }
     }
 
     #[test]
@@ -310,6 +320,8 @@ mod tests {
         assert_eq!(advise(&Facts { review: true, ..facts(DLL, &none) }).title, "À vérifier");
         assert_eq!(advise(&Facts { review: true, ..facts(r"C:\x\a.exe", &signed) }).level, "ok");
         assert_eq!(advise(&Facts { tool: true, detected: true, ..facts(r"C:\x\a.exe", &none) }).title, "Outil à risque");
+        let alarm = advise(&Facts { tool: true, detected: true, false_alarm: true, ..facts(r"C:\x\a.exe", &signed) });
+        assert!(alarm.level == "ok" && alarm.title == "Fausse alerte probable" && alarm.text.contains("Exemple SA"));
         assert_eq!(advise(&facts(r"C:\x\a.exe", &signed)).level, "ok");
         // Une signature valide n'innocente pas un fichier reconnu comme malveillant.
         assert_eq!(advise(&Facts { detected: true, ..facts(r"C:\x\a.exe", &signed) }).level, "danger");

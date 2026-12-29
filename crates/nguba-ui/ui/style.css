@@ -128,6 +128,7 @@ h2 { font-size: 15px; margin-bottom: 4px; }
 .result-banner { padding: 16px 20px; border-radius: var(--radius); margin-bottom: 16px; border: 1px solid var(--line); background: var(--panel); }
 .result-banner.ok { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
 .result-banner.bad { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
+.result-banner.warn { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
 .result-banner strong { display: block; font-size: 17px; }
 .result-banner span { color: var(--muted); }
 

@@ -44,6 +44,9 @@ pub enum MonitorEvent {
         detections: Vec<Detection>,
         quarantine_id: Option<String>,
         quarantine_error: Option<String>,
+        /// Laissé en place exprès : outil à vérifier ou fausse alerte probable.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        held: Option<HeldKind>,
     },
     ScanError { path: PathBuf, error: String },
     /// Comportement suspect (rançongiciel probable).
@@ -245,20 +248,46 @@ fn canary_intact(p: &Path) -> bool {
     p.file_name().and_then(|n| n.to_str()).is_some_and(|n| std::fs::read(p).is_ok_and(|d| d == canary_data(n)))
 }
 
+/// Pourquoi un fichier détecté est laissé en place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeldKind {
+    /// Outil douteux : à l'utilisateur de décider.
+    Review,
+    /// Signature valide, accusé seulement par des règles imprécises.
+    LikelyFalse,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    pub kind: HeldKind,
+    pub text: String,
+}
+
 /// Raison de ne PAS mettre en quarantaine d'office un fichier détecté : il porte
 /// la signature valide d'un éditeur et n'est accusé que par des règles
-/// communautaires, dont NGUBA ne garantit pas la qualité. Il reste signalé.
-/// Un outil douteux (activateur pirate) reste aussi en place : à l'utilisateur
-/// de décider.
-pub fn hold_back(path: &Path, detections: &[Detection]) -> Option<String> {
-    if !detections.is_empty() && detections.iter().all(Detection::is_tool) {
-        return Some("à vérifier : laissé en place, car ce n'est pas forcément un virus. « Que faire ? » permet de le mettre en quarantaine".into());
-    }
-    if detections.is_empty() || !detections.iter().all(Detection::is_community) {
+/// communautaires, dont NGUBA ne garantit pas la qualité, ou par une règle
+/// d'outil (un antivirus cite le nom des activateurs pirates). Il reste signalé.
+/// Un outil douteux non signé (activateur pirate) reste aussi en place : à
+/// l'utilisateur de décider.
+pub fn hold_back(path: &Path, detections: &[Detection]) -> Option<Held> {
+    hold_back_signed(&nguba_privacy::signature::check_cached, path, detections)
+}
+
+fn hold_back_signed(sign: &dyn Fn(&Path) -> nguba_privacy::signature::Signature, path: &Path, detections: &[Detection]) -> Option<Held> {
+    // Une seule règle précise de NGUBA suffit pour une quarantaine normale.
+    if detections.is_empty() || !detections.iter().all(|d| d.is_community() || d.is_tool()) {
         return None;
     }
-    let s = nguba_privacy::signature::check_cached(path);
-    s.is_trusted().then(|| format!("laissé en place : signature valide ({}), fausse alerte probable", s.publisher().unwrap_or("éditeur vérifié")))
+    let s = sign(path);
+    if s.is_trusted() {
+        let text = format!("laissé en place : signature valide ({}), fausse alerte probable", s.publisher().unwrap_or("éditeur vérifié"));
+        return Some(Held { kind: HeldKind::LikelyFalse, text });
+    }
+    detections.iter().all(Detection::is_tool).then(|| Held {
+        kind: HeldKind::Review,
+        text: "à vérifier : laissé en place, car ce n'est pas forcément un virus. « Que faire ? » permet de le mettre en quarantaine".into(),
+    })
 }
 
 /// Score de risque d'un programme ou d'une bibliothèque, s'il mérite une alerte :
@@ -565,7 +594,7 @@ impl Monitor {
                             ScanEvent::Scanned(r) if r.is_infected() => {
                                 let held = hold_back(&r.path, &r.detections);
                                 let (qid, qerr) = match &vault {
-                                    Some(_) if held.is_some() => (None, held),
+                                    Some(_) if held.is_some() => (None, held.as_ref().map(|h| h.text.clone())),
                                     Some(v) => match v.add(&r.path, &r.detections) {
                                         Ok(e) => (Some(e.id), None),
                                         Err(e) => (None, Some(e.to_string())),
@@ -579,6 +608,7 @@ impl Monitor {
                                     detections: r.detections,
                                     quarantine_id: qid,
                                     quarantine_error: qerr,
+                                    held: held.map(|h| h.kind),
                                 });
                             }
                             ScanEvent::Scanned(r) => {
@@ -767,6 +797,21 @@ mod tests {
     fn a_dubious_tool_is_left_to_the_user() {
         let det = |rule: &str, ns: &str| Detection { rule: rule.into(), namespace: ns.into(), description: None, author: None };
         let p = Path::new("absent.exe");
+        let kind = |s: &nguba_privacy::signature::Signature, d: &[Detection]| hold_back_signed(&|_: &Path| s.clone(), p, d).map(|h| h.kind);
+        let signed = nguba_privacy::signature::Signature::Signed { publisher: "AVG".into(), catalog: false };
+        let bad = nguba_privacy::signature::Signature::Invalid { reason: "modifié".into() };
+        let none = nguba_privacy::signature::Signature::Unsigned;
+        let (tool, community, exact) = (det("Outil_Activateur_KMS", "nguba/x.yar"), det("MALPEDIA_Win_Snake_Disk_Auto", "sources/x.yar"), det("Adware_Win64_Neoreklami_Exact", "nguba/y.yar"));
+        // Signé par un éditeur : signalé, mais plus compté comme une menace.
+        assert_eq!(kind(&signed, std::slice::from_ref(&tool)), Some(HeldKind::LikelyFalse));
+        assert_eq!(kind(&signed, std::slice::from_ref(&community)), Some(HeldKind::LikelyFalse));
+        for s in [&none, &bad] {
+            assert_eq!(kind(s, std::slice::from_ref(&tool)), Some(HeldKind::Review));
+            assert_eq!(kind(s, std::slice::from_ref(&community)), None);
+            assert_eq!(kind(s, &[tool.clone(), community.clone()]), None);
+        }
+        // Une règle précise de NGUBA l'emporte, même sur un fichier signé.
+        assert_eq!(kind(&signed, &[community, exact]), None);
         assert!(hold_back(p, &[det("Outil_Activateur_KMS", "nguba/outil_activateur_kms.yar")]).is_some());
         // Un vrai virus reconnu en plus : quarantaine normale.
         assert!(hold_back(p, &[det("Outil_Activateur_KMS", "x"), det("Adware_Win64_Neoreklami_Exact", "y")]).is_none());

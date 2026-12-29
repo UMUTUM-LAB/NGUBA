@@ -317,6 +317,10 @@ fn outcome(ev: &Value) -> &'static str {
         "quarantaine"
     } else if has(&|t| t == nguba_monitor::ALLOWED_ACTION) {
         "autorisé par l'utilisateur"
+    } else if ev["held"] == "likely_false" {
+        "fausse alerte probable"
+    } else if ev["held"] == "review" {
+        "à vérifier"
     } else if ev["quarantine_error"].is_string() {
         "quarantaine impossible"
     } else if has(&|t| t.contains("arrêté") && !t.contains("non arrêté")) {
