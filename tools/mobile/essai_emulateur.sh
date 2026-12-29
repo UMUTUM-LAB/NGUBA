@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Essai de bout en bout sur un émulateur ou un téléphone branché (adb).
-# Usage : essai_emulateur.sh APP_DEBUG.apk LEURRE.apk [DOSSIER_CAPTURES] [NGUBA_SMS.apk] [BANQUE.apk]
+# Usage : essai_emulateur.sh APP_DEBUG.apk LEURRE.apk [DOSSIER_CAPTURES] [NGUBA_SMS.apk] [BANQUE.apk] [NGUBA_SUIVANTE.apk]
 set -euo pipefail
 P=com.umutumlab.nguba
 CAP=${3:-/tmp/captures}; mkdir -p "$CAP"
@@ -576,6 +576,39 @@ attendre 30 verrou.txt 'vieillir : .*"oubliPret":true' "un jour plus tard"
 nguba --es essai_verrou oublier
 attendre 30 verrou.txt 'oublier : .*"actif":false' "verrou enlevé après un code oublié"
 nguba --es vue accueil
+
+# 15. Mise à jour : fichier abîmé refusé, bon fichier contrôlé, installé par l'écran d'Android, données gardées.
+if [ -n "${6:-}" ]; then
+  adb push "$6" /data/local/tmp/suivante.apk >/dev/null
+  adb shell "run-as $P cp /data/local/tmp/suivante.apk files/essai-maj.apk && rm /data/local/tmp/suivante.apk"
+  # Vraie APK publiée : le début est déjà sur le téléphone, la suite vient de GitHub.
+  PUBLIEE=https://github.com/UMUTUM-LAB/NGUBA/releases/download/1.1.0/Nguba-1.1.0-armv7.apk
+  if curl -fsSL --retry 3 -o /tmp/publiee.apk "$PUBLIEE"; then
+    head -c 5000000 /tmp/publiee.apk > /tmp/debut; adb push /tmp/debut /data/local/tmp/debut >/dev/null
+    adb shell "run-as $P cp /data/local/tmp/debut cache/nguba-nouvelle.partiel"
+    nguba --es essai_version "$PUBLIEE" --es sha "$(sha256sum /tmp/publiee.apk | cut -c1-64)" --es taille "$(stat -c %s /tmp/publiee.apk)"
+    attendre 180 version.txt "repris=true exact=true" "téléchargement repris depuis GitHub, fichier exact"
+  else note "Téléchargement réel non essayé : GitHub ne répond pas à l'essai"; fi
+  nguba --es essai_version "$(printf 'a%.0s' $(seq 64))"
+  attendre 60 version.txt '"prete":false.*Il a été effacé' "nouvelle version à l'empreinte fausse refusée"
+  nguba --es essai_version "$(sha256sum "$6" | cut -c1-64)"
+  attendre 60 version.txt '"version":"9.9.9".*"prete":true' "nouvelle version contrôlée et prête"
+  nguba --es vue accueil; capture 14-version
+  adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
+  JOURNAL=$(lire journal.json | wc -c)
+  nguba --es essai_version installer
+  version_installee() { adb shell dumpsys package $P | sed -n 's/^ *versionName=//p' | head -1 | tr -d '\r'; }
+  for _ in $(seq 25); do
+    toucher "Update" || toucher "Install" || toucher "Mettre à jour" || toucher "Installer" || true
+    sleep 3
+    [ "$(version_installee)" != 9.9.9 ] || break
+  done
+  if [ "$(version_installee)" != 9.9.9 ]; then ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : nouvelle version non installée"; fi
+  [ "$(lire journal.json | wc -c)" -ge "$JOURNAL" ] || rate "ÉCHEC : journal perdu pendant la mise à jour"
+  note "OK : nouvelle version installée par Android, données gardées"
+  sleep 3; nguba; sleep 5
+  [ -z "$(adb shell run-as $P ls cache | grep nguba-nouvelle)" ] || rate "ÉCHEC : fichier de mise à jour non effacé"
+fi
 
 # Aucune application du système ne doit être signalée.
 lire applications.json > /tmp/applications.json

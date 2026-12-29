@@ -166,6 +166,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .cote > .btn.retirer { flex: none; min-height: 40px; padding: 6px 14px; font-size: 14.5px; color: var(--bad); }
 .verrou { text-align: center; }
 .verrou .vignette { margin: 0 auto 10px; }
+progress { width: 100%; height: 8px; margin: 10px 0 4px; accent-color: var(--accent-2); }
 .refus { color: var(--bad); }
 .refus:empty { display: none; }
 .champs > * { width: 100%; }

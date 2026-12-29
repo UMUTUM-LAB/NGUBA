@@ -11,6 +11,8 @@ plugins {
 // Même numéro de version que le noyau Rust.
 val version = Regex("""(?m)^version = "(\d+)\.(\d+)\.(\d+)"""")
     .find(rootDir.resolve("../Cargo.toml").readText())!!.groupValues.drop(1).map { it.toInt() }
+    // `-PversionEssai` : une version plus récente, pour essayer la mise à jour sur émulateur.
+    .let { if (project.hasProperty("versionEssai")) listOf(9, 9, 9) else it }
 
 android {
     namespace = "com.umutumlab.nguba"

@@ -12,7 +12,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
-/** Applications remises à l'installateur d'Android : « Nguba SMS », joint à Nguba, et l'APK que l'utilisateur vient de vérifier. */
+/** Applications remises à l'installateur d'Android : « Nguba SMS », joint à Nguba, l'APK que l'utilisateur vient de vérifier, et la nouvelle version de Nguba. */
 class ModuleJoint : ContentProvider() {
     override fun onCreate() = true
 
@@ -33,11 +33,12 @@ class ModuleJoint : ContentProvider() {
     companion object {
         private const val NOM = "nguba-sms.apk"
         private const val VERIFIEE = "apk-verifiee.apk"
+        private const val NOUVELLE = "nguba-nouvelle.apk"
         private const val TYPE = "application/vnd.android.package-archive"
         private fun adresse(nom: String) = Uri.parse("content://com.umutumlab.nguba.module/$nom")
 
-        /** Jamais un autre fichier que ces deux-là. */
-        private fun fichier(c: Context, u: Uri) = File(c.cacheDir, listOf(NOM, VERIFIEE).firstOrNull { adresse(it) == u } ?: throw FileNotFoundException())
+        /** Jamais un autre fichier que ces trois-là. */
+        private fun fichier(c: Context, u: Uri) = File(c.cacheDir, listOf(NOM, VERIFIEE, NOUVELLE).firstOrNull { adresse(it) == u } ?: throw FileNotFoundException())
 
         /** Copie de la dernière APK vérifiée par l'utilisateur. */
         fun verifiee(c: Context) = File(c.cacheDir, VERIFIEE)
@@ -49,6 +50,10 @@ class ModuleJoint : ContentProvider() {
         }
 
         fun installerVerifiee(c: Context) = demande(c, VERIFIEE)
+
+        /** Nouvelle version de Nguba, contrôlée par [NouvelleVersion]. */
+        fun nouvelle(c: Context) = File(c.cacheDir, NOUVELLE)
+        fun installerNouvelle(c: Context) = demande(c, NOUVELLE)
 
         private fun demande(c: Context, nom: String): Intent {
             val i = Intent(Intent.ACTION_VIEW).setDataAndType(adresse(nom), TYPE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

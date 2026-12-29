@@ -122,6 +122,7 @@ class MainActivity : Activity() {
         proteger()
         Mots.ecran(true)
         Coffre.revenir()
+        NouvelleVersion.regarder()
     }
 
     override fun onStop() {
@@ -172,6 +173,9 @@ class MainActivity : Activity() {
                 File(filesDir, "rapport.txt").writeText(r.fold({ "rapport écrit" }, { "erreur $it" }))
             }
             i.getStringExtra("essai_verrou")?.let { e -> appels.execute { File(filesDir, "verrou.txt").writeText(runCatching { essaiVerrou(e) }.getOrElse { "erreur ${it.message}" }) } }
+            i.getStringExtra("essai_version")?.let { e -> appels.execute {
+                File(filesDir, "version.txt").writeText(runCatching { NgubaApp.noyau(); if (e.startsWith("https:")) return@runCatching NouvelleVersion.essaiReseau(e, i.getStringExtra("sha")!!, i.getStringExtra("taille")!!.toLong()); if (e == "installer") runOnUiThread { startActivity(NouvelleVersion.installer(this)) } else NouvelleVersion.essai(e); "$e ${NouvelleVersion.etat()}" }.getOrElse { "erreur $it" })
+            } }
             if (i.getBooleanExtra("essai_module", false)) startActivity(ModuleJoint.installer(this))
             if (i.getBooleanExtra("essai_mots", false)) appels.execute { File(filesDir, "mots.txt").writeText(runCatching { essaiMots() }.getOrElse { "erreur $it" }) }
             if (i.getBooleanExtra("essai_mots_liste", false)) appels.execute { File(filesDir, "mots-liste.txt").writeText(runCatching { Noyau.motsListe() }.getOrElse { "erreur $it" }) }
@@ -636,6 +640,12 @@ class MainActivity : Activity() {
             "desinstaller" -> runOnUiThread { runCatching { startActivity(Analyse.intentionDesinstaller(paquet())) } }
             "reglagesApplication" -> runOnUiThread { ouvrir(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, paquet()) }
             "majSignatures" -> return MisesAJour.chercher()
+            "versionChercher" -> { NgubaApp.noyau(); return NouvelleVersion.chercher() }
+            "versionTelecharger" -> NouvelleVersion.telecharger()
+            "versionInstaller" -> {
+                val i = NouvelleVersion.installer(this)
+                runOnUiThread { runCatching { startActivity(i) }.onFailure { envoyer("bulle", "Android n'a pas ouvert l'installation") } }
+            }
             "choisirFichier" -> runOnUiThread { choisir("*/*", CHOISIR) }
             "quarantaine" -> { NgubaApp.noyau(); return Noyau.liste(Noyau.quarantaineListe()) }
             "isoler" -> return Analyse.isoler(a.getString("chemin"), a.getString("motif"))
@@ -764,7 +774,7 @@ class MainActivity : Activity() {
             .put("avancement", Analyse.avancement())
             .put("derniereAnalyse", Memoire.derniereAnalyse.ifEmpty { null }?.takeUnless { Verrou.ferme }?.let(::JSONObject) ?: JSONObject.NULL)
             .put("alertes", if (Verrou.ferme) 0 else Analyse.alertes()).put("alertesFichiers", if (Verrou.ferme) 0 else Memoire.fichiersSignales().length())
-            .put("derniereMaj", Memoire.derniereMaj).put("nouvelleVersion", nouvelleVersion())
+            .put("derniereMaj", Memoire.derniereMaj).put("nouvelleVersion", if (Verrou.ferme) JSONObject.NULL else NouvelleVersion.etat())
             .put("coffreOuvert", Coffre.ouvert).put("motsOuverts", Mots.ouvert).put("alarme", AlarmeService.etat).put("gardeActive", GardeService.active).put("reseauActif", GardeReseau.active)
             .put("visite", Memoire.visite || Memoire.derniereAnalyse.isNotEmpty()).put("accueil", Memoire.accueil)
             .put("langue", Langue.active).put("theme", theme()).put("echelle", echelle).put("leger", leger)
@@ -786,13 +796,6 @@ class MainActivity : Activity() {
             val p = presentes[it.getString("package")]
             it.put("confiance", it.getString("package") in confiance).put("installee", p?.firstInstallTime ?: 0).put("maj", p?.lastUpdateTime ?: 0)
         })
-    }
-
-    /** L'avis reste jusqu'à ce que cette version, ou une plus récente, soit installée. */
-    private fun nouvelleVersion(): Any {
-        val avis = Memoire.nouvelleVersion.ifEmpty { return JSONObject.NULL }.let(::JSONObject)
-        fun rang(v: String) = v.split('.').fold(0) { n, x -> n * 1000 + (x.toIntOrNull() ?: 0) }
-        return if (rang(avis.getString("version")) > rang(packageManager.getPackageInfo(packageName, 0).versionName ?: "")) avis else JSONObject.NULL
     }
 
     private fun icone(paquet: String): String? {

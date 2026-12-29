@@ -3845,3 +3845,51 @@ F Ce code est trop facile à deviner
 A This code is too easy to guess
 F verrou illisible
 A The lock data is unreadable
+
+F Nguba {1} est prête
+A Nguba {1} is ready
+F Téléchargement de Nguba {1}
+A Downloading Nguba {1}
+F Téléchargement
+A Download
+F Installer
+A Install
+F Télécharger ({1})
+A Download ({1})
+F Android vous demandera votre accord. Vos réglages, votre coffre et vos mots de passe sont gardés.
+A Android will ask for your permission. Your settings, vault and passwords are kept.
+F {1} sur {2}
+A {1} of {2}
+F Vous avez la dernière version
+A You have the latest version
+F Recherche impossible :
+A Search failed: 
+F Chercher une nouvelle version
+A Check for a new version
+F Les listes de menaces, et les nouvelles versions de Nguba par Wi-Fi
+A The threat lists, and new versions of Nguba over Wi-Fi
+F Version de Nguba
+A Nguba version
+F Version {1}
+A Version {1}
+F Tout est analysé sur ce téléphone : aucune application, aucun fichier et aucun résultat n'est envoyé. Nguba se connecte seulement pour télécharger les listes de menaces et ses nouvelles versions, et tester votre réseau. Sa protection réseau transmet les questions de vos applications aux serveurs de noms de votre réseau, comme sans elle.
+A Everything is analyzed on this phone: no app, no file and no result is sent. Nguba only connects to download the threat lists and its own new versions, and to test your network. Its network protection passes your apps' questions to your network's name servers, as they would go without it.
+F Les listes de menaces se mettent à jour toutes seules, une fois par jour. Nguba cherche aussi ses nouvelles versions : par Wi-Fi, elle les télécharge et vous prévient ; avec un forfait limité, elle attend votre accord. Touchez « Installer », puis confirmez dans Android : vos réglages, votre coffre et vos mots de passe restent.
+A The threat lists update by themselves, once a day. Nguba also looks for its own new versions: over Wi-Fi, it downloads them and tells you; on a limited data plan, it waits for your permission. Tap “Install”, then confirm in Android: your settings, vault and passwords stay.
+F Nguba {1} téléchargée et contrôlée
+A Nguba {1} downloaded and checked
+F Touchez pour l'installer. Vos réglages, votre coffre et vos mots de passe sont gardés.
+A Tap to install it. Your settings, vault and passwords are kept.
+F Le téléchargement s'est arrêté. Il reprendra où il en était.
+A The download stopped. It will resume where it left off.
+F Il n'y a plus assez de place sur le téléphone
+A There is not enough space left on the phone
+- Range
+F fichier incomplet
+A incomplete file
+F Le fichier n'est plus là : téléchargez-le de nouveau
+A The file is no longer there: download it again
+F Le fichier reçu n'est pas celui de Nguba. Il a été effacé.
+A The file received is not Nguba's. It was erased.
+- Essai.
+- repris={1} exact={2}

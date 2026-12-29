@@ -37,6 +37,13 @@ jobs:
         run: ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" tools/mobile/build_native.sh
       - name: APK
         run: gradle -p android :app:assembleDebug :app:assembleRelease :sms:assembleDebug :sms:assembleRelease :leurre:assembleDebug :banque:assembleDebug :app:lintDebug :sms:lintDebug
+      - name: Version suivante, pour essayer la mise à jour
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk /tmp/app-debug.apk
+          gradle -p android -PversionEssai :app:assembleDebug
+          mkdir -p android/suivante/build/outputs/apk/debug
+          cp android/app/build/outputs/apk/debug/app-debug.apk android/suivante/build/outputs/apk/debug/suivante-debug.apk
+          cp /tmp/app-debug.apk android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: apk
@@ -68,7 +75,7 @@ jobs:
           ram-size: 3072M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
-          script: tools/mobile/essai_emulateur.sh apk/app/build/outputs/apk/debug/app-debug.apk apk/leurre/build/outputs/apk/debug/leurre-debug.apk captures apk/sms/build/outputs/apk/debug/sms-debug.apk apk/banque/build/outputs/apk/debug/banque-debug.apk
+          script: tools/mobile/essai_emulateur.sh apk/app/build/outputs/apk/debug/app-debug.apk apk/leurre/build/outputs/apk/debug/leurre-debug.apk captures apk/sms/build/outputs/apk/debug/sms-debug.apk apk/banque/build/outputs/apk/debug/banque-debug.apk apk/suivante/build/outputs/apk/debug/suivante-debug.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
