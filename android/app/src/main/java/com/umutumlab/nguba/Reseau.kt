@@ -255,18 +255,30 @@ object Reseau {
             if (n == vu) return
             vu = n
             // Le temps que le réseau soit vérifié par Android.
-            h?.postDelayed(::verifierLiaison, 4000)
+            h?.postDelayed({ verifierLiaison(4) }, 4000)
         }
         override fun onLinkPropertiesChanged(n: Network, l: LinkProperties) = GardeReseau.appliquer(ctx)
         override fun onLost(n: Network) { if (n == vu) vu = null }
     }
 
     /** Prévient quand le téléphone rejoint un réseau peu sûr. */
-    private fun verifierLiaison() {
+    private fun verifierLiaison(essais: Int) {
+        val l = liaison()
+        val wifi = l.getString("transport") == "wifi"
+        // Juste après la connexion, Android ne donne pas toujours la protection du Wi-Fi : on redemande.
+        if (essais > 0 && vu != null && (l.getString("transport").isEmpty() || wifi && l.isNull("security") && Build.VERSION.SDK_INT >= 31)) {
+            h?.postDelayed({ verifierLiaison(essais - 1) }, 5000)
+            return
+        }
+        // Un Wi-Fi sans mot de passe est signalé sans attendre le test, qui peut durer.
+        signalerLiaison()
+        // Seuls les Wi-Fi sont testés d'office ; une panne d'Internet n'est pas une alerte.
+        if (wifi && runCatching { tester() }.isSuccess) signalerLiaison()
+    }
+
+    private fun signalerLiaison() {
         try {
             NgubaApp.noyau()
-            // Seuls les Wi-Fi sont testés d'office ; une panne d'Internet n'est pas une alerte.
-            if (cm.getNetworkCapabilities(reseauReel())?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) runCatching { tester() }
             val v = Noyau.objet(Noyau.liaison(liaison().toString()))
             if (v.getString("level") !in setOf("attention", "danger")) return
             val titre = v.getString("title")
