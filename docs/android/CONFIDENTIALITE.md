@@ -13,7 +13,7 @@ Nguba travaille sur votre téléphone. Il n'y a ni compte, ni publicité, ni mes
 | Connexion | Quand | Ce qui est envoyé | Vers |
 |---|---|---|---|
 | Listes de menaces, avis et fichier de nouvelle version | une fois par jour, à l'ouverture de Nguba (au plus toutes les 6 heures), ou à votre demande | une demande de téléchargement | GitHub |
-| Essai du réseau | quand vous rejoignez un Wi-Fi, ou à votre demande | une connexion sans contenu personnel | GitHub et Google |
+| Essai du réseau | quand vous rejoignez un Wi-Fi, une seconde fois s'il paraît piégé, ou à votre demande | une connexion sans contenu personnel | GitHub et Google |
 | Questions de noms de sites | si vous activez la protection réseau | les noms demandés par vos applications, comme sans Nguba | les serveurs de noms de votre réseau |
 | SMS de SOS | quand vous touchez « SOS » | votre message et, si vous l'avez choisi, votre position | les proches que vous avez choisis |
 | Réponse au mot secret | quand un SMS contient votre mot secret | la position et la batterie du téléphone | le numéro qui a envoyé ce SMS |
@@ -24,6 +24,7 @@ Comme pour tout site visité, GitHub et Google voient l'adresse Internet de votr
 
 - Les résultats des analyses, les 300 dernières lignes du journal et vos réglages.
 - Les serveurs contactés par chaque application, sur 7 jours, et les totaux par jour, sur 30 jours, si la protection réseau est active. Vous pouvez les effacer.
+- Les habitudes réseau de chaque application, sur 30 jours : sites contactés et heures des 16 derniers contacts sans être à l'écran. Elles s'effacent avec l'historique du réseau, ou en désactivant cet apprentissage.
 - Les utilisations de la caméra et du micro relevées.
 - Le coffre et les mots de passe, chiffrés par votre mot de passe. Personne ne peut les ouvrir sans lui, l'éditeur compris.
 - Si vous activez le verrou de Nguba, de quoi vérifier votre code, jamais le code lui-même. L'empreinte est vérifiée par Android : Nguba ne la voit pas.

@@ -3893,3 +3893,97 @@ F Le fichier reçu n'est pas celui de Nguba. Il a été effacé.
 A The file received is not Nguba's. It was erased.
 - Essai.
 - repris={1} exact={2}
+F Wi-Fi piégé : Internet coupé
+A Trapped Wi-Fi: Internet cut off
+F Quittez ce Wi-Fi ou passez aux données mobiles : Internet reviendra tout seul. Les appels et les SMS marchent toujours.
+A Leave this Wi-Fi or switch to mobile data: the Internet will come back by itself. Calls and text messages still work.
+F Changer de Wi-Fi
+A Change Wi-Fi
+F Rester sur ce Wi-Fi
+A Stay on this Wi-Fi
+F Je connais ce réseau : rétablir
+A I know this network: restore
+F Couper Internet sur un Wi-Fi piégé
+A Cut the Internet on a trapped Wi-Fi
+F Nguba coupe tout de suite, puis vous demande quoi faire. À désactiver si votre travail ou votre école contrôle les connexions
+A Nguba cuts it right away, then asks you what to do. Turn this off if your work or school inspects connections
+F Apprendre les habitudes des applications
+A Learn the apps' habits
+F Prévient si une application se met à contacter un site inhabituel à intervalles réguliers. Tout reste dans le téléphone
+A Warns you if an app starts contacting an unusual site at regular intervals. Everything stays on the phone
+F Nguba voit le nom des serveurs, jamais le contenu échangé. Une application qui utilise directement une adresse chiffrée ou son propre annuaire de noms peut lui échapper, et un espion tout récent n'est pas encore dans la liste. Le test du Wi-Fi prend quelques secondes : des connexions peuvent passer avant la coupure.
+A Nguba sees the names of servers, never the content exchanged. An app that directly uses an encrypted address or its own name directory can escape it, and a brand-new spy is not on the list yet. The Wi-Fi test takes a few seconds: some connections may go through before the cut-off.
+F Assistant d'intelligence artificielle
+A Artificial intelligence assistant
+F Ses habitudes
+A Its habits
+F Ce que vous lui écrivez part chez son éditeur. Ne lui confiez ni mot de passe, ni code, ni document privé.
+A What you write to it goes to its publisher. Do not give it any password, code or private document.
+F Nguba apprend encore : {1} au moins avant de reconnaître ce qui est inhabituel.
+A Nguba is still learning: at least {1} before it can tell what is unusual.
+F jour
+A day
+F jours
+A days
+F {1} en deux semaines.
+A {1} in two weeks.
+F nouveau site
+A new site
+F nouveaux sites
+A new sites
+F Aucun nouveau site en deux semaines.
+A No new site in two weeks.
+F Envoyé hors de l'écran en 24 heures : {1}.
+A Sent while off screen in 24 hours: {1}.
+F Nouveau
+A New
+F Internet est coupé à cause d'un Wi-Fi piégé
+A The Internet is cut off because of a trapped Wi-Fi
+F Quelqu'un ouvre ou détourne vos connexions sur ce Wi-Fi. Changez de Wi-Fi ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l'école, ce contrôle peut être voulu : demandez, puis touchez « Rester sur ce Wi-Fi ». La coupure automatique se désactive dans « Réseau ».
+A Someone is opening or diverting your connections on this Wi-Fi. Change Wi-Fi or switch to mobile data: the Internet comes back by itself. At work or at school, this inspection may be intended: ask, then tap “Stay on this Wi-Fi”. The automatic cut-off can be turned off in “Network”.
+F Une application « se connecte à intervalles réguliers »
+A An app “connects at regular intervals”
+F La météo et les messageries le font aussi. Nguba prévient quand un autre signe s'ajoute : un site que l'application ne contactait pas avant, ou des droits qui permettent de vous surveiller. Si vous la connaissez, ouvrez sa fiche et faites-lui confiance. Sinon, désinstallez-la.
+A Weather and messaging apps do it too. Nguba warns you when another sign is added: a site the app did not contact before, or permissions that make it possible to monitor you. If you know the app, open its page and trust it. If not, uninstall it.
+F Les résultats des analyses, le journal, vos réglages, et les serveurs contactés sur 7 jours si la protection réseau est en marche. Pour les habitudes des applications, les sites contactés et leurs dernières heures, sur 30 jours.
+A Scan results, the journal, your settings, and the servers contacted over 7 days if network protection is on. For the apps' habits, the sites contacted and their latest times, over 30 days.
+F Quittez ce Wi-Fi, ou touchez pour choisir quoi faire.
+A Leave this Wi-Fi, or tap to choose what to do.
+F Vous restez sur un Wi-Fi piégé
+A You are staying on a trapped Wi-Fi
+F Évitez la banque, le mobile money et tout mot de passe.
+A Avoid banking, mobile money and any password.
+F Vous l'avez demandé.
+A You asked for it.
+F Vous avez quitté le Wi-Fi piégé.
+A You left the trapped Wi-Fi.
+F La protection réseau a été arrêtée.
+A Network protection was stopped.
+F La coupure automatique a été désactivée.
+A The automatic cut-off was turned off.
+F Ce réseau ne paraît plus piégé.
+A This network no longer looks trapped.
+F La surveillance a été arrêtée.
+A Monitoring was stopped.
+F {1} min
+A {1} min
+F Nguba l'a jugée dangereuse ou suspecte : désinstallez-la.
+A Nguba judged it dangerous or suspicious: uninstall it.
+F Elle ne contactait pas ce site avant. Une mise à jour peut l'expliquer, un espion aussi.
+A It did not contact this site before. An update can explain it, so can a spy.
+F Elle vient d'ailleurs que d'un magasin et a des droits qui permettent de vous surveiller. Si vous ne la connaissez pas, désinstallez-la.
+A It comes from outside an app store and has permissions that make it possible to monitor you. If you do not know it, uninstall it.
+F Vers {1}, toutes les {2} environ, sans être à l'écran.{3}
+A To {1}, about every {2}, while off screen.{3}
+F {1} se connecte à intervalles réguliers
+A {1} connects at regular intervals
+F Vers {1}, qu'elle ne contactait pas avant. Une mise à jour ou une nouvelle fonction peut l'expliquer.
+A To {1}, which it did not contact before. An update or a new feature can explain it.
+F {1} contacte un nouveau site
+A {1} contacts a new site
+F * se connecte à intervalles réguliers
+A * connects at regular intervals
+F * contacte un nouveau site
+A * contacts a new site
+- habitude {1} {2} {3}
+- gardé

@@ -55,7 +55,7 @@ pub struct Verdict {
     pub packages: Vec<String>,
 }
 
-fn verdict(level: &'static str, title: String, detail: &str, who: &[&Actor]) -> Verdict {
+pub(crate) fn verdict(level: &'static str, title: String, detail: &str, who: &[&Actor]) -> Verdict {
     Verdict { level, notify: level != "info", title, detail: detail.into(), packages: who.iter().map(|a| a.package.clone()).collect() }
 }
 

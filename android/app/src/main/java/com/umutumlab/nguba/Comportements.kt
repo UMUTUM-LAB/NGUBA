@@ -196,6 +196,18 @@ object Comportements {
         return devant?.first to services.map { it.first }.toSet()
     }
 
+    @Volatile private var ecran: Pair<Long, String?> = 0L to null
+
+    /** Application à l'écran, relue au plus toutes les 30 secondes ; `null` si Android ne le dit pas. */
+    fun devant(): String? {
+        val maintenant = System.currentTimeMillis()
+        if (maintenant - ecran.first !in 0..30_000) ecran = maintenant to runCatching { actives().first }.getOrNull()
+        return ecran.second
+    }
+
+    /** Octets envoyés par [paquet] hors de l'écran en 24 heures ; `null` sans l'accès aux données d'utilisation. */
+    fun envoye(paquet: String): Long? = if (accesUtilisation()) envois()[paquet] ?: 0 else null
+
     fun acteur(paquet: String): JSONObject {
         val a = runCatching { pm.getApplicationInfo(paquet, 0) }.getOrNull()
         val r = Memoire.rapport(paquet)?.optJSONObject("rapport")

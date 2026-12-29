@@ -13,6 +13,7 @@ pub mod behavior;
 pub mod calls;
 pub mod device;
 pub mod guard;
+pub mod habits;
 pub mod indicators;
 #[cfg(target_os = "android")]
 mod jni_api;
