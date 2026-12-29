@@ -3,6 +3,15 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
+## 1.4.0 — 29/12/2026 — Détection par apprentissage entraînée sur la totalité des données (PC)
+
+- **Modèle EMBER2024 réentraîné sur la totalité du jeu**, doublons retirés : 2 299 221 programmes Windows uniques au lieu de 1 226 909 lignes tirées au hasard (chaque programme figurait deux fois dans les archives publiques). 2 739 arbres au lieu de 1 000.
+  - Sur tout le test sans doublons (539 809 programmes jamais vus), à 1 fausse alerte pour 1 000 programmes sains : Win32 86,4 % → 90,6 %, Win64 92,6 % → 93,5 %, .NET 88,9 % → 90,2 %, malwares passés inaperçus des antivirus (« challenge set ») 36,8 % → 41,4 %.
+  - À 1 pour 10 000 : Win32 74,0 % → 80,6 %, Win64 83,8 % → 84,9 %, .NET 71,2 % → 73,6 % ; recul sur le « challenge set », 30,8 % → 28,5 %.
+- **Modèle SOREL-20M réentraîné sur la totalité de l'apprentissage** : 12 699 013 programmes au lieu de 1 247 028. Sur tout le test officiel (4 195 063 programmes) : 94,9 % → 95,3 % à 0,1 % de fausses alertes, 89,0 % → 91,2 % à 0,01 %.
+- Programmes sains de contrôle : 0 sur 2 435 jugé suspect par l'un ou l'autre modèle. Le calcul en Rust donne les mêmes probabilités que LightGBM (écart inférieur à 1e-9).
+- Les deux modèles pèsent ensemble environ 34 Mo compressés (5,8 Mo avant) ; l'analyse d'un programme prend environ 1 ms de plus. Comme avant, l'apprentissage ajoute au plus 30 points au score de risque et ne décide jamais seul.
+
 ## 1.3.0 — 29/12/2026 — Nguba pour Android se met à jour elle-même
 
 ### Android
