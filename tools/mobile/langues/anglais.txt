@@ -3892,3 +3892,4 @@ A The file is no longer there: download it again
 F Le fichier reçu n'est pas celui de Nguba. Il a été effacé.
 A The file received is not Nguba's. It was erased.
 - Essai.
+- repris={1} exact={2}
