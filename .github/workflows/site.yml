@@ -5,9 +5,9 @@ name: Page web
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "docs/manuel-*.md", "docs/images/**", ".github/workflows/site.yml"]
   pull_request:
-    paths: ["site/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "docs/manuel-*.md", "docs/images/**", ".github/workflows/site.yml"]
   # Les fichiers sont ajoutés à une version par ces travaux, bien après sa publication.
   workflow_run:
     workflows: ["Windows build", "APK signées dans la version publiée"]
@@ -39,6 +39,10 @@ jobs:
             curl -fsSLI --retry 5 -o /dev/null "$U" && echo "ok $U"
           done
           rm site/versions.mjs
+      - name: Mode d'emploi en pages web
+        run: |
+          node site/manuel.mjs
+          rm site/manuel.mjs
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
