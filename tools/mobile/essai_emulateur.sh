@@ -21,6 +21,7 @@ CAP=${3:-/tmp/captures}; mkdir -p "$CAP"
 note() { echo "$1"; [ -z "${GITHUB_ACTIONS:-}" ] || echo "::notice::$1"; }
 rate() {
   echo "::error::$1"
+  echo "::error::journal : $(lire journal.json | tail -c 900 | tr '\n' ' ')"
   # Dernières lignes utiles, visibles sans télécharger le journal complet.
   adb shell "ps -A | grep -E 'nguba|leurre'; run-as $P ls -l files" 2>&1 | tail -20 | sed 's/^/::error::/' || true
   adb shell appops get $P | tr '\n' ';' | cut -c1-600 | sed 's/^/::error::/' || true
@@ -515,6 +516,8 @@ if [ -n "${5:-}" ]; then
   # Wi-Fi piégé : un vrai faux certificat (site public d'essai) fait couper Internet, l'accord de l'utilisateur le rétablit.
   if ! adb shell dumpsys connectivity | tr -d '\r' | grep "NetworkAgentInfo" | grep -q "WIFI.*VALIDATED"; then note "Wi-Fi piégé non essayé : cet émulateur n'a pas de Wi-Fi vérifié"
   else
+    # Android 8 termine « svc wifi » par une erreur même quand le Wi-Fi a bien changé.
+    wifi() { adb shell svc wifi "$1" || true; }
     piege() { adb shell run-as $P rm -f files/piege.txt; nguba --es essai_piege "$1"; }
     piege self-signed.badssl.com
     attendre 60 piege.txt '"piege":' "test du réseau contre un faux certificat"
@@ -531,15 +534,15 @@ if [ -n "${5:-}" ]; then
       piege self-signed.badssl.com
       attendre 60 piege.txt '"coupe":false' "pas de nouvelle coupure sur un Wi-Fi accepté"
       # Quitter le Wi-Fi oublie l'accord ; le quitter de nouveau lève la coupure.
-      adb shell svc wifi disable; sleep 8; adb shell svc wifi enable
+      wifi disable; sleep 8; wifi enable
       for _ in $(seq 60); do adb shell dumpsys connectivity | grep "NetworkAgentInfo" | grep -q "WIFI.*VALIDATED" && break; sleep 2; done
       sleep 5; piege self-signed.badssl.com
       attendre 60 piege.txt '"coupe":true' "nouvelle coupure après une nouvelle connexion"
-      adb shell svc wifi disable
+      wifi disable
       attendre 30 journal.json "Vous avez quitté le Wi-Fi piégé" "Internet rétabli en quittant le Wi-Fi"
       # Test ordinaire avant de revenir sur le Wi-Fi, avec ou sans données mobiles.
       piege fin; attendre 60 piege.txt "fin\|erreur" "retour au test ordinaire"
-      adb shell svc wifi enable
+      wifi enable
       for _ in $(seq 60); do adb shell dumpsys connectivity | grep "NetworkAgentInfo" | grep -q "WIFI.*VALIDATED" && break; sleep 2; done
       joindre example.net
       [[ "$JOINTS" != *example.net=refusé* ]] || rate "ÉCHEC : Internet n'est pas revenu en quittant le Wi-Fi"

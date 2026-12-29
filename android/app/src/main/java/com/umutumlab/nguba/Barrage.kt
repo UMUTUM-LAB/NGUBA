@@ -50,16 +50,12 @@ object Barrage {
         lever(c, "Vous l'avez demandé.")
     }
 
-    /** Le téléphone passe par [n]. */
-    @Synchronized fun changer(c: Context, n: Network, wifi: Boolean) {
+    /** Le téléphone passe par [n], ou n'a plus de réseau. */
+    @Synchronized fun suivre(c: Context, n: Network?, wifi: Boolean) {
         if (n != accepte) accepte = null
         if (!actif) return
         // Après un redémarrage de Nguba, ce peut être le même Wi-Fi : le test qui suit le dira.
         if (reseau == null && wifi) reseau = n else if (n != reseau) lever(c, "Vous avez quitté le Wi-Fi piégé.")
-    }
-
-    @Synchronized fun perdu(c: Context, n: Network) {
-        if (n == reseau) lever(c, "Vous avez quitté le Wi-Fi piégé.")
     }
 
     /** Une coupure oubliée ressemblerait à une panne : son rappel reste affiché. */

@@ -247,17 +247,20 @@ object Reseau {
     /** Sites du test, remplacés dans la version d'essai seulement. */
     @Volatile var sitesEssai: List<String>? = null
 
+    private val essaiEnCours = Any()
+
     /** Teste le réseau, et coupe Internet si deux tests de suite le trouvent piégé. */
-    fun testerEtProteger(): JSONObject {
+    fun testerEtProteger(): JSONObject = synchronized(essaiEnCours) {
+        // Un seul test à la fois : la fin d'un ancien test ne doit pas lever une coupure toute fraîche.
         val n = reseauReel()
         val v = tester()
         if (!v.getBoolean("piege")) {
             Barrage.lever(ctx, "Ce réseau ne paraît plus piégé.")
-            return v
+            return@synchronized v
         }
-        if (n == null || n != reseauReel() || cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return v
-        val w = runCatching(::tester).getOrNull() ?: return v
-        return if (w.getBoolean("piege") && n == reseauReel()) w.put("coupe", Barrage.poser(ctx, n, w.getString("title"), w.getString("detail"))) else w
+        if (n == null || n != reseauReel() || cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return@synchronized v
+        val w = runCatching(::tester).getOrNull() ?: return@synchronized v
+        if (w.getBoolean("piege") && n == reseauReel()) w.put("coupe", Barrage.poser(ctx, n, w.getString("title"), w.getString("detail"))) else w
     }
 
     /** Protection du Wi-Fi : Android ne la donne sans la position que depuis la version 12. */
@@ -282,15 +285,26 @@ object Reseau {
         override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) {
             if (n == vu) return
             vu = n
-            Barrage.changer(ctx, n, c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+            suivreBarrage()
             // Le temps que le réseau soit vérifié par Android.
             h?.postDelayed({ verifierLiaison(4) }, 4000)
         }
         override fun onLinkPropertiesChanged(n: Network, l: LinkProperties) = GardeReseau.appliquer(ctx)
         override fun onLost(n: Network) {
             if (n == vu) vu = null
-            Barrage.perdu(ctx, n)
+            suivreBarrage()
         }
+    }
+
+    /**
+     * Quand un tunnel VPN en remplace un autre, Android annonce un instant un faux changement
+     * de réseau : on regarde un peu plus tard par où passe vraiment le téléphone.
+     */
+    private fun suivreBarrage() {
+        h?.postDelayed({
+            val n = reseauReel()
+            Barrage.suivre(ctx, n, n?.let(cm::getNetworkCapabilities)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
+        }, 1500)
     }
 
     /** Prévient quand le téléphone rejoint un réseau peu sûr. */
