@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour ordinateur : mode d'emploi"
-subtitle: "Version 1.2.0 pour Windows"
+subtitle: "Version 1.4.0 pour Windows"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---
@@ -163,6 +163,10 @@ En haut, Nguba donne son **avis** en une phrase. En dessous, vous voyez qui a si
 | **Couper d'Internet** | Il reste installé, mais ne peut plus envoyer ni recevoir de données |
 | **C'est mon programme** | Nguba ne l'arrête plus. Choisissez-le seulement si vous le connaissez |
 
+**« À vérifier »** : ce programme n'est signé par personne et ressemble beaucoup à des virus connus, mais Nguba n'en est pas certain. Il le laisse en place et vous laisse décider. Si vous ne l'avez pas installé vous-même, mettez-le en quarantaine.
+
+**« Outil à risque »** : c'est le cas des activateurs pirates de Windows et d'Office, souvent livrés avec un virus. Nguba les signale sans les enlever. Mettez-les en quarantaine, puis lancez une analyse complète.
+
 Nguba demande une confirmation avant chaque action, et refuse d'enlever un fichier de Windows, de Microsoft ou de Nguba.
 
 **Vous ne savez pas quoi choisir ?** Suivez l'avis affiché en haut de la fiche. La quarantaine est le choix le plus prudent, car elle s'annule.
@@ -306,7 +310,7 @@ Elle arrête les lancements typiques d'une attaque : un document Word ou PDF qui
 
 ![Score de risque d'un programme](images/22-score-risque.jpg)
 
-Chaque nouveau programme téléchargé reçoit un **score de 0 à 100**. Chaque point est expliqué (programme non signé, contenu compressé ou caché, fonctions inhabituelles…). Au-delà de 60, vous êtes prévenu. **Analyser un programme** calcule le score de n'importe quel fichier, sans le lancer.
+Chaque nouveau programme téléchargé reçoit un **score de 0 à 100**. Chaque point est expliqué (programme non signé, contenu compressé ou caché, fonctions inhabituelles…). Au-delà de 60, vous êtes prévenu. **Analyser un programme** calcule le score de n'importe quel fichier, sans le lancer. Nguba note aussi les bibliothèques (fichiers DLL) et, à son démarrage, tout ce qui se lance avec Windows.
 
 Deux modèles d'apprentissage donnent aussi leur avis : ils comparent le programme à des millions d'autres, sains ou malveillants. Un score élevé n'est pas une preuve, mais une invitation à la prudence.
 

@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour téléphone : mode d'emploi"
-subtitle: "Version 1.1.0 pour Android"
+subtitle: "Version 1.3.0 pour Android"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---
@@ -219,7 +219,18 @@ L'onglet **Téléphone** note vos réglages de sécurité : verrouillage de l'é
 - **Affichage** : langue, taille du texte, thème, accueil simple.
 - **Diagnostic** : vérifie que Nguba marche bien et prépare un rapport sans données personnelles pour demander de l'aide.
 
-**Mettre à jour** : les listes de menaces se mettent à jour toutes seules, une fois par jour. Pour l'application, téléchargez la nouvelle version sur la [page web](https://umutum-lab.github.io/NGUBA/#telecharger) et installez-la **par-dessus l'ancienne**, sans désinstaller. Vos réglages, votre coffre et vos mots de passe restent. À partir de la version 1.3.0, Nguba téléchargera elle-même ses nouvelles versions et vous n'aurez plus qu'à toucher **Installer**.
+## Mettre Nguba à jour
+
+![Une nouvelle version prête à installer](images/android/version.jpg)
+
+Les listes de menaces se mettent à jour toutes seules, une fois par jour. Depuis la version 1.3.0, Nguba cherche aussi ses propres nouvelles versions :
+
+1. **Par Wi-Fi**, elle télécharge la nouvelle version et vous prévient. Avec un forfait limité, elle attend que vous touchiez **Télécharger**.
+2. Sur l'accueil, touchez **Installer**, puis confirmez dans Android. La première fois, Android peut demander d'autoriser Nguba à installer des applications.
+
+Vos réglages, votre coffre et vos mots de passe restent. Un téléchargement coupé reprend où il en était. Pour chercher tout de suite, ouvrez **Réglages** et touchez **Chercher une nouvelle version**.
+
+**Vous avez encore la 1.1.0 ou une version plus ancienne ?** Téléchargez une dernière fois la nouvelle version sur la [page web](https://umutum-lab.github.io/NGUBA/#telecharger) et installez-la par-dessus l'ancienne, sans désinstaller.
 
 # Questions fréquentes
 
@@ -242,7 +253,7 @@ Envoyez votre mot secret suivi de `position` depuis un autre téléphone, ou ouv
 Oui. Une arnaque ou un virus tout récent peut lui échapper, et son taux de détection sur Android n'a pas encore été mesuré à grande échelle. Gardez votre prudence.
 
 **Qu'est-ce qui sort du téléphone ?**
-Ni vos applications, ni vos fichiers, ni vos messages. Nguba se connecte à GitHub pour ses listes, et à GitHub et Google pour tester votre réseau. Voir le [texte de confidentialité](android/CONFIDENTIALITE.md).
+Ni vos applications, ni vos fichiers, ni vos messages. Nguba se connecte à GitHub pour ses listes et ses nouvelles versions, et à GitHub et Google pour tester votre réseau. Voir le [texte de confidentialité](android/CONFIDENTIALITE.md).
 
 # Assistance
 
