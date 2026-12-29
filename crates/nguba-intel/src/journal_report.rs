@@ -1,9 +1,10 @@
 //! **Rapport du journal**, imprimable, séparé du rapport comportemental.
 //!
-//! Deux rapports, un par onglet du journal :
+//! Trois rapports, un par onglet du journal :
 //! - les alertes de la protection (menaces, rançongiciels, lancements suspects,
 //!   pièges, autoprotection...), avec l'historique des analyses antivirus ;
-//! - les arrêts et redémarrages de l'ordinateur, d'après le journal de Windows.
+//! - les arrêts et redémarrages de l'ordinateur, d'après le journal de Windows ;
+//! - l'historique des analyses antivirus seul.
 
 use crate::behavior_report::{alert_from_event, esc, s, sev_of, t, Alert, CSS, TIME_SCRIPT};
 use serde_json::Value;
@@ -176,14 +177,31 @@ fn scan_section(scans: &[&Value]) -> String {
     b
 }
 
+fn recent_scans<'a>(h: &Header, scans: &'a [Value]) -> Vec<&'a Value> {
+    let since = h.now.saturating_sub(h.days * 86_400);
+    let mut l: Vec<&Value> = scans.iter().filter(|e| number(e, "time") >= since).collect();
+    l.sort_by_key(|e| std::cmp::Reverse(number(e, "time")));
+    l
+}
+
+/// Rapport de l'onglet « Historique des analyses ».
+pub fn render_scans(h: &Header, scans: &[Value]) -> String {
+    let l = recent_scans(h, scans);
+    let cards = [
+        ("Analyses antivirus", l.len()),
+        ("Avec menaces", l.iter().filter(|e| number(e, "threats") > 0).count()),
+        ("Arrêtées avant la fin", l.iter().filter(|e| e["cancelled"] == true).count()),
+    ];
+    page(h, "Journal : historique des analyses", &cards, &scan_section(&l), "Source : journal de Nguba sur cet ordinateur. Rien n'a été envoyé en ligne.")
+}
+
 /// Rapport de l'onglet « Alertes de la protection ». `events` : journal de
 /// Nguba ; `scans` : analyses terminées (`scan_finished`), de toute origine.
 pub fn render_alerts(h: &Header, events: &[Value], scans: &[Value]) -> String {
     let since = h.now.saturating_sub(h.days * 86_400);
     let mut l: Vec<Alert> = events.iter().filter_map(line).filter(|a| a.time >= since).collect();
     l.sort_by_key(|a| std::cmp::Reverse(a.time));
-    let mut scans: Vec<&Value> = scans.iter().filter(|e| number(e, "time") >= since).collect();
-    scans.sort_by_key(|e| std::cmp::Reverse(number(e, "time")));
+    let scans = recent_scans(h, scans);
     let count = |f: &dyn Fn(&Alert) -> bool| l.iter().filter(|a| f(a)).count();
     let cards = [
         ("Événements", l.len()),
@@ -308,6 +326,8 @@ mod tests {
         assert!(h.contains(r"D:\&lt;i&gt;\v.exe") && !h.contains("<i>"));
         assert!(h.contains("mis en quarantaine") && h.contains("fausse alerte probable"));
         assert!(!h.contains("vieille"), "hors période");
+        let only = render_scans(&head(), &scans);
+        assert!(only.contains("<div class=\"k\">Avec menaces</div><div class=\"v\">1</div>") && only.contains("1 min 15") && !only.contains("Alertes de la protection"));
         assert!(h.find("lancée par vous") < h.find("analyse planifiée"), "la plus récente d'abord");
         assert!(render_alerts(&head(), &[], &[]).contains("Aucune analyse enregistrée"));
     }

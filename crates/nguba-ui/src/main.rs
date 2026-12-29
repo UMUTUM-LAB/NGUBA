@@ -13,7 +13,7 @@ mod background;
 mod elevate;
 mod offline;
 mod intel;
-mod scan_history;
+mod manual_scans;
 mod shield;
 use nguba_engine::quarantine::{Contents, Quarantine};
 use nguba_engine::{Engine, ScanEvent};
@@ -112,7 +112,7 @@ fn read_threat_events() -> Vec<serde_json::Value> {
 fn scan_events() -> Vec<serde_json::Value> {
     // Les analyses sont rares : on remonte loin pour couvrir 90 jours.
     let mut v = read_events_tail(&["scan_finished"], usize::MAX, 64 * 1024 * 1024);
-    v.extend(scan_history::list());
+    v.extend(manual_scans::list());
     v.sort_by_key(|e| std::cmp::Reverse(e["time"].as_u64().unwrap_or(0)));
     v
 }
@@ -245,9 +245,19 @@ async fn scan_settings() -> Result<serde_json::Value, String> {
     background(|| {
         let cfg = Config::load_or_default(&data_dir().join("config.json"));
         let mut history = read_events(&["scan_started", "scan_finished"], 20);
-        history.extend(scan_history::list().into_iter().rev().take(20));
+        history.extend(manual_scans::list().into_iter().rev().take(20));
         history.sort_by_key(|e| std::cmp::Reverse(e["time"].as_u64().unwrap_or(0)));
         serde_json::json!({ "schedule": cfg.schedule, "usb_autoscan": cfg.usb_autoscan, "history": history })
+    })
+    .await
+}
+
+/// Historique des analyses des `days` derniers jours, les plus récentes d'abord.
+#[tauri::command]
+async fn scan_history(days: u64) -> Result<Vec<serde_json::Value>, String> {
+    background(move || {
+        let since = nguba_net::now_secs().saturating_sub(days.clamp(1, 90) * 86_400);
+        scan_events().into_iter().filter(|e| e["time"].as_u64().unwrap_or(0) >= since).take(500).collect()
     })
     .await
 }
@@ -351,7 +361,7 @@ async fn scan(
         }
         sum.cancelled = cancel.load(Ordering::Relaxed);
         sum.seconds = start.elapsed().as_secs_f64();
-        if let Err(e) = scan_history::record(&scan_history::entry(kind.as_deref(), &targets, &sum)) {
+        if let Err(e) = manual_scans::record(&manual_scans::entry(kind.as_deref(), &targets, &sum)) {
             eprintln!("historique des analyses non enregistré : {e}");
         }
         sum
@@ -1494,6 +1504,7 @@ fn main() {
             scan_targets,
             scan_settings,
             save_scan_settings,
+            scan_history,
             scan,
             cancel_scan,
             pause_scan,
