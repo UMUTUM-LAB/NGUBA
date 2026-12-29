@@ -29,6 +29,18 @@ object Memoire {
     var pubs: Boolean
         get() = prefs.getBoolean("pubs", false)
         set(v) = prefs.edit().putBoolean("pubs", v).apply()
+    /** Couper Internet quand le Wi-Fi utilisé est piégé (voir [Barrage]). Demande la protection réseau. */
+    var coupureAuto: Boolean
+        get() = prefs.getBoolean("coupureAuto", true)
+        set(v) = prefs.edit().putBoolean("coupureAuto", v).apply()
+    /** Coupure en cours à cause d'un Wi-Fi piégé ; vide : aucune. */
+    var barrage: String
+        get() = prefs.getString("barrage", "")!!
+        set(v) = prefs.edit().putString("barrage", v).apply()
+    /** Apprendre ce que chaque application contacte d'habitude (voir [Habitudes]). */
+    var habitudes: Boolean
+        get() = prefs.getBoolean("habitudes", true)
+        set(v) = prefs.edit().putBoolean("habitudes", v).apply()
     /** Début de la coupure d'urgence ; 0 : Internet marche normalement. */
     var urgence: Long
         get() = prefs.getLong("urgence", 0)
@@ -245,6 +257,10 @@ object Memoire {
     /** Serveurs contactés par application (voir [Reseau]). */
     fun reseauConnu(): JSONObject? = lire("reseau.json")?.let { runCatching { JSONObject(it) }.getOrNull() }
     fun retenirReseau(r: JSONObject) = ecrire("reseau.json", r.toString())
+
+    /** Habitudes réseau par application (voir [Habitudes]). */
+    fun habitudesConnues(): JSONObject = lire("habitudes.json")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+    fun retenirHabitudes(j: JSONObject) = ecrire("habitudes.json", j.toString())
 
     /** Contacts et blocages de chaque jour (voir [Compteurs]). */
     fun joursReseau(): JSONObject = lire("jours.json")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()

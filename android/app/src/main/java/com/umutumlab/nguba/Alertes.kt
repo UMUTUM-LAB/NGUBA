@@ -16,6 +16,7 @@ object Alertes {
     const val GARDE = 1
     const val ALARME = 3
     const val URGENCE = 4
+    const val BARRAGE = 5
     private const val CANAL_GARDE = "garde"
     private const val CANAL_APPELS = "appels"
     /** Trois niveaux, que l'utilisateur peut régler séparément dans Android. */
@@ -55,6 +56,11 @@ object Alertes {
     /** Sans bouton : rétablir Internet se fait dans Nguba, téléphone déverrouillé. */
     fun urgence(c: Context): Notification = base(c, INFOS, "urgence")
         .setContentTitle(Langue.dire("Internet est coupé par Nguba")).setContentText(Langue.dire("Touchez pour suivre les étapes ou rétablir Internet.")).setOngoing(true).build()
+
+    /** Sans bouton, comme [urgence] : le choix se fait dans Nguba. */
+    fun barrage(c: Context): Notification = base(c, DANGER, "reseau")
+        .setContentTitle(Langue.dire("Wi-Fi piégé : Internet coupé")).setContentText(Langue.dire("Quittez ce Wi-Fi, ou touchez pour choisir quoi faire."))
+        .setStyle(Notification.BigTextStyle().bigText(Langue.dire("Quittez ce Wi-Fi, ou touchez pour choisir quoi faire."))).setOnlyAlertOnce(true).setOngoing(true).build()
 
     /** Sans bouton « Arrêter » : il serait utilisable par le voleur sur l'écran verrouillé. */
     fun alarme(c: Context, titre: String, texte: String): Notification = base(c, CANAL_GARDE, "alarme")

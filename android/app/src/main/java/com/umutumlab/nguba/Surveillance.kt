@@ -39,7 +39,7 @@ class GardeService : Service() {
             val remplacement = i.getBooleanExtra(Intent.EXTRA_REPLACING, false)
             when (i.action) {
                 Intent.ACTION_PACKAGE_ADDED -> Analyse.nouvelleApplication(p, remplacement)
-                Intent.ACTION_PACKAGE_REMOVED -> if (!remplacement) { Memoire.oublier(p); Alertes.retirer(c, p) }
+                Intent.ACTION_PACKAGE_REMOVED -> if (!remplacement) { Memoire.oublier(p); Habitudes.oublier(p); Alertes.retirer(c, p) }
             }
             Comportements.revoir()
             if (!remplacement || i.action == Intent.ACTION_PACKAGE_ADDED) releves.execute { runCatching { Historique.relever() } }
@@ -82,6 +82,7 @@ class GardeService : Service() {
         Reseau.surveiller()
         GardeReseau.appliquer(this)
         Urgence.rappeler(this)
+        Barrage.rappeler(this)
         if (Memoire.comportements) Comportements.demarrer(this) else Comportements.arreter()
         return START_STICKY
     }

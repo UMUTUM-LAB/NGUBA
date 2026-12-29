@@ -24,6 +24,7 @@ const TITLES: &[&str] = &[
     "Sécurité maximale {activée|arrêtée}", "Réseau de * remis à la normale", "* laissée hors de la protection réseau", "* {autorisé par vous|bloqué de nouveau}", "Connexion non vérifiée",
     "Faux site bloqué : *", "Site d'arnaque bloqué : *", "Un serveur * a été contacté", "* : site *", "* utilise un serveur *", "* a voulu joindre un serveur *",
     "Ce réseau {attend une inscription|ouvre vos connexions chiffrées|envoie de fausses adresses|modifie des pages}", "Un relais (proxy) voit passer vos connexions", "Wi-Fi mal protégé (WEP)", "Wi-Fi ouvert, sans mot de passe",
+    "Wi-Fi piégé : Internet coupé", "Vous restez sur un Wi-Fi piégé", "* se connecte à intervalles réguliers", "* contacte un nouveau site",
     // Comportements
     "* utilise {la caméra|le micro} {en cachette|en arrière-plan}", "* utilise {la caméra|le micro}", "* utilise {la caméra|le micro} en arrière-plan*",
     "{Caméra utilisée|Micro utilisé} {pendant un appel|par un assistant vocal|écran éteint}", "{Caméra utilisée|Micro utilisé}, téléphone verrouillé", "{Caméra utilisée|Micro utilisé}",

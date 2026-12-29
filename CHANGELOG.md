@@ -3,7 +3,7 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## À venir
+## 1.5.0 — 29/12/2026 — Nguba surveille mieux les agents d'IA (PC) et réagit seule sur le réseau (Android)
 
 ### PC : agents d'intelligence artificielle
 
@@ -15,6 +15,10 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 
 ### Android
 
+- **Wi-Fi piégé : Internet coupé tout de suite.** Quand deux tests de suite montrent que le Wi-Fi ouvre ou détourne les connexions, Nguba coupe Internet et demande quoi faire : changer de Wi-Fi, ou rester. Internet revient seul dès que le téléphone quitte ce Wi-Fi.
+- **Habitudes des applications** : Nguba apprend quels sites chaque application contacte. Elle prévient si une application se connecte à intervalles réguliers, sans être à l'écran, vers un site nouveau pour elle, ou avec des droits qui permettent de surveiller. Un seul signe est noté sans alerte.
+- **Fiche d'une application** : nouveaux sites, données envoyées hors de l'écran, et rappel de prudence pour les assistants d'intelligence artificielle.
+- Ces deux protections marchent avec la protection réseau, et tout reste dans le téléphone. Chacune se désactive dans « Réseau ».
 - **Wi-Fi sans mot de passe** : l'alerte part dès la connexion, sans attendre la fin du test du réseau, et n'est plus manquée quand Android tarde à donner la protection du Wi-Fi.
 
 ## 1.4.0 — 29/12/2026 — Détection par apprentissage entraînée sur la totalité des données (PC)

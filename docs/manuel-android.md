@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour téléphone : mode d'emploi"
-subtitle: "Version 1.3.0 pour Android"
+subtitle: "Version 1.5.0 pour Android"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---
@@ -120,6 +120,10 @@ Dans **Réseau**, activez la protection pour bloquer les serveurs connus d'espio
 - **Couper une application d'Internet** : touchez-la et choisissez l'accès voulu. Une application déjà connectée peut passer encore un moment.
 
 Nguba teste aussi votre Wi-Fi pour savoir si quelqu'un détourne vos connexions.
+
+**Wi-Fi piégé** : à partir de la version 1.5.0, et si la protection réseau est active, Nguba coupe Internet dès que deux tests de suite montrent un piège. Les appels et les SMS marchent toujours. Touchez **Changer de Wi-Fi** ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l'école, ce contrôle peut être voulu : demandez, puis touchez **Rester sur ce Wi-Fi**.
+
+**Habitudes des applications** : après quelques jours, Nguba connaît les sites habituels de chaque application. Elle vous prévient si l'une d'elles se connecte à intervalles réguliers, sans être à l'écran, et qu'un autre signe est inquiétant. Tout reste dans le téléphone. Ces deux protections se désactivent dans **Réseau**.
 
 # En cas de problème
 

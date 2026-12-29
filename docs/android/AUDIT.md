@@ -1,6 +1,6 @@
 # Nguba pour Android : dossier d'audit
 
-Version 1.3.0. Ce dossier aide une personne extérieure à vérifier Nguba sans devoir tout redécouvrir. Il dit aussi ce qui n'est pas prouvé. Aucun audit extérieur n'a encore eu lieu.
+Version 1.5.0. Ce dossier aide une personne extérieure à vérifier Nguba sans devoir tout redécouvrir. Il dit aussi ce qui n'est pas prouvé. Aucun audit extérieur n'a encore eu lieu.
 
 ## 1. Où est le code
 
@@ -102,6 +102,8 @@ Contrôle du 25 décembre 2026 : `wasmtime` (moteur des règles YARA) et `serde_
 - Le taux de détection sur un grand ensemble de virus Android récents n'a pas été mesuré.
 - Aucun essai par données aléatoires (« fuzzing ») n'est automatisé sur les lecteurs de la partie 3. C'est la première chose que nous conseillons à un auditeur.
 - Une application qui utilise directement une adresse chiffrée ou son propre DNS chiffré échappe à la protection réseau.
+- La coupure sur un Wi-Fi piégé attend deux tests de suite : des connexions passent pendant ces quelques secondes. Un piège qui ne touche ni GitHub ni Google n'est pas vu. Un réseau d'entreprise qui contrôle les connexions déclenche la coupure ; l'utilisateur peut la lever ou la désactiver.
+- Les habitudes viennent des questions DNS : un contact vers une adresse directe, ou dont le nom est encore en mémoire, n'est pas compté. Leur taux de fausses alertes n'a pas été mesuré sur de vrais téléphones.
 - Le verrou n'empêche ni de désinstaller Nguba, ni d'effacer ses données dans les réglages d'Android. Sans code sur le téléphone, « Code oublié » ne demande que 24 heures d'attente, et avancer la date puis redémarrer raccourcit cette attente.
 
 ## 9. Signaler une faille

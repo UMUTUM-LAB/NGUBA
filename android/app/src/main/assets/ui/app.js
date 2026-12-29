@@ -291,6 +291,14 @@ function tuilesRangees() {
 const cachees = () => etat.accueil.caches || [];
 const tuilesChoisies = () => tuilesRangees().filter(t => cachees().indexOf(t.id) < 0);
 
+/** Internet coupé à cause d'un Wi-Fi piégé : ce qui se passe, et le choix. */
+const carteBarrage = () => etat.barrage && h('section', { class: 'carte avis danger' },
+  h('h2', {}, icone('alerte'), 'Wi-Fi piégé : Internet coupé'),
+  h('p', {}, etat.barrage.titre), h('p', { class: 'muet' }, etat.barrage.detail),
+  h('p', {}, 'Quittez ce Wi-Fi ou passez aux données mobiles : Internet reviendra tout seul. Les appels et les SMS marchent toujours.'),
+  h('button', { class: 'btn fort', clic: () => appel('ouvrirReglage', { id: 'wifi' }).catch(echec) }, 'Changer de Wi-Fi'),
+  confirmer('Rester sur ce Wi-Fi', 'Je connais ce réseau : rétablir', () => appel('garderWifi'), 'Internet est rétabli'));
+
 VUES.accueil = async () => {
   if (etat.reglages.simple) return accueilSimple();
   const a = etat.avancement, aut = etat.autorisations;
@@ -300,6 +308,7 @@ VUES.accueil = async () => {
     : !aut.notifications ? ['notifications', 'Autorisez les notifications', 'Nguba s\'en sert seulement pour vous prévenir d\'un danger.'] : null;
   return [
     h('div', { class: 'tete' }, h('div', { class: 'marque' }, h('img', { src: 'logo.svg', alt: '' }), 'NGUBA')),
+    carteBarrage(),
     heros(),
     a.enCours
       ? boutonArreter()
@@ -415,7 +424,7 @@ function testerReseau(r) {
     ecrire(b, 'Test en cours');
     try {
       const v = await appel('testerReseau');
-      bulle(['attention', 'danger'].includes(v.level) ? v.title : 'Rien d\'anormal : vos connexions arrivent intactes');
+      bulle(v.coupe ? 'Wi-Fi piégé : Internet coupé' : ['attention', 'danger'].includes(v.level) ? v.title : 'Rien d\'anormal : vos connexions arrivent intactes');
     } catch (e) { bulle(e.message); }
     await dessiner();
   } }, r.teste ? 'Tester encore ce réseau' : 'Ce réseau est-il piégé ?');
@@ -434,7 +443,8 @@ VUES.reseau = async () => {
   const jour = r.jours[r.jours.length - 1];
   return [
     titre('Réseau'),
-    r.coupure && h('section', { class: 'carte avis danger' }, h('h2', {}, icone('alerte'), 'Internet est coupé'), h('p', {}, 'Le bouton « Urgence » a coupé toutes les connexions.'), h('button', { class: 'btn', clic: () => aller('urgence') }, 'Voir les étapes')),
+    carteBarrage(),
+    r.coupure && etat.urgence > 0 && h('section', { class: 'carte avis danger' }, h('h2', {}, icone('alerte'), 'Internet est coupé'), h('p', {}, 'Le bouton « Urgence » a coupé toutes les connexions.'), h('button', { class: 'btn', clic: () => aller('urgence') }, 'Voir les étapes')),
     r.active ? h('section', { class: 'carte' },
       h('div', { class: 'cote' }, h('span', { class: 'vignette ok' }, icone('ok')), h('div', {}, h('h2', {}, 'Protection réseau active'), h('p', { class: 'muet' }, 'Les espions, les virus, les sites d\'arnaque connus et les faux sites de banques et d\'opérateurs sont bloqués.'))),
       h('button', { class: 'btn', clic: () => reglerReseau(false) }, 'Désactiver'))
@@ -448,6 +458,8 @@ VUES.reseau = async () => {
       h('button', { class: 'btn fort', disabled: !!r.obstacle, clic: () => reglerReseau(true) }, 'Activer')),
     h('section', { class: 'liste' },
       bascule(etat.reglages.pubs, 'Bloquer les publicités et les traqueurs', `${etat.noyau ? nombre(etat.noyau.ads) : 'Des milliers de'} serveurs connus. Un site ou un jeu qui en a besoin peut moins bien marcher`, async oui => { await appel('regler', { cle: 'pubs', valeur: oui }); }),
+      bascule(etat.reglages.coupureAuto, 'Couper Internet sur un Wi-Fi piégé', 'Nguba coupe tout de suite, puis vous demande quoi faire. À désactiver si votre travail ou votre école contrôle les connexions', async oui => { await appel('regler', { cle: 'coupureAuto', valeur: oui }); }),
+      bascule(etat.reglages.habitudes, 'Apprendre les habitudes des applications', 'Prévient si une application se met à contacter un site inhabituel à intervalles réguliers. Tout reste dans le téléphone', async oui => { await appel('regler', { cle: 'habitudes', valeur: oui }); }),
       jour && ligne({ icone: 'base', nom: 'Chiffres et graphiques', detail: `Dernier jour : ${pluriel(jour.contacts, 'connexion')}, ${pluriel(bloques(jour), 'bloquée')}`, clic: () => aller('chiffres') })),
     r.reglees.length > 0 && h('h2', {}, 'Vos exceptions'),
     r.reglees.length > 0 && h('section', { class: 'liste' }, r.reglees.map(a => ligne(Object.assign({ vignette: vignetteDe(a), nom: nomDe(a), detail: a.acces === 'libre' ? 'Nguba ne regarde plus ses connexions' : 'Ses connexions sont refusées', clic: () => aller('internet', a) }, puceAcces(a.acces))))),
@@ -470,7 +482,7 @@ VUES.reseau = async () => {
     r.active && !total && vide('reseau', 'Rien pour le moment', 'Les connexions apparaîtront ici au fur et à mesure.'),
     total > 0 && confirmer('Effacer cet historique', 'Confirmer l\'effacement', () => appel('effacerReseau'), 'Historique effacé'),
     h('section', { class: 'carte' }, h('h2', {}, 'Ce que Nguba ne peut pas voir'),
-      h('p', { class: 'muet' }, (r.identifiable ? '' : 'Sur Android 8 et 9, le téléphone ne dit pas quelle application contacte un serveur : le blocage marche, mais sans son nom. ') + 'Nguba voit le nom des serveurs, jamais le contenu échangé. Une application qui utilise directement une adresse chiffrée ou son propre annuaire de noms peut lui échapper, et un espion tout récent n\'est pas encore dans la liste.')),
+      h('p', { class: 'muet' }, (r.identifiable ? '' : 'Sur Android 8 et 9, le téléphone ne dit pas quelle application contacte un serveur : le blocage marche, mais sans son nom. ') + 'Nguba voit le nom des serveurs, jamais le contenu échangé. Une application qui utilise directement une adresse chiffrée ou son propre annuaire de noms peut lui échapper, et un espion tout récent n\'est pas encore dans la liste. Le test du Wi-Fi prend quelques secondes : des connexions peuvent passer avant la coupure.')),
   ];
 };
 
@@ -999,15 +1011,22 @@ VUES.comptes = async () => {
 VUES.serveurs = async paquet => {
   const a = (await appel('reseau')).applications.find(x => x.package === paquet);
   if (!a) return [titre('Serveurs contactés'), vide('reseau', 'Rien à afficher', 'Cette application n\'a contacté aucun serveur depuis 7 jours.')];
+  const f = paquet ? await appel('habitudes', { paquet }) : null;
+  const nouveau = s => f && f.nouveaux.some(n => s.nom === n || s.nom.slice(-n.length - 1) === '.' + n);
   return [
     titre(a.label || 'Système ou inconnue'),
+    f && (f.active || f.assistant) && h('section', { class: 'carte' },
+      h('h2', {}, f.assistant ? 'Assistant d\'intelligence artificielle' : 'Ses habitudes'),
+      f.assistant && h('p', {}, 'Ce que vous lui écrivez part chez son éditeur. Ne lui confiez ni mot de passe, ni code, ni document privé.'),
+      f.active && h('p', { class: 'muet' }, f.reste > 0 ? `Nguba apprend encore : ${pluriel(f.reste, 'jour')} au moins avant de reconnaître ce qui est inhabituel.` : f.nouveaux.length ? `${pluriel(f.nouveaux.length, 'nouveau site', 'nouveaux sites')} en deux semaines.` : 'Aucun nouveau site en deux semaines.'),
+      f.envoye >= 1e6 && h('p', { class: 'muet' }, `Envoyé hors de l'écran en 24 heures : ${taille(f.envoye)}.`)),
     h('p', { class: 'muet' }, 'Contacter beaucoup de serveurs est courant : publicité, mesure d\'audience, images. Seuls les serveurs signalés sont inquiétants.'),
     a.package && h('section', { class: 'liste' }, ligne(Object.assign({ icone: 'reseau', nom: 'Accès à Internet', detail: 'Protéger, couper, ou laisser hors protection', clic: () => aller('internet', a) }, puceAcces(a.acces)))),
     h('section', { class: 'liste' }, a.serveurs.sort((x, y) => (y.famille ? 1 : 0) - (x.famille ? 1 : 0)).map(s => ligne({
       icone: s.famille ? 'alerte' : 'reseau', ton: s.famille ? (s.bloque ? 'danger' : 'attention') : '', nom: s.nom,
       clic: s.pub && s.bloque || s.autorise ? () => aller('serveur', { nom: s.nom, pub: true, autorise: s.autorise }) : undefined,
       detail: [s.famille && 'Serveur ' + s.famille.du, s.pub && 'Publicité ou suivi', pluriel(s.fois, 'fois', 'fois'), quand(s.date)].filter(Boolean).join(' · '),
-      puce: s.bloque ? 'Bloqué' : undefined, tonPuce: 'ok' }))),
+      puce: s.bloque ? 'Bloqué' : nouveau(s) ? 'Nouveau' : undefined, tonPuce: s.bloque ? 'ok' : 'attention' }))),
     a.package && h('button', { class: 'btn', clic: () => appel('reglagesApplication', { paquet: a.package }).catch(echec) }, 'Gérer cette application'),
   ];
 };

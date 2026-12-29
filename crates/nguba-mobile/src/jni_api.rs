@@ -4,7 +4,7 @@
 use crate::applock;
 use crate::passwords::{self, Book, Target};
 use crate::vault::Vault;
-use crate::{app::Context, bank, behavior, calls, device, guard, journal, network, own, qr, release, sms, wiretap, Core};
+use crate::{app::Context, bank, behavior, calls, device, guard, habits, journal, network, own, qr, release, sms, wiretap, Core};
 use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jboolean, jbyteArray, jint, jlong, jstring};
 use jni::JNIEnv;
@@ -98,6 +98,7 @@ export!(Java_com_umutumlab_nguba_Noyau_comportement(env, kind: JString<'l>, fact
         "droits" => Ok(behavior::rights(&serde_json::from_str(&f).map_err(err)?)),
         "envoi" => Ok(behavior::upload(&serde_json::from_str(&f).map_err(err)?)),
         "contact" => Ok(behavior::contact(&serde_json::from_str(&f).map_err(err)?)),
+        "habitude" => Ok(habits::judge(&serde_json::from_str(&f).map_err(err)?)),
         k => Err(format!("comportement inconnu : {k}")),
     }
 });

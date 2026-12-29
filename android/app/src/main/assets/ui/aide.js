@@ -16,6 +16,7 @@ function repliable(question, ...reponse) {
 /* ---------- accueil simple ---------- */
 const accueilSimple = () => [
   h('div', { class: 'tete' }, h('div', { class: 'marque' }, h('img', { src: 'logo.svg', alt: '' }), 'NGUBA')),
+  carteBarrage(),
   heros(),
   etat.avancement.enCours ? boutonArreter()
     : etat.alertes > 0 ? h('button', { class: 'btn fort gros', clic: () => { filtre = 'verifier'; aller(alertesDe('applications') ? 'applications' : 'fichiers'); } }, icone('alerte'), h('span', {}, 'Voir les alertes'))
@@ -124,6 +125,8 @@ const QUESTIONS = [
   ['Nguba peut-elle me dire si je suis sur écoute ?', 'En partie. Elle voit les logiciels espions connus, l\'usage caché du micro et les réglages dangereux. Elle ne voit pas une écoute faite chez l\'opérateur ni un espion très avancé. Aucune application ne le peut.'],
   ['Pourquoi une petite clé ou « VPN » s\'affiche en haut ?', 'La protection réseau de Nguba utilise le VPN d\'Android, qui reste ici dans le téléphone : vos connexions ne passent par aucun serveur à nous. Un seul VPN peut marcher à la fois.'],
   ['Un site ou une application ne marche plus', 'Dans « Réseau », regardez les serveurs bloqués. Touchez celui qui vous manque, puis « Rouvrir ce site ». Pour une application entière, touchez-la et choisissez « Hors protection ». Le blocage des publicités peut aussi gêner certains sites.'],
+  ['Internet est coupé à cause d\'un Wi-Fi piégé', 'Quelqu\'un ouvre ou détourne vos connexions sur ce Wi-Fi. Changez de Wi-Fi ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l\'école, ce contrôle peut être voulu : demandez, puis touchez « Rester sur ce Wi-Fi ». La coupure automatique se désactive dans « Réseau ».'],
+  ['Une application « se connecte à intervalles réguliers »', 'La météo et les messageries le font aussi. Nguba prévient quand un autre signe s\'ajoute : un site que l\'application ne contactait pas avant, ou des droits qui permettent de vous surveiller. Si vous la connaissez, ouvrez sa fiche et faites-lui confiance. Sinon, désinstallez-la.'],
   ['Nguba use-t-elle la batterie ?', 'Peu. Les grosses analyses se font la nuit, téléphone en charge, et les relevés s\'espacent sous 20 % de batterie. Android montre la part de chaque application dans ses réglages de batterie.'],
   ['La surveillance s\'arrête toute seule', 'Certaines marques coupent les applications pour économiser la batterie. Dans les réglages de Nguba, touchez « Fonctionner sans restriction ». Sur certains téléphones, il faut aussi autoriser le démarrage automatique dans les réglages de la marque.'],
   ['Comment empêcher quelqu\'un d\'ouvrir Nguba ?', 'Dans les réglages, touchez « Verrou de Nguba » et choisissez un code. Votre empreinte peut le remplacer sur Android 10 ou plus récent. La surveillance continue quand Nguba est verrouillée. Le verrou n\'empêche pas de désinstaller Nguba : gardez aussi un code sur le téléphone.'],
@@ -221,7 +224,7 @@ VUES.confidentialite = async () => [
       'Un SMS de SOS ou une réponse à votre mot secret part vers les numéros que vous avez choisis.',
       'Aucune application, aucun fichier, aucun message, aucun résultat ne nous est envoyé. Il n\'y a ni compte, ni publicité, ni mesure d\'utilisation.')),
   h('section', { class: 'carte' }, h('h2', {}, 'Ce que Nguba garde ici'),
-    ...para('Les résultats des analyses, le journal, vos réglages, et les serveurs contactés sur 7 jours si la protection réseau est en marche.',
+    ...para('Les résultats des analyses, le journal, vos réglages, et les serveurs contactés sur 7 jours si la protection réseau est en marche. Pour les habitudes des applications, les sites contactés et leurs dernières heures, sur 30 jours.',
       'Le coffre et les mots de passe sont chiffrés avec votre mot de passe. Personne ne peut les ouvrir sans lui, nous compris.',
       'Désinstaller Nguba efface tout, sauf les copies que vous avez enregistrées ailleurs. Sortez d\'abord vos fichiers du coffre.')),
   h('section', { class: 'carte' }, h('h2', {}, 'Ce que Nguba peut lire'),

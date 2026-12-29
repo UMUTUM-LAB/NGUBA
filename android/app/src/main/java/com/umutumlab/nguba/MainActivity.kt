@@ -156,6 +156,12 @@ class MainActivity : Activity() {
             if (i.getBooleanExtra("essai_urgence_fin", false)) Urgence.finir(this)
             if (i.getBooleanExtra("essai_maximale", false)) demanderVpn("refus") { Maximale.activer(this) }
             if (i.getBooleanExtra("essai_maximale_fin", false)) Maximale.arreter(this)
+            // Un site au certificat faux tient lieu de Wi-Fi piégé.
+            i.getStringExtra("essai_piege")?.let { s -> appels.execute {
+                Reseau.sitesEssai = if (s == "fin") null else listOf(s)
+                File(filesDir, "piege.txt").writeText(runCatching { NgubaApp.noyau(); if (s == "garder") { Barrage.accepter(this); "gardé" } else "$s ${Reseau.testerEtProteger()}" }.getOrElse { "erreur $it" })
+            } }
+            i.getStringExtra("essai_habitudes")?.let { p -> appels.execute { File(filesDir, "essai-habitudes.txt").writeText(runCatching { NgubaApp.noyau(); Habitudes.essai(p) }.getOrElse { "erreur $it" }) } }
             i.getStringExtra("essai_acces")?.let { l -> l.split('=').let { Memoire.reglerAcces(it[0], it[1]) }; GardeReseau.appliquer(this) }
             i.getStringExtra("essai_sos")?.let { n -> runCatching { Sos.ajouter("Essai", n) }; Sos.lancer() }
             if (i.getBooleanExtra("essai_controle", false)) appels.execute { NgubaApp.noyau(); File(filesDir, "controle.txt").writeText(runCatching { "${Controle.faire(this)}\n${Sos.etat()}\n${Banque.etat()}\n${Reseau.resume()}" }.getOrElse { "erreur $it" }) }
@@ -574,7 +580,9 @@ class MainActivity : Activity() {
                 require(u.scheme?.lowercase() in setOf("http", "https")) { "adresse refusée" }
                 runOnUiThread { runCatching { startActivity(Intent(Intent.ACTION_VIEW, u)) }.onFailure { envoyer("bulle", "Aucun navigateur") } }
             }
-            "testerReseau" -> { NgubaApp.noyau(); return Reseau.tester() }
+            "testerReseau" -> { NgubaApp.noyau(); return Reseau.testerEtProteger() }
+            "garderWifi" -> Barrage.accepter(this)
+            "habitudes" -> return Habitudes.fiche(paquet())
             "discret" -> runOnUiThread { discret(a.getBoolean("oui")) }
             "coffre" -> { NgubaApp.noyau(); return Coffre.etat() }
             "coffreOuvrir" -> Coffre.ouvrir(a.getString("motDePasse"), a.getBoolean("creer"))
@@ -685,6 +693,8 @@ class MainActivity : Activity() {
             "comportements" -> Memoire.comportements = v as Boolean
             "reseau" -> { if (v as Boolean) runOnUiThread(::activerReseau) else couperReseau(); return }
             "pubs" -> { Memoire.pubs = v as Boolean; if (v && !Memoire.reseau) { runOnUiThread(::activerReseau); return } }
+            "coupureAuto" -> { Memoire.coupureAuto = v as Boolean; if (!v) Barrage.lever(this, "La coupure automatique a été désactivée.") }
+            "habitudes" -> { Memoire.habitudes = v as Boolean; if (!v) Habitudes.effacer() }
             "alerteBanque" -> { Memoire.alerteBanque = v as Boolean; Comportements.revoir() }
             "nuit" -> Memoire.nuit = v as Boolean
             "economie" -> Memoire.economie = v as Boolean
@@ -752,6 +762,7 @@ class MainActivity : Activity() {
 
     private fun couperReseau() {
         Memoire.reseau = false
+        Barrage.lever(this, "La protection réseau a été arrêtée.")
         Memoire.journal("attention", "Protection réseau désactivée")
         runOnUiThread { GardeService.appliquer(this) }
     }
@@ -778,9 +789,9 @@ class MainActivity : Activity() {
             .put("coffreOuvert", Coffre.ouvert).put("motsOuverts", Mots.ouvert).put("alarme", AlarmeService.etat).put("gardeActive", GardeService.active).put("reseauActif", GardeReseau.active)
             .put("visite", Memoire.visite || Memoire.derniereAnalyse.isNotEmpty()).put("accueil", Memoire.accueil)
             .put("langue", Langue.active).put("theme", theme()).put("echelle", echelle).put("leger", leger)
-            .put("urgence", Memoire.urgence).put("maximale", Memoire.maximale.isNotEmpty()).put("sosPret", Sos.pret)
+            .put("barrage", if (Verrou.ferme) JSONObject.NULL else Barrage.etat() ?: JSONObject.NULL).put("urgence", Memoire.urgence).put("maximale", Memoire.maximale.isNotEmpty()).put("sosPret", Sos.pret)
             .put("verrou", Verrou.etat())
-            .put("reglages", JSONObject().put("pubs", Memoire.pubs).put("alerteBanque", Memoire.alerteBanque).put("garde", Memoire.garde).put("telechargements", Memoire.telechargements)
+            .put("reglages", JSONObject().put("coupureAuto", Memoire.coupureAuto).put("habitudes", Memoire.habitudes).put("pubs", Memoire.pubs).put("alerteBanque", Memoire.alerteBanque).put("garde", Memoire.garde).put("telechargements", Memoire.telechargements)
                 .put("comportements", Memoire.comportements).put("reseau", Memoire.reseau).put("majAuto", Memoire.majAuto).put("nuit", Memoire.nuit).put("economie", Memoire.economie).put("theme", Memoire.theme)
                 .put("langue", Memoire.langue).put("taille", Memoire.taille).put("simple", Memoire.simple))
             .put("autorisations", JSONObject()
