@@ -240,6 +240,8 @@ pub fn event_points(ev: &serde_json::Value) -> Option<(String, u32)> {
     }
     let sev = ev.get("severity").and_then(|s| s.as_str()).unwrap_or("");
     let p = match kind {
+        // Fausse alerte probable (signature valide) : pas une attaque.
+        "threat" if ev.get("held").and_then(|h| h.as_str()) == Some("likely_false") => 0,
         "threat" => 20,
         "behavior" => points(ev.get("level").and_then(|l| l.as_str()).unwrap_or("")),
         "exploit_behavior" | "logon_attack" | "ai_agent_alert" => points(sev),
@@ -309,6 +311,8 @@ mod tests {
 
     #[test]
     fn event_points_from_json() {
+        assert_eq!(event_points(&serde_json::json!({"event":"threat"})).unwrap().1, 20);
+        assert!(event_points(&serde_json::json!({"event":"threat","held":"likely_false"})).is_none_or(|p| p.1 == 0));
         let ev: serde_json::Value = serde_json::from_str(r#"{"event":"exploit_behavior","severity":"critique","title":"Faux programme Windows","rule":"masquerading"}"#).unwrap();
         assert_eq!(event_points(&ev).unwrap().1, 40);
         for quiet in [r#"{"event":"scan_finished"}"#, r#"{"event":"exploit_behavior","severity":"critique","rule":"agent_mass_delete"}"#] {

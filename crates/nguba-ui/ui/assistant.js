@@ -161,9 +161,10 @@
     let t;
     if (error) t = "L'analyse a échoué : " + error;
     else {
-      const n = r.threats.length;
+      const c = window.scanCounts(r);
+      const seen = r.threats.filter((x) => x.held !== "likely_false");
       t = `Analyse terminée : ${r.scanned.toLocaleString("fr-FR")} fichiers vérifiés en ${Math.round(r.seconds)} secondes. ` +
-        (n === 0 ? "Aucune menace trouvée." : `${n} menace${n > 1 ? "s" : ""} trouvée${n > 1 ? "s" : ""} : ${r.threats.slice(0, 3).map((x) => baseName(x.path)).join(", ")}. Dites « explique la dernière alerte » pour le détail.`);
+        c.text.replaceAll(" · ", ", ") + (seen.length ? ` : ${seen.slice(0, 3).map((x) => baseName(x.path)).join(", ")}. Dites « explique la dernière alerte » pour le détail.` : ".");
     }
     addMsg("bot", t); speak(t); showFloat("", t);
   };

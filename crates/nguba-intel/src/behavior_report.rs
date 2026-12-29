@@ -130,9 +130,9 @@ pub fn alert_from_event(e: &Value) -> Option<Alert> {
         }
         "threat" => Alert {
             time,
-            severity: "élevée",
+            severity: match s(e, "held").as_str() { "likely_false" => "info", "review" => "moyenne", _ => "élevée" },
             source: "Application",
-            title: "Programme malveillant détecté".into(),
+            title: match s(e, "held").as_str() { "likely_false" => "Fausse alerte probable (signature valide)", "review" => "Outil à vérifier", _ => "Programme malveillant détecté" }.into(),
             program: base(&s(e, "path")),
             detail: e.get("detections").and_then(|d| d.as_array()).map(|d| d.iter().filter_map(|x| x.get("rule").and_then(|r| r.as_str())).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
             actions: if e.get("quarantine_id").is_some_and(|q| !q.is_null()) { "mis en quarantaine".into() } else { String::new() },

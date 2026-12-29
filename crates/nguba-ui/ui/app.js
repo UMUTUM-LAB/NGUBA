@@ -474,6 +474,7 @@ async function loadFeedHistory() {
     const items = await invoke("recent_events", { limit: 8 });
     for (const e of items.reverse()) {
       if (e.event === "behavior") feedPush("threat", `<b>${esc(behaviorWho(e))}</b> : ${e.level === "block" ? "rançongiciel bloqué" : "comportement suspect"}`, e.time);
+      else if (e.held) feedPush(e.held === "review" ? "threat" : "info", `${e.held === "review" ? "Outil à vérifier" : "Fausse alerte probable"} : <span class="mono">${esc(baseName(String(e.path || "")))}</span>`, e.time);
       else feedPush("threat", `Menace <b>${esc(threatShort((e.detections || []).map((d) => d.rule)))}</b> ${e.quarantine_id ? "mise en quarantaine" : "détectée"} : <span class="mono">${esc(String(e.path || "").split(/[\\/]/).pop())}</span>`, e.time);
     }
   } catch (_) {}
@@ -655,6 +656,19 @@ T.event.listen("scan-progress", (ev) => {
   $("#run-current").textContent = ev.payload.current;
 });
 
+/** Bilan d'une analyse : menaces, fichiers à vérifier, fausses alertes probables. */
+function scanCounts(r) {
+  const of = (k) => r.threats.filter((t) => t.held === k).length;
+  const falses = of("likely_false"), review = of("review"), bad = r.threats.length - falses - review;
+  const text = [
+    bad ? `${bad} menace${bad > 1 ? "s" : ""} trouvée${bad > 1 ? "s" : ""}` : "Aucune menace trouvée",
+    review ? `${review} fichier${review > 1 ? "s" : ""} à vérifier` : "",
+    falses ? `${falses} fausse${falses > 1 ? "s" : ""} alerte${falses > 1 ? "s" : ""} probable${falses > 1 ? "s" : ""}` : "",
+  ].filter(Boolean).join(" · ");
+  return { bad, review, falses, text };
+}
+window.scanCounts = scanCounts;
+
 function renderResult(r, error) {
   if (window.onScanResult) window.onScanResult(r, error);
   const banner = $("#result-banner");
@@ -666,18 +680,19 @@ function renderResult(r, error) {
     table.hidden = true;
     return;
   }
-  const n = r.threats.length;
-  const detail = `${r.scanned.toLocaleString("fr-FR")} fichiers analysés en ${r.seconds.toFixed(1)} s` +
+  // Les vraies menaces d'abord ; une signature valide ne compte pas comme une menace.
+  const rank = (t) => (t.held === "likely_false" ? 2 : t.held === "review" ? 1 : 0);
+  const list = [...r.threats].sort((a, b) => rank(a) - rank(b));
+  const c = scanCounts(r);
+  const detail = `${r.scanned.toLocaleString("fr-FR")} fichiers analysés en ${r.seconds < 60 ? r.seconds.toFixed(1) + " s" : fmtDur(r.seconds)}` +
     (r.cached ? ` · dont ${r.cached.toLocaleString("fr-FR")} inchangés depuis la dernière analyse (non relus)` : "") +
     (r.skipped ? ` · ${r.skipped} ignorés (trop gros)` : "") +
     (r.errors ? ` · ${r.errors} illisibles` : "") +
     (r.cancelled ? " · analyse arrêtée" : "");
-  banner.className = "result-banner " + (n ? "bad" : "ok");
-  banner.innerHTML = n
-    ? `<strong>${n} menace${n > 1 ? "s" : ""} trouvée${n > 1 ? "s" : ""}</strong><span>${esc(detail)}</span>`
-    : `<strong>Aucune menace trouvée</strong><span>${esc(detail)}</span>`;
-  table.hidden = !n;
-  table.querySelector("tbody").innerHTML = r.threats.map((t) => `
+  banner.className = "result-banner " + (c.bad ? "bad" : c.review ? "warn" : "ok");
+  banner.innerHTML = `<strong>${esc(c.text)}</strong><span>${esc(detail)}</span>`;
+  table.hidden = !list.length;
+  table.querySelector("tbody").innerHTML = list.map((t) => `
     <tr>
       <td class="path">${esc(t.path)}</td>
       <td>${threatTags(t.rules, "")}</td>
@@ -1732,6 +1747,7 @@ function renderEvent(e) {
         ${threatTags((e.detections || []).map((d) => d.rule), "")}
         ${(e.detections || []).some((d) => d.author) ? `<span class="muted small-text">règle de ${esc([...new Set((e.detections || []).map((d) => d.author).filter(Boolean))].join(", "))}</span>` : ""}
         ${e.quarantine_id ? '<span class="tag ok">En quarantaine</span>' : ""}
+        ${e.held === "likely_false" ? '<span class="tag info">Fausse alerte probable</span>' : e.held ? '<span class="tag warn">À vérifier</span>' : ""}
         <div class="mono">${esc(e.path)}</div>
         ${whatToDo(e)}
       </div>
