@@ -65,7 +65,10 @@ mod tests {
     #[test]
     fn owner_and_version_are_read() {
         let explorer = Path::new(r"C:\Windows\explorer.exe");
-        assert!(file_version(explorer).is_some_and(|v| v.starts_with("10.0.")), "{:?}", file_version(explorer));
+        // Pour ses propres fichiers, Windows annonce « 6.2 » aux programmes sans manifeste : seul le numéro de build est sûr.
+        let v = file_version(explorer).unwrap_or_default();
+        let parts: Vec<u32> = v.split('.').filter_map(|p| p.parse().ok()).collect();
+        assert!(parts.len() == 4 && parts[2] >= 10_000, "{v}");
         assert!(is_admin_owned(Path::new(r"C:\Windows\System32\config")) || is_admin_owned(Path::new(r"C:\Users")));
         assert!(!is_admin_owned(Path::new(r"C:\absent.txt")) && file_version(Path::new(r"C:\absent.exe")).is_none());
     }
