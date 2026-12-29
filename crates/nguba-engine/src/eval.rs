@@ -53,6 +53,8 @@ pub struct Corpus {
     pub ml_high: u64,
     /// Exécutables jugés suspects (ou plus) par le modèle d'apprentissage.
     pub ml_medium: u64,
+    /// Exécutables signalés « à vérifier » (modèle très sûr, score sous le seuil).
+    pub review: u64,
     /// Reconnus par les règles OU score élevé.
     pub combined_hits: u64,
     /// Répartition des scores par tranche de 10 (0-9, 10-19...).
@@ -218,6 +220,9 @@ fn run_corpus(engine: &Engine, roots: &[PathBuf], cancel: &AtomicBool, keep_hits
                         why.push(format!("modèle d'apprentissage {} : probabilité {:.3}", o.model, o.probability));
                     }
                 }
+                if rr.review && !rr.signed && rr.score < risk::HIGH {
+                    c.review += 1;
+                }
                 if rr.score >= risk::HIGH {
                     high = true;
                     c.risk_high += 1;
@@ -324,6 +329,7 @@ pub fn to_markdown(r: &EvalReport) -> String {
         s += &format!("- Faux positifs des règles : **{}** ({})\n", b.rule_hits, f(r.fp_rate_rules));
         s += &format!("- Exécutables sains au score élevé : **{}** ({}) ; au score moyen : {}\n", b.risk_high, f(r.fp_rate_risk), b.risk_medium);
         s += &format!("- Modèle d'apprentissage : {} jugés très suspects, {} suspects ou plus\n", b.ml_high, b.ml_medium);
+        s += &format!("- Programmes non signés signalés « à vérifier » sur l'avis du modèle : {}\n", b.review);
         s += &histogram(&b.risk_histogram);
         if !b.top_rules.is_empty() {
             s += "\nRègles en cause :\n\n";

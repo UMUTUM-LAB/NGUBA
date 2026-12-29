@@ -77,6 +77,12 @@ impl Detection {
     pub fn is_community(&self) -> bool {
         self.namespace.starts_with("sources/")
     }
+
+    /// Outil douteux plutôt que virus (activateur pirate...) : signalé, mais
+    /// jamais mis en quarantaine d'office. Convention de nommage des règles.
+    pub fn is_tool(&self) -> bool {
+        !self.is_community() && self.rule.starts_with("Outil_")
+    }
 }
 
 impl FileReport {
@@ -555,6 +561,26 @@ mod tests {
         let eicar = concat!("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-", "ANTIVIRUS-TEST-FILE!$H+H*");
         assert!(!b.scan_bytes(eicar.as_bytes()).unwrap().is_empty());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Activateur pirate : reconnu à deux de ses noms, jamais à un seul (un
+    /// désinstalleur honnête peut en citer un), et classé comme outil.
+    #[test]
+    fn kms_activator_is_a_dubious_tool() {
+        let engine = Engine::new().unwrap();
+        let pe = |names: &[&str]| {
+            let mut body = vec![0x90u8; 2048];
+            for n in names {
+                body.extend(n.encode_utf16().flat_map(u16::to_le_bytes));
+                body.extend([0, 0]);
+            }
+            risk::synthetic_pe(b".text\0\0\0", &body, &[])
+        };
+        let hit = engine.scan_bytes(&pe(&["KMSELDI", "AutoPico"])).unwrap();
+        assert_eq!(hit.len(), 1, "{hit:?}");
+        assert!(hit[0].is_tool());
+        assert!(engine.scan_bytes(&pe(&["AutoPico"])).unwrap().is_empty());
+        assert!(engine.scan_bytes(b"KMSELDI AutoPico KMSpico").unwrap().is_empty(), "un texte n'est pas un programme");
     }
 
     #[test]

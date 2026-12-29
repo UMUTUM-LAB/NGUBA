@@ -704,8 +704,8 @@ fn print_event(ev: &MonitorEvent) {
                 println!("         -> {a}");
             }
         }
-        MonitorEvent::RiskyFile { path, score, quarantine_id, .. } => {
-            println!("RISQUE   {score}/100  {}{}", path.display(), quarantine_id.as_ref().map(|q| format!(" (quarantaine {q})")).unwrap_or_default())
+        MonitorEvent::RiskyFile { path, score, quarantine_id, review, .. } => {
+            println!("{} {score}/100  {}{}", if *review { "À VÉRIFIER" } else { "RISQUE  " }, path.display(), quarantine_id.as_ref().map(|q| format!(" (quarantaine {q})")).unwrap_or_default())
         }
         MonitorEvent::FilesRestored { restored, failed, set_aside, .. } => {
             println!("COFFRE   {restored} fichier(s) restauré(s), {set_aside} mis de côté, {failed} échec(s)")

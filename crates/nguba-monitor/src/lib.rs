@@ -140,6 +140,9 @@ pub enum MonitorEvent {
         level: String,
         reasons: Vec<String>,
         signed: bool,
+        /// « À vérifier » : signalé sur l'avis du modèle, score sous le seuil.
+        #[serde(default)]
+        review: bool,
         quarantine_id: Option<String>,
     },
     /// Fichiers remis en état après l'arrêt d'un rançongiciel.
@@ -245,12 +248,42 @@ fn canary_intact(p: &Path) -> bool {
 /// Raison de ne PAS mettre en quarantaine d'office un fichier détecté : il porte
 /// la signature valide d'un éditeur et n'est accusé que par des règles
 /// communautaires, dont NGUBA ne garantit pas la qualité. Il reste signalé.
+/// Un outil douteux (activateur pirate) reste aussi en place : à l'utilisateur
+/// de décider.
 pub fn hold_back(path: &Path, detections: &[Detection]) -> Option<String> {
+    if !detections.is_empty() && detections.iter().all(Detection::is_tool) {
+        return Some("à vérifier : laissé en place, car ce n'est pas forcément un virus. « Que faire ? » permet de le mettre en quarantaine".into());
+    }
     if detections.is_empty() || !detections.iter().all(Detection::is_community) {
         return None;
     }
     let s = nguba_privacy::signature::check_cached(path);
     s.is_trusted().then(|| format!("laissé en place : signature valide ({}), fausse alerte probable", s.publisher().unwrap_or("éditeur vérifié")))
+}
+
+/// Score de risque d'un programme ou d'une bibliothèque, s'il mérite une alerte :
+/// score d'au moins `alert`, ou modèle d'apprentissage très sûr de lui alors que
+/// Windows ne reconnaît aucune signature (« à vérifier »).
+pub fn assess_risky(path: &Path, alert: u32) -> Option<nguba_engine::risk::RiskReport> {
+    let mut r = nguba_engine::risk::assess_file(path)?;
+    // Contrôle de signature seulement si besoin : il est lent.
+    r.review = r.review && !nguba_privacy::signature::check_cached(path).is_trusted();
+    (r.score >= alert || r.review).then_some(r)
+}
+
+/// Événement correspondant à un fichier jugé risqué.
+pub fn risky_event(path: PathBuf, r: &nguba_engine::risk::RiskReport, alert: u32, quarantine_id: Option<String>) -> MonitorEvent {
+    MonitorEvent::RiskyFile {
+        time: now_secs(),
+        path,
+        sha256: r.sha256.clone(),
+        score: r.score,
+        level: r.level.to_string(),
+        reasons: r.reasons.iter().filter(|x| x.points > 0).map(|x| x.text.clone()).collect(),
+        signed: r.signed,
+        review: r.review && r.score < alert,
+        quarantine_id,
+    }
 }
 
 /// Crée (si besoin) les fichiers-pièges d'un dossier et renvoie leurs chemins.
@@ -560,9 +593,10 @@ impl Monitor {
                                 // Score de risque d'un nouvel exécutable.
                                 if let Some((alert, quar)) = risk {
                                     if is_exe_name(&path) {
-                                        if let Some(rr) = nguba_engine::risk::assess_file(&path) {
-                                            if rr.score >= alert && !engine.is_allowed(&rr.sha256) {
-                                                let qid = if quar > 0 && rr.score >= quar {
+                                        if let Some(rr) = assess_risky(&path, alert) {
+                                            if !engine.is_allowed(&rr.sha256) {
+                                                // Une bibliothèque sert souvent à un programme sain : signalée, jamais enlevée d'office.
+                                                let qid = if quar > 0 && rr.score >= quar && !is_library(&path) {
                                                     vault.as_ref().and_then(|q| {
                                                         let det = Detection {
                                                             rule: "Heuristique.ScoreDeRisque".into(),
@@ -575,16 +609,7 @@ impl Monitor {
                                                 } else {
                                                     None
                                                 };
-                                                on_event(MonitorEvent::RiskyFile {
-                                                    time: now_secs(),
-                                                    path: path.clone(),
-                                                    sha256: rr.sha256.clone(),
-                                                    score: rr.score,
-                                                    level: rr.level.to_string(),
-                                                    reasons: rr.reasons.iter().filter(|r| r.points > 0).map(|r| r.text.clone()).collect(),
-                                                    signed: rr.signed,
-                                                    quarantine_id: qid,
-                                                });
+                                                on_event(risky_event(path.clone(), &rr, alert, qid));
                                             }
                                         }
                                     }
@@ -650,9 +675,13 @@ pub fn killed_action(pid: u32) -> String {
     format!("processus {pid} arrêté")
 }
 
+fn is_library(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll"))
+}
+
 fn is_exe_name(p: &Path) -> bool {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "exe" | "scr" | "com" | "pif" | "cpl")
+    matches!(ext.as_str(), "exe" | "scr" | "com" | "pif" | "cpl") || is_library(p)
 }
 
 /// Première sauvegarde : parcourt les dossiers protégés, doucement.
@@ -706,6 +735,41 @@ mod tests {
         let a = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-";
         let b = "ANTIVIRUS-TEST-FILE!$H+H*";
         format!("{a}{b}").into_bytes()
+    }
+
+    /// Une bibliothèque reçoit aussi un score, mais n'est jamais enlevée d'office.
+    #[test]
+    fn risky_library_is_reported_but_left_in_place() {
+        let work = tempfile::tempdir().unwrap();
+        let q = Quarantine::open(work.path().join("q")).unwrap();
+        let watched = work.path().join("w");
+        fs::create_dir(&watched).unwrap();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let ev2 = events.clone();
+        let mut opts = MonitorOptions::new(vec![watched.clone()], Duration::from_millis(100), Some(q));
+        opts.risk = Some((1, 1));
+        let mon = Monitor::start(Arc::new(Engine::new().unwrap()), opts, move |e| ev2.lock().unwrap().push(e)).unwrap();
+        let pe = nguba_engine::risk::synthetic_pe(b".text\0\0\0", &[0x90; 4096], &[]);
+        fs::write(watched.join("a.dll"), &pe).unwrap();
+        fs::write(watched.join("b.exe"), &pe).unwrap();
+        let t = Instant::now();
+        let risky = |ev: &Vec<MonitorEvent>| ev.iter().filter(|e| matches!(e, MonitorEvent::RiskyFile { .. })).count();
+        while risky(&events.lock().unwrap()) < 2 && t.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        mon.stop();
+        assert_eq!(risky(&events.lock().unwrap()), 2);
+        assert!(watched.join("a.dll").exists());
+        assert!(!watched.join("b.exe").exists());
+    }
+
+    #[test]
+    fn a_dubious_tool_is_left_to_the_user() {
+        let det = |rule: &str, ns: &str| Detection { rule: rule.into(), namespace: ns.into(), description: None, author: None };
+        let p = Path::new("absent.exe");
+        assert!(hold_back(p, &[det("Outil_Activateur_KMS", "nguba/outil_activateur_kms.yar")]).is_some());
+        // Un vrai virus reconnu en plus : quarantaine normale.
+        assert!(hold_back(p, &[det("Outil_Activateur_KMS", "x"), det("Adware_Win64_Neoreklami_Exact", "y")]).is_none());
     }
 
     #[test]

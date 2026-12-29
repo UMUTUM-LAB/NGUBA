@@ -150,7 +150,10 @@ pub fn alert_from_event(e: &Value) -> Option<Alert> {
             time,
             severity: "moyenne",
             source: "Application",
-            title: format!("Programme à risque ({}/100)", e.get("score").and_then(|x| x.as_u64()).unwrap_or(0)),
+            title: match e.get("review").and_then(|x| x.as_bool()) {
+                Some(true) => "Programme à vérifier".into(),
+                _ => format!("Programme à risque ({}/100)", e.get("score").and_then(|x| x.as_u64()).unwrap_or(0)),
+            },
             program: base(&s(e, "path")),
             detail: e.get("reasons").and_then(|r| r.as_array()).map(|r| r.iter().filter_map(|x| x.as_str()).take(3).collect::<Vec<_>>().join(" ; ")).unwrap_or_default(),
             actions: String::new(),

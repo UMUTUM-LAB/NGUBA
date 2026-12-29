@@ -3,7 +3,15 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## À venir — Détection par apprentissage entraînée sur la totalité des données (PC)
+## À venir
+
+### Protection (PC)
+
+- **Alerte « à vérifier »** : un programme non signé que le modèle d'apprentissage juge très semblable à des virus connus est maintenant signalé, même si son score de risque reste sous le seuil. Rien n'est mis en quarantaine d'office.
+- **Bibliothèques (DLL) notées aussi** : la surveillance leur donne un score de risque, et Nguba vérifie à son démarrage tout ce qui se lance avec Windows, y compris dans Program Files.
+- **Activateurs pirates de Windows et d'Office** : nouvelle règle, signalée comme « outil à risque » et laissée en place, car ils sont souvent livrés avec un virus.
+
+### Détection par apprentissage entraînée sur la totalité des données
 
 - **Modèle EMBER2024 réentraîné sur la totalité du jeu**, doublons retirés : 2 299 221 programmes Windows uniques au lieu de 1 226 909 lignes tirées au hasard (chaque programme figurait deux fois dans les archives publiques). 2 739 arbres au lieu de 1 000.
   - Sur tout le test sans doublons (539 809 programmes jamais vus), à 1 fausse alerte pour 1 000 programmes sains : Win32 86,4 % → 90,6 %, Win64 92,6 % → 93,5 %, .NET 88,9 % → 90,2 %, malwares passés inaperçus des antivirus (« challenge set ») 36,8 % → 41,4 %.
