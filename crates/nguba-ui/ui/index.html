@@ -200,7 +200,7 @@
 
     <!-- ANALYSE -->
     <section class="view" id="view-scan">
-      <h1 class="title">Analyse</h1>
+      <div class="title-line"><h1 class="title">Analyse</h1><button class="btn" id="btn-scan-history"><svg class="ic"><use href="#i-log"/></svg> Historique</button></div>
       <div class="card scan-start" id="scan-start">
         <div class="choices three">
           <button class="choice" id="btn-quick">
@@ -285,10 +285,10 @@
           </div>
         </div>
         <div class="auto-actions"><button class="btn primary" id="btn-sch-save" disabled>Enregistrer</button><p class="msg" id="sch-msg" hidden></p></div>
-        <h3>Dernières analyses automatiques</h3>
+        <h3>Dernières analyses</h3>
         <div class="table-wrap"><table class="table" id="sch-history">
           <thead><tr><th>Date</th><th>Analyse</th><th>Origine</th><th>Fichiers</th><th>Menaces</th><th>Durée</th></tr></thead>
-          <tbody><tr><td colspan="6" class="muted">Aucune analyse automatique pour l'instant.</td></tr></tbody>
+          <tbody><tr><td colspan="6" class="muted">Aucune analyse pour l'instant.</td></tr></tbody>
         </table></div>
       </div>
     </section>
@@ -1222,10 +1222,11 @@
       <div class="tabs" role="tablist">
         <button class="tab active" data-pane="jalerts">Alertes de la protection</button>
         <button class="tab" data-pane="jsys">Arrêts et redémarrages <span class="tab-badge" id="jsys-badge" hidden></span></button>
+        <button class="tab" data-pane="jscans">Historique des analyses</button>
       </div>
       <div class="pane active" id="pane-jalerts">
         <div class="sys-head">
-          <p class="muted small-text">Menaces interceptées (fichiers reconnus par les règles, rançongiciels, lancements suspects) et événements de l'autoprotection.</p>
+          <p class="muted small-text">Menaces interceptées (fichiers reconnus par les règles, rançongiciels, lancements suspects) et événements de l'autoprotection. Le rapport contient aussi l'historique des analyses antivirus.</p>
           <div class="sys-filter">
             <select id="jal-days" aria-label="Période du rapport"><option value="1">24 heures</option><option value="7">7 derniers jours</option><option value="30" selected>30 derniers jours</option><option value="90">90 derniers jours</option></select>
             <button class="btn small" data-jreport="alertes">Créer le rapport</button>
@@ -1251,6 +1252,20 @@
         <div class="sys-summary" id="sys-summary"></div>
         <p class="msg" id="sys-msg" hidden></p>
         <ul class="timeline sys-list" id="sys-list"></ul>
+      </div>
+      <div class="pane" id="pane-jscans">
+        <div class="sys-head">
+          <p class="muted small-text">Toutes les analyses antivirus terminées ou arrêtées : planifiées, clés USB, clé de secours et celles que vous lancez.</p>
+          <div class="sys-filter">
+            <select id="jsc-days" aria-label="Période"><option value="7">7 derniers jours</option><option value="30" selected>30 derniers jours</option><option value="90">90 derniers jours</option></select>
+            <button class="btn small" data-jreport="analyses">Créer le rapport</button>
+          </div>
+        </div>
+        <p class="msg" id="jsc-msg" hidden></p>
+        <div class="table-wrap"><table class="table" id="jsc-table">
+          <thead><tr><th>Date de fin</th><th>Analyse</th><th>Fichiers</th><th>Menaces</th><th>Durée</th><th>Résultat</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
       </div>
     </section>
 

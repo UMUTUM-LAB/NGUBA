@@ -13,6 +13,7 @@ mod background;
 mod elevate;
 mod offline;
 mod intel;
+mod manual_scans;
 mod shield;
 use nguba_engine::quarantine::{Contents, Quarantine};
 use nguba_engine::{Engine, ScanEvent};
@@ -118,19 +119,34 @@ fn read_threat_events() -> Vec<serde_json::Value> {
     read_events(&["threat", "behavior", "self_protection", "exploit_behavior", "risky_file", "files_restored", "script_threat", "decoy_touched", "logon_attack", "posture_changed", "learned"], usize::MAX)
 }
 
+/// Toutes les analyses connues, les plus récentes d'abord : celles du service
+/// (planifiées, clés USB, clé de secours) et celles lancées depuis l'interface.
+fn scan_events() -> Vec<serde_json::Value> {
+    // Les analyses sont rares : on remonte loin pour couvrir 90 jours.
+    let mut v = read_events_tail(&["scan_finished"], usize::MAX, 64 * 1024 * 1024);
+    v.extend(manual_scans::list());
+    v.sort_by_key(|e| std::cmp::Reverse(e["time"].as_u64().unwrap_or(0)));
+    v
+}
+
 /// Derniers événements du journal du service dont le type est dans `kinds` (plus récents d'abord).
 fn read_events(kinds: &[&str], limit: usize) -> Vec<serde_json::Value> {
+    read_events_tail(kinds, limit, EVENTS_TAIL)
+}
+
+/// Comme [`read_events`], en remontant de `tail` octets dans le journal.
+fn read_events_tail(kinds: &[&str], limit: usize, tail: u64) -> Vec<serde_json::Value> {
     use std::io::{Read, Seek, SeekFrom};
     let Ok(mut f) = fs::File::open(data_dir().join("events.jsonl")) else {
         return Vec::new();
     };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-    let start = len.saturating_sub(EVENTS_TAIL);
+    let start = len.saturating_sub(tail);
     if f.seek(SeekFrom::Start(start)).is_err() {
         return Vec::new();
     }
     let mut buf = Vec::new();
-    let _ = f.take(EVENTS_TAIL).read_to_end(&mut buf);
+    let _ = f.take(tail).read_to_end(&mut buf);
     let text = String::from_utf8_lossy(&buf);
     let mut lines = text.lines();
     if start > 0 {
@@ -235,13 +251,25 @@ async fn scan_targets(kind: String) -> Result<Vec<String>, String> {
     .await
 }
 
-/// Réglages des analyses automatiques + historique des dernières analyses automatiques.
+/// Réglages des analyses automatiques + historique des dernières analyses.
 #[tauri::command]
 async fn scan_settings() -> Result<serde_json::Value, String> {
     background(|| {
         let cfg = Config::load_or_default(&data_dir().join("config.json"));
-        let history = read_events(&["scan_started", "scan_finished"], 20);
+        let mut history = read_events(&["scan_started", "scan_finished"], 20);
+        history.extend(manual_scans::list().into_iter().rev().take(20));
+        history.sort_by_key(|e| std::cmp::Reverse(e["time"].as_u64().unwrap_or(0)));
         serde_json::json!({ "schedule": cfg.schedule, "usb_autoscan": cfg.usb_autoscan, "history": history })
+    })
+    .await
+}
+
+/// Historique des analyses des `days` derniers jours, les plus récentes d'abord.
+#[tauri::command]
+async fn scan_history(days: u64) -> Result<Vec<serde_json::Value>, String> {
+    background(move || {
+        let since = nguba_net::now_secs().saturating_sub(days.clamp(1, 90) * 86_400);
+        scan_events().into_iter().filter(|e| e["time"].as_u64().unwrap_or(0) >= since).take(500).collect()
     })
     .await
 }
@@ -274,6 +302,7 @@ async fn scan(
     state: State<'_, AppState>,
     targets: Vec<String>,
     quarantine: bool,
+    kind: Option<String>,
 ) -> Result<ScanSummary, String> {
     if targets.is_empty() {
         return Err("Aucun dossier à analyser.".into());
@@ -347,6 +376,9 @@ async fn scan(
         }
         sum.cancelled = cancel.load(Ordering::Relaxed);
         sum.seconds = start.elapsed().as_secs_f64();
+        if let Err(e) = manual_scans::record(&manual_scans::entry(kind.as_deref(), &targets, &sum)) {
+            eprintln!("historique des analyses non enregistré : {e}");
+        }
         sum
     })
     .await
@@ -1487,6 +1519,7 @@ fn main() {
             scan_targets,
             scan_settings,
             save_scan_settings,
+            scan_history,
             scan,
             cancel_scan,
             pause_scan,

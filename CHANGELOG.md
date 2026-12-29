@@ -5,6 +5,12 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 
 ## 1.5.0 — 29/12/2026 — Nguba surveille mieux les agents d'IA (PC) et réagit seule sur le réseau (Android)
 
+### PC : historique des analyses
+
+- **Le rapport du journal contient l'historique des analyses** : date, type, origine, fichiers vérifiés, menaces, fichiers détectés et ce qui en a été fait, durée. Il couvre les analyses planifiées, les clés USB, la clé de secours et celles que vous lancez.
+- **Bouton « Historique »** dans la page Analyse : il ouvre la liste de toutes les analyses, avec les fichiers détectés, le bouton « Que faire ? » et un rapport à part.
+- **Les analyses lancées à la main sont maintenant gardées** (les 500 dernières, sur l'ordinateur seulement). Avant, leur résultat disparaissait à la fermeture de Nguba. Elles apparaissent aussi dans « Dernières analyses ».
+
 ### PC : résultat d'une analyse
 
 - **Vraies menaces comptées à part** : un fichier dont la signature d'éditeur est valide et que seule une règle peu précise accuse (bibliothèques de Lenovo, antivirus qui cite le nom des activateurs pirates) reste montré, en bas de la liste, comme « fausse alerte probable ». Il n'est plus compté comme une menace et ne déclenche plus de notification. Une règle précise de Nguba l'emporte toujours, même sur un fichier signé.

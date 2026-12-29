@@ -1,9 +1,10 @@
 //! **Rapport du journal**, imprimable, séparé du rapport comportemental.
 //!
-//! Deux rapports, un par onglet du journal :
+//! Trois rapports, un par onglet du journal :
 //! - les alertes de la protection (menaces, rançongiciels, lancements suspects,
-//!   pièges, autoprotection...) ;
-//! - les arrêts et redémarrages de l'ordinateur, d'après le journal de Windows.
+//!   pièges, autoprotection...), avec l'historique des analyses antivirus ;
+//! - les arrêts et redémarrages de l'ordinateur, d'après le journal de Windows ;
+//! - l'historique des analyses antivirus seul.
 
 use crate::behavior_report::{alert_from_event, esc, s, sev_of, t, Alert, CSS, TIME_SCRIPT};
 use serde_json::Value;
@@ -13,6 +14,8 @@ use std::fmt::Write as _;
 const MAX_ROWS: usize = 2000;
 /// Règles citées par menace ; un seul fichier peut en déclencher des centaines.
 const MAX_RULES: usize = 3;
+/// Fichiers détectés affichés par analyse.
+const MAX_FILES: usize = 20;
 
 pub struct Header {
     pub now: u64,
@@ -88,11 +91,117 @@ fn cut_note(total: usize) -> String {
     if total > MAX_ROWS { format!("<p class=\"muted small\">Les {MAX_ROWS} plus récents sont affichés, sur {total}.</p>") } else { String::new() }
 }
 
-/// Rapport de l'onglet « Alertes de la protection ». `events` : journal de Nguba.
-pub fn render_alerts(h: &Header, events: &[Value]) -> String {
+fn duration(seconds: f64) -> String {
+    let s = seconds.max(0.0).round() as u64;
+    match s {
+        0..=59 => format!("{s} s"),
+        60..=3599 => format!("{} min {:02}", s / 60, s % 60),
+        _ => format!("{} h {:02}", s / 3600, s % 3600 / 60),
+    }
+}
+
+/// Milliers séparés par une espace insécable : 1 234 567.
+fn thousands(n: u64) -> String {
+    let d = n.to_string();
+    let mut o = String::new();
+    for (i, c) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i).is_multiple_of(3) {
+            o.push('\u{a0}');
+        }
+        o.push(c);
+    }
+    o
+}
+
+/// Fichiers détectés pendant une analyse, et ce qui en a été fait.
+fn scan_files(e: &Value) -> String {
+    let files = e.get("files").and_then(|f| f.as_array()).map(Vec::as_slice).unwrap_or_default();
+    let mut o = String::new();
+    for f in files.iter().take(MAX_FILES) {
+        let state = match s(f, "held").as_str() {
+            _ if f["quarantined"] == true => "mis en quarantaine",
+            "likely_false" => "fausse alerte probable",
+            "review" => "à vérifier",
+            _ => "laissé en place",
+        };
+        let _ = write!(o, "<div class=\"small\"><span class=\"mono\">{}</span> <span class=\"muted\">({}) : {state}</span></div>", esc(&s(f, "path")), esc(&strings(f, "rules").join(", ")));
+    }
+    let more = number(e, "found").saturating_sub(files.len().min(MAX_FILES) as u64);
+    if more > 0 {
+        let _ = write!(o, "<div class=\"small muted\">et {more} de plus</div>");
+    }
+    o
+}
+
+/// Historique des analyses, les plus récentes d'abord.
+fn scan_section(scans: &[&Value]) -> String {
+    let mut b = String::from("<h2>Historique des analyses antivirus</h2>");
+    if scans.is_empty() {
+        b.push_str("<p class=\"muted\">Aucune analyse enregistrée sur la période.</p>");
+        return b;
+    }
+    b.push_str(&cut_note(scans.len()));
+    b.push_str("<table><tr><th>Date de fin</th><th>Analyse</th><th>Fichiers vérifiés</th><th>Menaces</th><th>Durée</th><th>Résultat</th></tr>");
+    for e in scans.iter().take(MAX_ROWS) {
+        let kind = match s(e, "kind").as_str() {
+            "quick" => "Rapide".to_string(),
+            "full" => "Complète".into(),
+            "custom" => "Personnalisée".into(),
+            "usb" => "Disque ou clé USB".into(),
+            "offline" => "Hors ligne".into(),
+            k => k.to_string(),
+        };
+        let threats = number(e, "threats");
+        let mut result = String::from(match (e["cancelled"] == true, threats) {
+            (true, _) => "Arrêtée avant la fin",
+            (false, 0) => "Terminée, aucune menace",
+            _ => "Terminée",
+        });
+        if number(e, "errors") > 0 {
+            let _ = write!(result, ", {} fichier(s) illisible(s)", thousands(number(e, "errors")));
+        }
+        let _ = write!(
+            b,
+            "<tr><td class=\"small\">{}</td><td><b>{}</b><div class=\"small muted\">{}</div><div class=\"small mono\">{}</div></td><td>{}</td><td>{}</td><td class=\"small\">{}</td><td class=\"small\">{result}{}</td></tr>",
+            t(number(e, "time")),
+            esc(&kind),
+            esc(&s(e, "reason")),
+            strings(e, "targets").iter().map(|x| esc(x)).collect::<Vec<_>>().join("<br>"),
+            thousands(number(e, "scanned")),
+            if threats > 0 { format!("<span class=\"sev s-élevée\">{threats}</span>") } else { "0".into() },
+            duration(e.get("seconds").and_then(|x| x.as_f64()).unwrap_or(0.0)),
+            scan_files(e)
+        );
+    }
+    b.push_str("</table>");
+    b
+}
+
+fn recent_scans<'a>(h: &Header, scans: &'a [Value]) -> Vec<&'a Value> {
+    let since = h.now.saturating_sub(h.days * 86_400);
+    let mut l: Vec<&Value> = scans.iter().filter(|e| number(e, "time") >= since).collect();
+    l.sort_by_key(|e| std::cmp::Reverse(number(e, "time")));
+    l
+}
+
+/// Rapport de l'onglet « Historique des analyses ».
+pub fn render_scans(h: &Header, scans: &[Value]) -> String {
+    let l = recent_scans(h, scans);
+    let cards = [
+        ("Analyses antivirus", l.len()),
+        ("Avec menaces", l.iter().filter(|e| number(e, "threats") > 0).count()),
+        ("Arrêtées avant la fin", l.iter().filter(|e| e["cancelled"] == true).count()),
+    ];
+    page(h, "Journal : historique des analyses", &cards, &scan_section(&l), "Source : journal de Nguba sur cet ordinateur. Rien n'a été envoyé en ligne.")
+}
+
+/// Rapport de l'onglet « Alertes de la protection ». `events` : journal de
+/// Nguba ; `scans` : analyses terminées (`scan_finished`), de toute origine.
+pub fn render_alerts(h: &Header, events: &[Value], scans: &[Value]) -> String {
     let since = h.now.saturating_sub(h.days * 86_400);
     let mut l: Vec<Alert> = events.iter().filter_map(line).filter(|a| a.time >= since).collect();
     l.sort_by_key(|a| std::cmp::Reverse(a.time));
+    let scans = recent_scans(h, scans);
     let count = |f: &dyn Fn(&Alert) -> bool| l.iter().filter(|a| f(a)).count();
     let cards = [
         ("Événements", l.len()),
@@ -100,8 +209,11 @@ pub fn render_alerts(h: &Header, events: &[Value]) -> String {
         ("Élevées", count(&|a| a.severity == "élevée")),
         ("Moyennes et faibles", count(&|a| matches!(a.severity, "moyenne" | "faible"))),
         ("Mis en quarantaine", count(&|a| a.actions.contains("quarantaine"))),
+        ("Analyses antivirus", scans.len()),
     ];
-    let mut b = String::from("<h2>Alertes de la protection</h2>");
+    // L'historique d'abord : la liste des alertes peut faire des dizaines de pages.
+    let mut b = scan_section(&scans);
+    b.push_str("<h2>Alertes de la protection</h2>");
     if l.is_empty() {
         b.push_str("<p class=\"muted\">Aucune alerte sur la période.</p>");
     } else {
@@ -189,14 +301,35 @@ mod tests {
             json!({"event":"threat","time":10,"path":r"C:\vieux.exe","detections":[]}),
             json!({"event":"scan_started","time":999_500}),
         ];
-        let h = render_alerts(&head(), &ev);
+        let h = render_alerts(&head(), &ev, &[]);
         assert!(h.contains(r"C:\Users\a\&lt;b&gt;.exe") && h.contains("PC &lt;1&gt;") && !h.contains("<b>.exe"));
         assert!(h.contains("R0, R1, R2 et 612 autres règles") && !h.contains("R3,"));
         assert!(h.contains("Redémarrage prévu") && h.contains("4 fichier(s) remis") && h.contains("normal → alerte") && h.contains("1.2.3.4"));
         assert!(!h.contains("vieux.exe"), "hors période");
         assert!(h.contains("<div class=\"k\">Événements</div><div class=\"v\">5</div>"));
         assert!(h.contains("<div class=\"k\">Mis en quarantaine</div><div class=\"v\">1</div>"));
-        assert!(render_alerts(&head(), &[]).contains("Aucune alerte"));
+        assert!(render_alerts(&head(), &[], &[]).contains("Aucune alerte"));
+    }
+
+    #[test]
+    fn scan_history_is_in_the_alerts_report() {
+        let scans = [
+            json!({"event":"scan_finished","time":999_000,"kind":"quick","reason":"analyse planifiée","scanned":1_234_567,"threats":0,"errors":0,"seconds":75.2,"cancelled":false}),
+            json!({"event":"scan_finished","time":999_500,"kind":"custom","reason":"lancée par vous","targets":[r"D:\<i>"],"scanned":10,"threats":1,"errors":2,"seconds":10_100.0,"cancelled":true,"found":25,
+                   "files":[{"path":r"D:\<i>\v.exe","rules":["EICAR"],"quarantined":true,"held":null},{"path":"D:\\s.dll","rules":["X"],"quarantined":false,"held":"likely_false"}]}),
+            json!({"event":"scan_finished","time":10,"kind":"full","reason":"vieille","scanned":1,"threats":0,"errors":0,"seconds":1.0,"cancelled":false}),
+        ];
+        let h = render_alerts(&head(), &[], &scans);
+        assert!(h.contains("<div class=\"k\">Analyses antivirus</div><div class=\"v\">2</div>"));
+        assert!(h.contains("1\u{a0}234\u{a0}567") && h.contains("1 min 15") && h.contains("Terminée, aucune menace"));
+        assert!(h.contains("2 h 48") && h.contains("Arrêtée avant la fin, 2 fichier(s) illisible(s)") && h.contains("et 23 de plus"));
+        assert!(h.contains(r"D:\&lt;i&gt;\v.exe") && !h.contains("<i>"));
+        assert!(h.contains("mis en quarantaine") && h.contains("fausse alerte probable"));
+        assert!(!h.contains("vieille"), "hors période");
+        let only = render_scans(&head(), &scans);
+        assert!(only.contains("<div class=\"k\">Avec menaces</div><div class=\"v\">1</div>") && only.contains("1 min 15") && !only.contains("Alertes de la protection"));
+        assert!(h.find("lancée par vous") < h.find("analyse planifiée"), "la plus récente d'abord");
+        assert!(render_alerts(&head(), &[], &[]).contains("Aucune analyse enregistrée"));
     }
 
     #[test]

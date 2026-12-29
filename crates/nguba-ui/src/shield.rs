@@ -291,16 +291,17 @@ fn open_report(name: &str, html: &str) -> Result<String, String> {
     Ok(out.display().to_string())
 }
 
-/// Rapport du journal, à part : `kind` = "alertes" ou "arrets" (un par onglet).
+/// Rapport du journal, à part : `kind` = "alertes", "arrets" ou "analyses" (un par onglet).
 #[tauri::command]
 pub async fn journal_report(kind: String, days: u64, all: bool) -> Result<String, String> {
-    use nguba_intel::journal_report::{render_alerts, render_system, Header};
+    use nguba_intel::journal_report::{render_alerts, render_scans, render_system, Header};
     background(move || {
         let now = nguba_net::now_secs();
         let days = days.clamp(1, 90);
         let head = Header { now, days, computer: computer_name(), version: env!("CARGO_PKG_VERSION").into() };
         let html = match kind.as_str() {
-            "alertes" => render_alerts(&head, &crate::read_threat_events()),
+            "alertes" => render_alerts(&head, &crate::read_threat_events(), &crate::scan_events()),
+            "analyses" => render_scans(&head, &crate::scan_events()),
             "arrets" => {
                 let events: Vec<serde_json::Value> = crate::windows_events(days)?.iter().filter_map(|e| serde_json::to_value(e).ok()).collect();
                 render_system(&head, &events, all)

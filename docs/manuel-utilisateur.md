@@ -363,8 +363,9 @@ Le **Journal** liste tout ce qui s'est passé : menaces bloquées, analyses, mis
 
 - **Alertes de la protection** : chaque alerte, avec le bouton **Que faire ?**.
 - **Arrêts et redémarrages** : pourquoi l'ordinateur ou Nguba s'est arrêté (mise à jour de Windows, coupure de courant, écran bleu…).
+- **Historique des analyses** : toutes les analyses passées. On y arrive aussi par le bouton **Historique** de la page Analyse.
 
-Dans chaque onglet, choisissez une période puis **Créer le rapport** pour obtenir un document à imprimer ou à enregistrer en PDF.
+Dans chaque onglet, choisissez une période puis **Créer le rapport** pour obtenir un document à imprimer ou à enregistrer en PDF. Le rapport des alertes contient aussi l'**historique des analyses** : date, type, fichiers vérifiés, menaces, fichiers détectés et durée.
 
 # Réglages
 

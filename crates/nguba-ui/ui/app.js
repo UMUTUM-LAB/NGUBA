@@ -70,7 +70,7 @@ function show(view) {
   if (view === "quarantine") loadQuarantine();
   if (view === "scan") loadScanSettings();
   if (view === "offline" && window.loadOffline) window.loadOffline();
-  if (view === "journal") loadJournal();
+  if (view === "journal") { loadJournal(); if ($("#pane-jscans").classList.contains("active")) loadScanHistory(); }
   if (view === "network") loadNetwork();
   if (view === "map") loadMap();
   if (view === "privacy") loadPrivacy();
@@ -487,7 +487,7 @@ $("#btn-open-map").addEventListener("click", () => show("map"));
 /* ---------- analyse ---------- */
 let scanning = false;
 let scanT0 = 0, scanTimer = null, lastCount = 0, scanTitle = "Analyse";
-async function runScan(targets, title = "Analyse") {
+async function runScan(targets, title = "Analyse", kind = "custom") {
   if (scanning) return;
   if (!targets.length) {
     renderResult(null, "Nguba n'a trouvé aucun disque ni dossier à analyser. Essayez l'analyse personnalisée.");
@@ -513,7 +513,7 @@ async function runScan(targets, title = "Analyse") {
   $("#run-current").textContent = targets.join(" · ");
   setPaused(false);
   try {
-    const r = await invoke("scan", { targets, quarantine: $("#opt-quarantine").checked }, 0);
+    const r = await invoke("scan", { targets, quarantine: $("#opt-quarantine").checked, kind }, 0);
     renderResult(r);
   } catch (e) {
     renderResult(null, String(e));
@@ -522,11 +522,12 @@ async function runScan(targets, title = "Analyse") {
     clearInterval(scanTimer);
     $("#scan-run").hidden = true;
     refreshStatus();
+    loadScanSettings(); // l'analyse rejoint l'historique
   }
 }
 async function startProfile(kind) {
   try {
-    runScan(await invoke("scan_targets", { kind }, 30000), kind === "full" ? "Analyse complète" : "Analyse rapide");
+    runScan(await invoke("scan_targets", { kind }, 30000), kind === "full" ? "Analyse complète" : "Analyse rapide", kind);
   } catch (e) {
     renderResult(null, errText(e));
   }
@@ -566,7 +567,7 @@ $("#custom-list").addEventListener("click", (ev) => {
 $("#btn-custom-go").addEventListener("click", () => runScan([...customItems], "Analyse personnalisée"));
 
 /* Analyses automatiques (service). */
-const KIND_LABEL = { quick: "rapide", full: "complète", usb: "disque entier", offline: "hors ligne" };
+const KIND_LABEL = { quick: "rapide", full: "complète", custom: "personnalisée", usb: "disque entier", offline: "hors ligne" };
 function fmtDur(s) {
   s = Math.round(s || 0);
   return s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s} s`;
@@ -607,7 +608,7 @@ async function loadScanSettings() {
       <td>${e.running ? '<span class="tag info">en cours…</span>' : e.scanned.toLocaleString("fr-FR")}</td>
       <td>${e.running ? "–" : e.threats ? `<span class="tag">${e.threats}</span>` : '<span class="tag ok">0</span>'}</td>
       <td>${e.running ? "–" : fmtDur(e.seconds) + (e.cancelled ? " (arrêtée)" : "")}</td></tr>`).join("") ||
-      '<tr><td colspan="6" class="muted">Aucune analyse automatique pour l\'instant.</td></tr>';
+      '<tr><td colspan="6" class="muted">Aucune analyse pour l\'instant.</td></tr>';
   } catch (_) {}
 }
 function schUi() {
@@ -806,7 +807,7 @@ document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () 
   view.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === "pane-" + t.dataset.pane));
   if (view.id === "view-privacy") { privacyPane(t.dataset.pane); return; }
   if (view.id === "view-advanced") { advPane(t.dataset.pane); return; }
-  if (view.id === "view-journal") { if (t.dataset.pane === "jsys" && window.loadSysEvents) window.loadSysEvents(); return; }
+  if (view.id === "view-journal") { if (t.dataset.pane === "jsys" && window.loadSysEvents) window.loadSysEvents(); if (t.dataset.pane === "jscans") loadScanHistory(); return; }
   if (t.dataset.pane === "conns") loadConnections();
   if (t.dataset.pane === "audit") loadAudit();
   if (t.dataset.pane === "scope") loadNetwork();
@@ -1765,13 +1766,46 @@ async function loadJournal() {
   }
 }
 
+/* Historique des analyses antivirus. */
+function scanFiles(e) {
+  const files = e.files || [];
+  const state = (f) => f.quarantined ? '<span class="tag ok">En quarantaine</span>'
+    : f.held === "likely_false" ? '<span class="tag info">Fausse alerte probable</span>'
+    : `<span class="tag warn">${f.held === "review" ? "À vérifier" : "Laissé en place"}</span>`;
+  if (!files.length) return "";
+  const more = (e.found || 0) - files.length;
+  return `<details><summary>${e.found} fichier${e.found > 1 ? "s" : ""} détecté${e.found > 1 ? "s" : ""}</summary>${files.map((f) => `<div class="hist-file"><div class="mono">${esc(f.path)}</div>${state(f)} <span class="muted small-text">${esc((f.rules || []).join(", "))}</span> ${whatToDo({ event: "threat", path: f.path, quarantine_id: f.quarantined })}</div>`).join("")}${more > 0 ? `<p class="muted small-text">et ${more} de plus</p>` : ""}</details>`;
+}
+async function loadScanHistory() {
+  const body = $("#jsc-table tbody");
+  try {
+    const list = await invoke("scan_history", { days: +$("#jsc-days").value }, 30000);
+    body.innerHTML = list.map((e) => `<tr>
+      <td class="date">${fmtDate(e.time)}</td>
+      <td><strong>${esc(KIND_LABEL[e.kind] || e.kind)}</strong><div class="muted small-text">${esc(e.reason)}</div>${(e.targets || []).map((x) => `<div class="mono small-text">${esc(x)}</div>`).join("")}</td>
+      <td>${(e.scanned || 0).toLocaleString("fr-FR")}</td>
+      <td>${e.threats ? `<span class="tag">${e.threats}</span>` : '<span class="tag ok">0</span>'}</td>
+      <td>${fmtDur(e.seconds)}</td>
+      <td>${e.cancelled ? "Arrêtée avant la fin" : e.threats ? "Terminée" : "Terminée, aucune menace"}${e.errors ? ` · ${e.errors.toLocaleString("fr-FR")} illisible${e.errors > 1 ? "s" : ""}` : ""}${scanFiles(e)}</td></tr>`).join("") ||
+      '<tr><td colspan="6" class="muted">Aucune analyse enregistrée sur la période.</td></tr>';
+  } catch (e) {
+    body.innerHTML = `<tr><td colspan="6" class="muted">Historique illisible : ${esc(errText(e))}</td></tr>`;
+  }
+}
+$("#jsc-days").addEventListener("change", loadScanHistory);
+$("#btn-scan-history").addEventListener("click", () => {
+  show("journal");
+  $('.tab[data-pane="jscans"]').click(); // charge la liste
+});
+
 /* Rapport du journal, un par onglet. */
 document.querySelectorAll("[data-jreport]").forEach((b) => b.addEventListener("click", async () => {
-  const alerts = b.dataset.jreport === "alertes";
-  const msg = $(alerts ? "#jal-msg" : "#sys-msg");
+  const kind = b.dataset.jreport;
+  const id = { alertes: "jal", arrets: "sys", analyses: "jsc" }[kind];
+  const msg = $(`#${id}-msg`);
   b.disabled = true;
   try {
-    const path = await invoke("journal_report", { kind: b.dataset.jreport, days: +$(alerts ? "#jal-days" : "#sys-days").value, all: !alerts && $("#sys-all").checked }, 0);
+    const path = await invoke("journal_report", { kind, days: +$(`#${id}-days`).value, all: kind === "arrets" && $("#sys-all").checked }, 0);
     showMsg(msg, "Rapport ouvert dans votre navigateur : " + path, false);
   } catch (e) {
     showMsg(msg, "Rapport impossible : " + errText(e), true);
