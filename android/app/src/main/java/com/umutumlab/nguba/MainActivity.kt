@@ -460,7 +460,7 @@ class MainActivity : Activity() {
 
     private fun couleurs() {
         val theme = theme()
-        val fond = Color.parseColor(when (theme) { "violet" -> "#111114"; "clair" -> "#F3F5F9"; "contraste" -> "#000000"; else -> "#0A0F1E" })
+        val fond = Color.parseColor(when (theme) { "violet" -> "#111114"; "clair" -> "#F1F4F8"; "contraste" -> "#000000"; else -> "#0A0F1E" })
         cadre.setBackgroundColor(fond)
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT < 35) {
@@ -623,16 +623,30 @@ class MainActivity : Activity() {
             "photoVoleur" -> runOnUiThread { reglerPhoto(a.getBoolean("oui")) }
             "photosSupprimer" -> Photo.supprimer()
             "localiser" -> runOnUiThread { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/android/find"))) }.onFailure { envoyer("bulle", "Aucun navigateur") } }
+            // Les deux parties du bouclier qui dépendent d'Android ou du module SMS. « pret » : il ne manque rien pour marcher.
+            "protections" -> {
+                val s = Distance.etat()
+                val tel = FiltreAppels.choisi(this) || s.getBoolean("recevoir") && Memoire.smsAlertes
+                val vol = Memoire.secret.isNotEmpty() && s.getBoolean("recevoir")
+                return JSONObject().put("telPret", tel).put("tel", tel && Memoire.telActif).put("volPret", vol).put("vol", vol && Memoire.volActif)
+            }
+            "proteger" -> {
+                val oui = a.getBoolean("oui")
+                val quoi = when (a.getString("quoi")) { "tel" -> { Memoire.telActif = oui; "Appels et SMS" } "vol" -> { Memoire.volActif = oui; "Vol et perte" } else -> error("protection inconnue") }
+                Memoire.journal(if (oui) "ok" else "attention", if (oui) "Protection remise en marche : $quoi" else "Protection en pause : $quoi")
+            }
+            "sirene" -> runOnUiThread { Memoire.journal("danger", "Sirène déclenchée depuis Nguba"); Sirene.sonnerDistance() }
             "appels" -> return FiltreAppels.etat(this)
-            "appelsActiver" -> runOnUiThread { activerAppels() }
+            "appelsActiver" -> { Memoire.telActif = true; runOnUiThread { activerAppels() } }
             "appelsRegler" -> FiltreAppels.regler(a.getString("cle"), a.getBoolean("oui"))
             "appelsLister" -> FiltreAppels.lister(a.getString("liste"), a.getString("numero"), a.getBoolean("ajouter"))
             "sms" -> return Distance.etat()
-            "smsAlertes" -> Memoire.smsAlertes = a.getBoolean("oui")
+            "smsAlertes" -> { Memoire.smsAlertes = a.getBoolean("oui"); if (Memoire.smsAlertes) Memoire.telActif = true }
             "secret" -> {
                 val m = a.getString("mot").trim()
                 require(m.isEmpty() || Noyau.lire(Noyau.bonSecret(m)) == true) { "Choisissez un seul mot d'au moins 8 caractères, avec des lettres et des chiffres" }
                 Memoire.secret = m
+                if (m.isNotEmpty()) Memoire.volActif = true
                 Memoire.journal(if (m.isEmpty()) "attention" else "ok", if (m.isEmpty()) "Ordres par SMS désactivés" else "Mot secret enregistré")
                 // La sirène à distance a besoin que Nguba reste éveillé.
                 if (m.isNotEmpty()) { Memoire.garde = true; runOnUiThread { GardeService.appliquer(this) } }

@@ -19,8 +19,12 @@ adb() {
 }
 CAP=${3:-/tmp/captures}; mkdir -p "$CAP"
 note() { echo "$1"; [ -z "${GITHUB_ACTIONS:-}" ] || echo "::notice::$1"; }
+# Arrêt brutal de Nguba, même dans la vue Web : la cause Java est écrite juste avant.
+brutal() { grep -aE "Fatal signal.*(nguba|umutumlab)" "$JOURNAL"; }
+cause() { grep -aB80 -A3 "Fatal signal" "$JOURNAL" | grep -aE "System.err|chromium|jni_android|AndroidRuntime|Fatal signal" | tail -50 | cut -c1-300 | sed 's/^/::error::/' || true; }
 rate() {
   echo "::error::$1"
+  ! brutal >/dev/null || cause
   echo "::error::journal : $(lire journal.json | tail -c 900 | tr '\n' ' ')"
   # Dernières lignes utiles, visibles sans télécharger le journal complet.
   adb shell "ps -A | grep -E 'nguba|leurre'; run-as $P ls -l files" 2>&1 | tail -20 | sed 's/^/::error::/' || true
@@ -58,6 +62,10 @@ adb uninstall $P.sms >/dev/null 2>&1 || true
 adb uninstall com.exemple.leurre >/dev/null 2>&1 || true
 adb uninstall com.exemple.banque >/dev/null 2>&1 || true
 adb logcat -c || true
+# Journal gardé en entier : celui du téléphone oublie le début de l'essai.
+JOURNAL=/tmp/journal-android.txt
+command adb logcat -v time '*:W' > "$JOURNAL" 2>/dev/null &
+SUIVI=$!; trap 'kill $SUIVI 2>/dev/null || true' EXIT
 adb install -g "$1"
 [ "$API" -lt 30 ] || adb shell appops set --uid $P MANAGE_EXTERNAL_STORAGE allow
 adb shell appops set $P GET_USAGE_STATS allow
@@ -137,10 +145,10 @@ else
 fi
 attendre 30 comportements.json '"duree"' "durée d'utilisation relevée"
 
-# 4. Analyse complète, lancée depuis l'écran d'accueil.
+# 4. Analyse complète, lancée depuis l'onglet « Vérifier ».
 adb shell input keyevent KEYCODE_BACK || true
 adb shell am force-stop $P
-adb shell am start -W -n $P/.MainActivity
+adb shell am start -W -n $P/.MainActivity --es vue verifier
 # La page n'est décrite à uiautomator qu'après une première demande : on réessaie.
 XY=
 for _ in $(seq 8); do
@@ -152,7 +160,7 @@ import re
 s = open('/tmp/ui.xml', encoding='utf-8').read()
 for n in re.findall(r'<node [^>]*>', s):
     b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
-    if b and re.search(r'(text|content-desc)="Analyse complète"', n):
+    if b and re.search(r'(text|content-desc)="(Tout analyser|Scan everything)"', n):
         print((int(b[1]) + int(b[3])) // 2, (int(b[2]) + int(b[4])) // 2)
         break
 PY
@@ -165,6 +173,7 @@ else
   adb shell am start -n $P/.MainActivity --ez essai_analyse true
 fi
 capture 3-analyse
+! brutal || rate "ÉCHEC : Nguba s'est arrêtée brutalement"
 # La vérification quotidienne d'Android peut démarrer juste avant l'appui : « Arrêter » a alors pris la place du bouton.
 # L'arrêt n'est écrit dans le journal qu'une fois l'application en cours d'analyse terminée.
 for _ in $(seq 40); do
@@ -519,34 +528,42 @@ if [ -n "${5:-}" ]; then
     # Android 8 réserve « svc wifi » au superutilisateur, présent sur l'émulateur.
     wifi() { adb shell svc wifi "$1" || adb shell su 0 svc wifi "$1" || rate "ÉCHEC : Wi-Fi de l'émulateur non commandé ($1)"; }
     piege() { adb shell run-as $P rm -f files/piege.txt; nguba --es essai_piege "$1"; }
-    piege self-signed.badssl.com
-    attendre 60 piege.txt '"piege":' "test du réseau contre un faux certificat"
-    if lire piege.txt | grep -q '"coupe":true'; then
-      attendre 10 journal.json "Wi-Fi piégé : Internet coupé" "Wi-Fi piégé reconnu"
-      joindre example.net,8.8.8.8
-      [[ "$JOINTS" == *example.net=refusé* && "$JOINTS" == *8.8.8.8=refusé* ]] || rate "ÉCHEC : une application joint encore Internet sur un Wi-Fi piégé"
-      adb shell dumpsys notification --noredact | grep -q "Wi-Fi piégé : Internet coupé" || rate "ÉCHEC : rappel du Wi-Fi piégé absent"
-      nguba --es vue accueil; capture 8-wifi-piege
-      piege garder
-      attendre 20 piege.txt "gardé" "Wi-Fi gardé à la demande de l'utilisateur"
-      joindre example.net
-      [[ "$JOINTS" != *example.net=refusé* ]] || rate "ÉCHEC : Internet n'est pas revenu après l'accord"
-      piege self-signed.badssl.com
-      attendre 60 piege.txt '"coupe":false' "pas de nouvelle coupure sur un Wi-Fi accepté"
-      # Quitter le Wi-Fi oublie l'accord ; le quitter de nouveau lève la coupure.
-      wifi disable; sleep 8; wifi enable
-      for _ in $(seq 60); do adb shell dumpsys connectivity | grep "NetworkAgentInfo" | grep -q "WIFI.*VALIDATED" && break; sleep 2; done
-      sleep 5; piege self-signed.badssl.com
-      attendre 60 piege.txt '"coupe":true' "nouvelle coupure après une nouvelle connexion"
-      wifi disable
-      attendre 30 journal.json "Vous avez quitté le Wi-Fi piégé" "Internet rétabli en quittant le Wi-Fi"
-      # Test ordinaire avant de revenir sur le Wi-Fi, avec ou sans données mobiles.
-      piege fin; attendre 60 piege.txt "fin\|erreur" "retour au test ordinaire"
-      wifi enable
-      for _ in $(seq 60); do adb shell dumpsys connectivity | grep "NetworkAgentInfo" | grep -q "WIFI.*VALIDATED" && break; sleep 2; done
-      joindre example.net
-      [[ "$JOINTS" != *example.net=refusé* ]] || rate "ÉCHEC : Internet n'est pas revenu en quittant le Wi-Fi"
-    else rate "ÉCHEC : Internet non coupé sur un Wi-Fi piégé : $(lire piege.txt | cut -c1-600)"; fi
+    # verdict MOTIF DESCRIPTION : le site d'essai est public et ne répond pas toujours. Une réponse sans
+    # décision (« incomplet », « erreur ») est redemandée ; une mauvaise décision reste un échec.
+    verdict() {
+      for _ in 1 2 3 4; do
+        piege self-signed.badssl.com
+        for _ in $(seq 60); do lire piege.txt | grep -q . && break; sleep 1; done
+        ! lire piege.txt | grep -q '"coupe":' || break
+        note "Test du Wi-Fi sans décision, refait : $(lire piege.txt | grep -o '"incomplet":.*\|erreur.*' | cut -c1-200)"
+        sleep 5
+      done
+      attendre 1 piege.txt "$1" "$2"
+    }
+    verdict '"coupe":true' "Internet coupé après un faux certificat"
+    attendre 10 journal.json "Wi-Fi piégé : Internet coupé" "Wi-Fi piégé reconnu"
+    joindre example.net,8.8.8.8
+    [[ "$JOINTS" == *example.net=refusé* && "$JOINTS" == *8.8.8.8=refusé* ]] || rate "ÉCHEC : une application joint encore Internet sur un Wi-Fi piégé"
+    adb shell dumpsys notification --noredact | grep -q "Wi-Fi piégé : Internet coupé" || rate "ÉCHEC : rappel du Wi-Fi piégé absent"
+    nguba --es vue accueil; capture 8-wifi-piege
+    piege garder
+    attendre 20 piege.txt "gardé" "Wi-Fi gardé à la demande de l'utilisateur"
+    joindre example.net
+    [[ "$JOINTS" != *example.net=refusé* ]] || rate "ÉCHEC : Internet n'est pas revenu après l'accord"
+    verdict '"coupe":false' "pas de nouvelle coupure sur un Wi-Fi accepté"
+    # Quitter le Wi-Fi oublie l'accord ; le quitter de nouveau lève la coupure.
+    wifi disable; sleep 8; wifi enable
+    for _ in $(seq 60); do adb shell dumpsys connectivity | grep "NetworkAgentInfo" | grep -q "WIFI.*VALIDATED" && break; sleep 2; done
+    sleep 5
+    verdict '"coupe":true' "nouvelle coupure après une nouvelle connexion"
+    wifi disable
+    attendre 30 journal.json "Vous avez quitté le Wi-Fi piégé" "Internet rétabli en quittant le Wi-Fi"
+    # Test ordinaire avant de revenir sur le Wi-Fi, avec ou sans données mobiles.
+    piege fin; attendre 60 piege.txt "fin\|erreur" "retour au test ordinaire"
+    wifi enable
+    for _ in $(seq 60); do adb shell dumpsys connectivity | grep "NetworkAgentInfo" | grep -q "WIFI.*VALIDATED" && break; sleep 2; done
+    joindre example.net
+    [[ "$JOINTS" != *example.net=refusé* ]] || rate "ÉCHEC : Internet n'est pas revenu en quittant le Wi-Fi"
   fi
 
   # Habitudes : un contact régulier vers un site nouveau, par une application installée hors magasin.
@@ -608,7 +625,7 @@ quitter_et_revenir() { adb shell input keyevent KEYCODE_HOME; sleep 3; nguba "$@
 quitter_et_revenir --es vue reglages
 for i in $(seq 8); do ecran > /tmp/ecran.txt; ! grep -q "Nguba est verrouillée" /tmp/ecran.txt || break; sleep 3; done
 if grep -q "Nguba est verrouillée" /tmp/ecran.txt; then
-  ! grep -q "Actualiser les listes\|Apparence" /tmp/ecran.txt || rate "ÉCHEC : réglages visibles malgré le verrou"
+  ! grep -q "Texte et langue\|Affichage simple" /tmp/ecran.txt || rate "ÉCHEC : réglages visibles malgré le verrou"
   note "OK : écran de verrouillage affiché"
 else note "Écran de verrouillage illisible par uiautomator : voir la capture"; fi
 capture 13-verrou
@@ -678,6 +695,7 @@ for r in f:
 print(f'::notice::{len(a)} applications analysées, {len(f)} fausse alerte')
 sys.exit(bool(f))
 PY
+! brutal || rate "ÉCHEC : Nguba s'est arrêtée brutalement"
 # Seuls nos plantages comptent : l'écran système de l'émulateur Android 8 plante parfois de lui-même.
 adb logcat -d | grep -A12 "FATAL EXCEPTION" > /tmp/plantages || true
 if grep -qE "Process: com\.(umutumlab|exemple)" /tmp/plantages; then cat /tmp/plantages; rate "ÉCHEC : plantage relevé"; fi

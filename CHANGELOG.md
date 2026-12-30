@@ -3,6 +3,25 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
+## 2.0.0 — 30/12/2026 — Une nouvelle interface pour le téléphone (Android)
+
+### Android
+
+- **Quatre onglets** au lieu de cinq : **Accueil**, **Vérifier**, **Protection**, **Coffre**. Chaque fonction a une seule place, et l'accueil tient en un écran.
+- **Bouton « Urgence »** en haut des quatre onglets. Il demande ce qui se passe : je suis en danger, mon téléphone agit tout seul, j'ai donné un code ou de l'argent, on me prend mon téléphone.
+- **Bouclier en cinq parties**, une par protection : applications et fichiers, Internet, appels et SMS, vie privée, vol et perte. On voit d'un coup d'œil ce qui est en marche.
+- **Un interrupteur par protection.** Arrêter « Appels et SMS » ou « Vol et perte » met la protection en pause sans perdre les réglages : numéros refusés, mot secret.
+- **Conseils séparés des alertes** : le rouge est gardé pour une menace connue ou un vrai danger. Les réglages à améliorer sont dans « À faire quand vous avez le temps ».
+- **Fiche d'une application** : la conclusion et les boutons d'abord, les raisons ensuite.
+- **Réglages rangés** par sujet : texte et langue, autorisations, analyses et batterie, mises à jour.
+- **Nouvelle police**, Atkinson Hyperlegible Next, dessinée pour les personnes qui voient mal. Les trois couleurs et le thème Contraste restent.
+- **Wi-Fi piégé** : si le second test reste sans réponse, il est refait tout de suite. Avant, Internet pouvait ne pas être coupé.
+- **Tablette et téléphone pliable** : les onglets passent sur le côté.
+
+### PC
+
+- Le numéro de version est commun aux deux applications. Rien d'autre ne change sur l'ordinateur.
+
 ## 1.5.0 — 29/12/2026 — Nguba surveille mieux les agents d'IA (PC) et réagit seule sur le réseau (Android)
 
 ### PC : historique des analyses

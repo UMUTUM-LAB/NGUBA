@@ -34,6 +34,9 @@ Composants et données tiers :
   JSON (crates/nguba-mobile/indicators), complétée par les indicateurs publiés par ESET
   (BSD 2 clauses), le projet MVT (MIT), Amnesty International (CC BY 2.0) et PRODAFT (MIT).
   Textes dans crates/nguba-mobile/indicators/LICENSES.
+- Police de l'application Android : Atkinson Hyperlegible Next (Braille Institute of
+  America), SIL Open Font License 1.1. Texte dans
+  android/app/src/main/assets/ui/police/OFL.txt.
 - Règles YARA pour Android (rules/third_party/android) : Deutsche Telekom Security (MIT),
   Volexity et WithSecure (BSD 2 clauses), Sekoia.io (Detection Rule License 1.1), reprises
   de YARA Forge. Textes dans rules/third_party/android/LICENSES.

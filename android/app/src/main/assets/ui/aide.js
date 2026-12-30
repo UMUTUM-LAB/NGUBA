@@ -15,13 +15,11 @@ function repliable(question, ...reponse) {
 
 /* ---------- accueil simple ---------- */
 const accueilSimple = () => [
-  h('div', { class: 'tete' }, h('div', { class: 'marque' }, h('img', { src: 'logo.svg', alt: '' }), 'NGUBA')),
-  carteBarrage(),
-  heros(),
-  etat.avancement.enCours ? boutonArreter()
-    : etat.alertes > 0 ? h('button', { class: 'btn fort gros', clic: () => { filtre = 'verifier'; aller(alertesDe('applications') ? 'applications' : 'fichiers'); } }, icone('alerte'), h('span', {}, 'Voir les alertes'))
-    : h('button', { class: 'btn fort gros', disabled: !etat.noyau, clic: () => analyser(false) }, icone('loupe'), h('span', {}, 'Analyser mon téléphone')),
-  h('button', { class: 'btn gros', disabled: !etat.noyau, clic: () => aller('message') }, icone('lien'), h('span', {}, 'Vérifier un message')),
+  h('div', { class: 'tete onglet' }, h('div', { class: 'marque' }, h('img', { src: 'logo.svg', alt: '' }), 'Nguba'), boutonReglages()),
+  carteBarrage(), heros(),
+  etat.avancement.enCours ? boutonArreter() : carteMenaces(),
+  !etat.avancement.enCours && !menaces.length && h('button', { class: 'btn fort gros', disabled: !etat.noyau, clic: () => analyser(false) }, icone('loupe'), h('span', {}, 'Analyser mon téléphone')),
+  h('button', { class: 'btn gros', disabled: !etat.noyau, clic: () => aller('message') }, icone('message'), h('span', {}, 'Vérifier un message')),
   h('button', { class: 'btn gros', disabled: !etat.noyau, clic: () => aller('ecoute') }, icone('oreille'), h('span', {}, 'Suis-je sur écoute ?')),
   h('button', { class: 'btn gros danger', clic: () => aller('urgence') }, icone('alerte'), h('span', {}, etat.urgence > 0 ? 'Internet est coupé : voir les étapes' : 'Urgence')),
   h('button', { class: 'btn gros danger', clic: () => aller('sos') }, icone('message'), h('span', {}, etat.sosPret ? 'SOS' : 'Préparer un SOS')),
@@ -29,23 +27,20 @@ const accueilSimple = () => [
   h('button', { class: 'btn', clic: () => regler('simple', false) }, 'Voir toutes les fonctions'),
 ];
 
-/* ---------- accueil personnalisé ---------- */
+/* ---------- raccourcis de l'accueil ---------- */
 VUES.personnaliser = async () => {
-  const l = tuilesRangees(), caches = cachees();
+  const l = tuilesRangees(), caches = cachees(), ids = l.map(t => t.id);
   const garder = async (ordre, c) => { await appel('accueil', { ordre, caches: c }).catch(echec); await rafraichir(); };
-  const ids = l.map(t => t.id);
   const deplacer = (i, pas) => { const o = ids.slice(); o.splice(i + pas, 0, o.splice(i, 1)[0]); return garder(o, caches); };
+  const changer = id => { const office = DOFFICE.indexOf(id) >= 0, note = office ? id : '+' + id; return garder(ids, montree(id) === office ? caches.concat(note) : caches.filter(x => x !== note)); };
   return [
     titre('Personnaliser l\'accueil'),
-    h('p', { class: 'muet' }, 'L\'analyse, l\'urgence et le SOS restent toujours en haut. Une fonction cachée continue de marcher.'),
-    h('section', { class: 'liste' }, l.map((t, i) => {
-      const montre = caches.indexOf(t.id) < 0;
-      return h('div', { class: 'ligne' },
-        h('button', { class: 'rond', disabled: i === 0, 'aria-label': `Monter : ${t.nom}`, clic: () => deplacer(i, -1) }, icone('haut')),
-        h('button', { class: 'rond', disabled: i === l.length - 1, 'aria-label': `Descendre : ${t.nom}`, clic: () => deplacer(i, 1) }, icone('bas')),
-        h('button', { class: 'montrer', role: 'switch', 'aria-checked': String(montre), clic: () => garder(ids, montre ? caches.concat(t.id) : caches.filter(x => x !== t.id)) },
-          h('span', { class: 'texte nom' }, t.nom), h('span', { class: 'inter' })));
-    })),
+    h('p', { class: 'muet' }, 'Choisissez les raccourcis de l\'accueil et leur ordre. L\'état du téléphone et « Urgence » restent toujours là.'),
+    h('section', { class: 'liste' }, l.map((t, i) => h('div', { class: 'ligne' },
+      h('button', { class: 'rond', disabled: i === 0, 'aria-label': `Monter : ${t.nom}`, clic: () => deplacer(i, -1) }, icone('haut')),
+      h('button', { class: 'rond', disabled: i === l.length - 1, 'aria-label': `Descendre : ${t.nom}`, clic: () => deplacer(i, 1) }, icone('bas')),
+      h('button', { class: 'montrer', role: 'switch', 'aria-checked': String(montree(t.id)), clic: () => changer(t.id) },
+        h('span', { class: 'texte nom' }, t.nom), h('span', { class: 'inter' }))))),
     h('button', { class: 'btn', clic: () => garder([], []) }, 'Remettre comme au départ'),
   ];
 };
@@ -63,14 +58,11 @@ const PAS = [
     h('p', { class: 'muet' }, 'Vous pourrez tout changer dans les réglages.'),
   ],
   () => {
-    const a = etat.autorisations;
-    const droit = (quoi, nom, detail) => ligne({ icone: a[quoi] ? 'ok' : 'info', ton: a[quoi] ? 'ok' : 'attention', nom, detail, puce: a[quoi] ? 'Accordé' : 'À accorder', tonPuce: a[quoi] ? 'ok' : 'attention', clic: () => appel('autoriser', { quoi }).catch(echec) });
     return [
       h('h1', {}, 'Deux autorisations'),
       ...para('Android vous demande votre accord pour chacune. Vous pouvez refuser : Nguba marchera, mais verra moins de choses.'),
       h('section', { class: 'liste' },
-        droit('notifications', 'Notifications', 'Pour vous prévenir d\'un danger'),
-        droit('fichiers', 'Accès aux fichiers', 'Pour vérifier ce que vous recevez et téléchargez')),
+        ligneDroit(DROITS[0]), ligneDroit(DROITS[1])),
       h('p', { class: 'muet' }, 'Les autres fonctions demandent leur autorisation seulement quand vous les activez.'),
     ];
   },
@@ -90,7 +82,7 @@ const PAS = [
   () => [
     h('h1', {}, 'En cas de problème'),
     h('section', { class: 'liste' },
-      ligne({ icone: 'alerte', ton: 'danger', nom: 'Urgence', detail: 'Vous pensez être piraté : coupe Internet, analyse tout et vous guide' }),
+      ligne({ icone: 'alerte', ton: 'danger', nom: 'Urgence', detail: 'En haut de chaque onglet : dites ce qui se passe, Nguba vous guide' }),
       ligne({ icone: 'message', ton: 'danger', nom: 'SOS', detail: 'Envoie un SMS avec votre position aux proches que vous avez choisis' }),
       ligne({ icone: 'cloche', nom: 'Alarme antivol', detail: 'Sonne si on prend votre téléphone posé' })),
     ...para('Préparez le SOS dès maintenant : le jour où il faut s\'en servir, il est trop tard pour choisir les numéros.'),
@@ -100,7 +92,7 @@ const PAS = [
     h('h1', {}, 'Ce que Nguba ne peut pas faire'),
     ...para('Aucun antivirus ne voit tout. Une arnaque ou un virus tout récent peut lui échapper, et une écoute faite chez l\'opérateur est invisible depuis un téléphone.',
       'Nguba ne vous dira jamais qu\'un message est sans danger : seulement qu\'il n\'a rien trouvé. Gardez votre prudence.',
-      'L\'aide se trouve sur l\'accueil et dans les réglages.'),
+      'L\'aide se trouve dans les réglages, en haut à droite.'),
   ],
 ];
 VUES.visite = async () => {
@@ -119,20 +111,20 @@ VUES.visite = async () => {
 const QUESTIONS = [
   ['Nguba dit « À surveiller » : est-ce un virus ?', 'Non, pas forcément. Cela veut dire que l\'application a des droits ou des habitudes qui serviraient aussi à un voleur. Ouvrez sa fiche et lisez les raisons. Si vous la connaissez et l\'avez choisie, touchez « Je la connais ». Seul « Dangereuse » désigne une menace reconnue.'],
   ['Une application dangereuse a été trouvée, que faire ?', 'Ouvrez sa fiche et touchez « Désinstaller ». Puis changez vos mots de passe importants depuis un autre appareil et prévenez votre banque ou votre opérateur si vous l\'avez utilisée avec de l\'argent. Pour un logiciel espion posé par un proche, pensez d\'abord à votre sécurité : le supprimer peut l\'alerter.'],
-  ['Une application refuse de se désinstaller', 'Elle a peut-être le droit d\'administrer le téléphone. Dans « Mes comptes », retirez-lui ce droit, puis recommencez. En dernier recours, redémarrez le téléphone en mode sans échec : les applications ajoutées n\'y démarrent pas.'],
-  ['J\'ai donné mon code à quelqu\'un', 'Appelez tout de suite votre banque ou votre opérateur, au numéro écrit sur votre carte ou votre contrat, et demandez de bloquer le compte. Changez le code. Ensuite, touchez « Urgence » : Nguba vous guide pour la suite.'],
+  ['Une application refuse de se désinstaller', 'Elle a peut-être le droit d\'administrer le téléphone. Dans « Protection », « Vie privée », « Mes comptes », retirez-lui ce droit, puis recommencez. En dernier recours, redémarrez le téléphone en mode sans échec : les applications ajoutées n\'y démarrent pas.'],
+  ['J\'ai donné mon code à quelqu\'un', 'Appelez tout de suite votre banque ou votre opérateur, au numéro écrit sur votre carte ou votre contrat, et demandez de bloquer le compte. Changez le code. Ensuite, touchez « Urgence », puis « J\'ai donné un code » : Nguba vous guide pour la suite.'],
   ['Mon compte WhatsApp a été volé', 'Réinstallez WhatsApp et inscrivez-vous de nouveau avec votre numéro : le voleur est déconnecté. Activez ensuite la vérification en deux étapes dans les réglages de WhatsApp, et prévenez vos contacts qu\'on a pu leur écrire à votre place.'],
   ['Nguba peut-elle me dire si je suis sur écoute ?', 'En partie. Elle voit les logiciels espions connus, l\'usage caché du micro et les réglages dangereux. Elle ne voit pas une écoute faite chez l\'opérateur ni un espion très avancé. Aucune application ne le peut.'],
   ['Pourquoi une petite clé ou « VPN » s\'affiche en haut ?', 'La protection réseau de Nguba utilise le VPN d\'Android, qui reste ici dans le téléphone : vos connexions ne passent par aucun serveur à nous. Un seul VPN peut marcher à la fois.'],
-  ['Un site ou une application ne marche plus', 'Dans « Réseau », regardez les serveurs bloqués. Touchez celui qui vous manque, puis « Rouvrir ce site ». Pour une application entière, touchez-la et choisissez « Hors protection ». Le blocage des publicités peut aussi gêner certains sites.'],
-  ['Internet est coupé à cause d\'un Wi-Fi piégé', 'Quelqu\'un ouvre ou détourne vos connexions sur ce Wi-Fi. Changez de Wi-Fi ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l\'école, ce contrôle peut être voulu : demandez, puis touchez « Rester sur ce Wi-Fi ». La coupure automatique se désactive dans « Réseau ».'],
+  ['Un site ou une application ne marche plus', 'Dans « Protection », ouvrez « Internet » et regardez les serveurs bloqués. Touchez celui qui vous manque, puis « Rouvrir ce site ». Pour une application entière, touchez-la et choisissez « Hors protection ». Le blocage des publicités peut aussi gêner certains sites.'],
+  ['Internet est coupé à cause d\'un Wi-Fi piégé', 'Quelqu\'un ouvre ou détourne vos connexions sur ce Wi-Fi. Changez de Wi-Fi ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l\'école, ce contrôle peut être voulu : demandez, puis touchez « Rester sur ce Wi-Fi ». La coupure automatique se désactive dans « Protection », « Internet ».'],
   ['Une application « se connecte à intervalles réguliers »', 'La météo et les messageries le font aussi. Nguba prévient quand un autre signe s\'ajoute : un site que l\'application ne contactait pas avant, ou des droits qui permettent de vous surveiller. Si vous la connaissez, ouvrez sa fiche et faites-lui confiance. Sinon, désinstallez-la.'],
   ['Nguba use-t-elle la batterie ?', 'Peu. Les grosses analyses se font la nuit, téléphone en charge, et les relevés s\'espacent sous 20 % de batterie. Android montre la part de chaque application dans ses réglages de batterie.'],
-  ['La surveillance s\'arrête toute seule', 'Certaines marques coupent les applications pour économiser la batterie. Dans les réglages de Nguba, touchez « Fonctionner sans restriction ». Sur certains téléphones, il faut aussi autoriser le démarrage automatique dans les réglages de la marque.'],
+  ['La surveillance s\'arrête toute seule', 'Certaines marques coupent les applications pour économiser la batterie. Dans les réglages de Nguba, « Analyses et batterie », touchez « Fonctionner sans restriction ». Sur certains téléphones, il faut aussi autoriser le démarrage automatique dans les réglages de la marque.'],
   ['Comment empêcher quelqu\'un d\'ouvrir Nguba ?', 'Dans les réglages, touchez « Verrou de Nguba » et choisissez un code. Votre empreinte peut le remplacer sur Android 10 ou plus récent. La surveillance continue quand Nguba est verrouillée. Le verrou n\'empêche pas de désinstaller Nguba : gardez aussi un code sur le téléphone.'],
   ['J\'ai oublié le code de Nguba', 'Sur l\'écran de verrouillage, touchez « Code oublié ». Vous pourrez enlever le verrou 24 heures plus tard, avec le code du téléphone. Votre coffre et vos mots de passe gardent leur propre mot de passe. N\'effacez pas les données de Nguba : le coffre serait perdu.'],
   ['J\'ai oublié le mot de passe du coffre', 'Personne ne peut le retrouver, ni nous ni un réparateur : c\'est ce qui protège vos fichiers d\'un voleur. Il n\'existe pas de porte de secours. Notez-le sur un papier rangé chez vous.'],
-  ['Comment changer de téléphone ?', 'Dans « Mots de passe », ouvrez « Sauvegarde » et enregistrez le fichier où vous voulez : clé USB, ordinateur, Google Drive. Il est déjà chiffré. Sur le nouveau téléphone, touchez « Reprendre une sauvegarde ».'],
+  ['Comment changer de téléphone ?', 'Dans « Coffre », ouvrez « Sauvegarde » et enregistrez le fichier où vous voulez : clé USB, ordinateur, Google Drive. Il est déjà chiffré. Sur le nouveau téléphone, touchez « Reprendre une sauvegarde ».'],
   ['Pourquoi installer « Nguba SMS » à part ?', 'Pour que Nguba elle-même n\'ait pas le droit de lire vos SMS. Ce module est facultatif et n\'a pas accès à Internet.'],
   ['Android refuse l\'autorisation des SMS', 'Android bloque ce droit pour les applications installées hors du Play Store. La marche à suivre « Débloquer les autorisations » l\'explique plus bas.'],
   ['Mon téléphone a été volé', 'Depuis un autre téléphone, envoyez votre mot secret suivi de « position » ou « alarme ». Ouvrez aussi google.com/android/find pour le verrouiller ou l\'effacer. Demandez à votre opérateur de bloquer la carte SIM, et portez plainte avec le numéro IMEI écrit sur la boîte.'],
@@ -236,7 +228,8 @@ VUES.confidentialite = async () => [
 /* ---------- diagnostic ---------- */
 const GESTES = {
   maj: ['Mettre à jour', () => appel('majSignatures').then(bulle, echec).then(() => dessiner())], accueil: ['Ouvrir l\'accueil', () => aller('accueil')], reglages: ['Ouvrir les réglages', () => aller('reglages')],
-  reseau: ['Ouvrir « Réseau »', () => aller('reseau')], sms: ['Ouvrir « SMS »', () => aller('sms')], urgence: ['Voir les étapes', () => aller('urgence')], controle: ['Contrôler Nguba', () => aller('controle')],
+  protection: ['Ouvrir « Protection »', () => aller('protection')],
+  reseau: ['Ouvrir « Internet »', () => aller('reseau')], sms: ['Ouvrir « SMS »', () => aller('sms')], urgence: ['Voir les étapes', () => aller('urgence')], controle: ['Contrôler Nguba', () => aller('controle')],
 };
 for (const quoi of ['batterie', 'notifications', 'fichiers', 'utilisation']) GESTES[quoi] = ['Autoriser', () => appel('autoriser', { quoi }).catch(echec)];
 VUES.diagnostic = async () => {

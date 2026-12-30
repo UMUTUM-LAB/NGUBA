@@ -83,6 +83,13 @@ object Memoire {
     var smsAlertes: Boolean
         get() = prefs.getBoolean("smsAlertes", true)
         set(v) = prefs.edit().putBoolean("smsAlertes", v).apply()
+    /** Interrupteurs « Appels et SMS » et « Vol et perte » : une pause garde les listes, le mot secret et les droits. */
+    var telActif: Boolean
+        get() = prefs.getBoolean("telActif", true)
+        set(v) = prefs.edit().putBoolean("telActif", v).apply()
+    var volActif: Boolean
+        get() = prefs.getBoolean("volActif", true)
+        set(v) = prefs.edit().putBoolean("volActif", v).apply()
     /** Mot secret des ordres par SMS ; vide : aucun ordre n'est accepté. */
     var secret: String
         get() = prefs.getString("secret", "")!!

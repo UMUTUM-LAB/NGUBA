@@ -61,7 +61,7 @@ VUES.verrou = async () => {
   if (v.empreinte === 'active' && !dejaPropose) { dejaPropose = true; empreinte(); }
   const sos = confirmer('SOS', 'Envoyer le SOS ?', async () => { await appel('sosLancer'); suivreSos(sos); }, 'SOS lancé', 'danger');
   return [
-    h('div', { class: 'tete' }, h('div', { class: 'marque' }, h('img', { src: 'logo.svg', alt: '' }), 'NGUBA')),
+    h('div', { class: 'tete' }, h('div', { class: 'marque' }, h('img', { src: 'logo.svg', alt: '' }), 'Nguba')),
     h('section', { class: 'carte verrou' }, h('span', { class: 'vignette' }, icone('cadenas')), h('h1', {}, 'Nguba est verrouillée'),
       h('p', { class: 'muet' }, etat.gardeActive ? 'La surveillance de votre téléphone continue.' : 'Entrez votre code pour continuer.'),
       h('div', { class: 'champs' }, code, ouvrir, v.empreinte === 'active' && h('button', { class: 'btn', clic: empreinte }, 'Utiliser l\'empreinte')), refus),

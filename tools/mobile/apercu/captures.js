@@ -1,5 +1,6 @@
 // Captures de l'interface Android avec des données inventées.
 // Usage : node captures.js DOSSIER_DE_SORTIE [MOTIF]   (motif : seulement les captures dont le nom correspond)
+// PART=0/4 à PART=3/4 : un quart des captures chacun, pour les faire en parallèle.
 const { chromium } = require('playwright');
 const path = require('path');
 const ui = path.resolve(__dirname, '../../../android/app/src/main/assets/ui/index.html');
@@ -7,7 +8,11 @@ const sortie = path.resolve(process.argv[2]);
 const APK = { package: 'com.exemple.radio', label: 'Radio', version: '2.0', size: 18e6, sha256: 'c0ffee'.repeat(10) + 'abcd', signers: ['5B2265CD0F004A70A0DE7483A5DD450A051F4108'], threats: [],
   reasons: [{ points: 20, text: 'peut lire vos SMS et les envoyer sur Internet (codes de banque et de mobile money)' }], permissions: [{ label: 'lire vos SMS', group: 'messages' }, { label: 'installer d\'autres applications', group: 'controle' }] };
 const VUES = [
-  ['1-accueil', 'ok', 'cobalt', 'accueil'], ['2-analyse-en-cours', 'analyse', 'cobalt', 'accueil'], ['3-alertes', 'alerte', 'cobalt', 'accueil'],
+  ['1-accueil', 'ok', 'cobalt', 'accueil'], ['1-verifier', 'alerte', 'cobalt', 'verifier'], ['1-protection', 'alerte', 'cobalt', 'protection'], ['1-protection-clair', 'ok', 'clair', 'protection'], ['1-coffre', 'alerte', 'cobalt', 'secrets'],
+  ['1-coffre-nouveau', 'ok', 'violet', 'secrets'], ['1-protection-apps', 'ok', 'cobalt', 'protection-apps'], ['1-protection-tel', 'alerte', 'cobalt', 'protection-tel'], ['1-protection-vie', 'ok', 'cobalt', 'protection-vie'], ['1-protection-vol', 'alerte', 'cobalt', 'protection-vol'],
+  ['1-perdu', 'alerte', 'cobalt', 'perdu'], ['1-tester-mot', 'ok', 'cobalt', 'tester-mot'], ['1-donne', 'ok', 'cobalt', 'donne'], ['1-pris', 'ok', 'cobalt', 'pris'], ['1-urgence-telephone', 'ok', 'cobalt', 'urgence', 'telephone'], ['1-afaire', 'ok', 'cobalt', 'afaire'],
+  ['8-texte', 'ok', 'cobalt', 'reglages-texte'], ['8-autorisations', 'ok', 'cobalt', 'autorisations'], ['8-batterie', 'ok', 'cobalt', 'batterie'], ['8-majs', 'ok', 'cobalt', 'majs'], ['8-apropos', 'ok', 'cobalt', 'apropos'],
+  ['2-analyse-en-cours', 'analyse', 'cobalt', 'accueil'], ['3-alertes', 'alerte', 'cobalt', 'accueil'],
   ['4-applications', 'alerte', 'cobalt', 'applications'], ['5-detail-application', 'alerte', 'cobalt', 'application', 'com.exemple.maj'],
   ['6-fichiers', 'alerte', 'cobalt', 'fichiers'], ['7-bilan-du-telephone', 'ok', 'cobalt', 'telephone'], ['8-reglages', 'ok', 'violet', 'reglages'],
   ['9-accueil-clair', 'ok', 'clair', 'accueil'], ['10-quarantaine', 'ok', 'clair', 'quarantaine'], ['11-logiciel-espion', 'alerte', 'clair', 'application', 'com.exemple.espion'],
@@ -40,15 +45,15 @@ const VUES = [
   ['77-aide', 'ok', 'cobalt', 'aide'], ['78-aide-question', 'ok', 'clair', 'aide', undefined, () => { const c = document.querySelector('input'); c.value = 'virus'; c.dispatchEvent(new Event('input')); document.querySelectorAll('.pli button')[0].click(); }],
   ['79-guide', 'ok', 'cobalt', 'guide', 'ecran'], ['80-vie-privee', 'ok', 'clair', 'confidentialite'], ['81-diagnostic', 'ok', 'cobalt', 'diagnostic'], ['82-diagnostic-a-corriger', 'alerte', 'cobalt', 'diagnostic'],
   ['83-rapport-anonyme', 'ok', 'cobalt', 'exporter'], ['84-personnaliser', 'ok', 'cobalt', 'personnaliser'], ['85-accueil-simple', 'simple', 'cobalt', 'accueil'], ['86-contraste', 'alerte', 'contraste', 'accueil'],
-  ['87-reglages-affichage', 'ok', 'cobalt', 'reglages', undefined, () => { document.querySelector('.choix').scrollIntoView(); }],
+  ['87-details-techniques', 'alerte', 'cobalt', 'application', 'com.exemple.espion', () => { for (const b of document.querySelectorAll('.pli button')) b.click(); document.querySelector('.pli').scrollIntoView(); }],
   ['88-tablette', 'ok', 'cobalt', 'accueil', undefined, undefined, { largeur: 1100, hauteur: 800 }], ['89-pliable', 'alerte', 'clair', 'accueil', undefined, undefined, { largeur: 720, hauteur: 800 }],
   ['90-grandes-lettres', 'ok', 'cobalt', 'accueil', undefined, undefined, { echelle: 200 }], ['91-grandes-lettres-applications', 'alerte', 'cobalt', 'applications', undefined, undefined, { echelle: 200 }], ['92-grandes-lettres-reglages', 'ok', 'clair', 'reglages', undefined, undefined, { echelle: 200 }],
   ['93-anglais', 'ok', 'cobalt', 'accueil', undefined, undefined, { langue: 'en' }], ['94-anglais-aide', 'ok', 'clair', 'aide', undefined, undefined, { langue: 'en' }], ['95-anglais-alertes', 'alerte', 'cobalt', 'application', 'com.exemple.maj', undefined, { langue: 'en' }],
   ['96-verrou', 'verrou-ferme', 'cobalt', 'accueil'], ['97-verrou-attente', 'verrou-attente', 'clair', 'accueil'], ['98-verrou-nouveau', 'ok', 'cobalt', 'verrou-reglages'], ['99-verrou-reglages', 'verrou', 'cobalt', 'verrou-reglages'],
-  ['100-version', 'acces', 'cobalt', 'accueil', undefined, undefined, { maj: 'encours' }], ['101-version-prete', 'acces', 'clair', 'accueil', undefined, undefined, { maj: 'prete' }], ['102-version-reglages', 'acces', 'cobalt', 'reglages', undefined, () => { document.getElementById('version').scrollIntoView(); }],
+  ['100-version', 'acces', 'cobalt', 'accueil', undefined, undefined, { maj: 'encours' }], ['101-version-prete', 'acces', 'clair', 'accueil', undefined, undefined, { maj: 'prete' }], ['102-version-reglages', 'acces', 'cobalt', 'majs'],
   ['103-wifi-piege', 'ok', 'cobalt', 'accueil', undefined, undefined, { piege: 1 }], ['104-wifi-piege-reseau', 'alerte', 'clair', 'reseau', undefined, undefined, { piege: 1 }],
   ['105-wifi-piege-simple', 'simple', 'cobalt', 'accueil', undefined, undefined, { piege: 1 }], ['106-habitudes-assistant', 'alerte', 'cobalt', 'serveurs', 'com.exemple.espion', undefined, { piege: 'assistant' }],
-  ['46-note-claire', 'ok', 'clair', 'telephone'], ['47-reglages-haut', 'ok', 'cobalt', 'reglages'],
+  ['46-note-claire', 'ok', 'clair', 'telephone'], ['47-applications-tri', 'alerte', 'cobalt', 'applications', undefined, () => document.querySelector('.cherche .rond').click()],
 ];
 function agrandir(z) {
   for (const r of Array.from(document.styleSheets[0].cssRules)) for (const x of r.cssRules && r.cssRules.length ? Array.from(r.cssRules) : [r]) {
@@ -61,7 +66,8 @@ function agrandir(z) {
   const b = await chromium.launch({ args: ['--allow-file-access-from-files'] });
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'fr-FR' });
   await c.addInitScript({ path: path.join(__dirname, 'faux-pont.js') });
-  for (const [nom, cas, theme, vue, param, ensuite, o = {}] of VUES.filter(v => new RegExp(process.argv[3] || '').test(v[0]))) {
+  const [part, sur] = (process.env.PART || '0/1').split('/').map(Number);
+  for (const [nom, cas, theme, vue, param, ensuite, o = {}] of VUES.filter(v => new RegExp(process.argv[3] || '').test(v[0])).filter((_, i) => i % sur === part)) {
     const p = await c.newPage();
     if (o.largeur) await p.setViewportSize({ width: o.largeur, height: o.hauteur });
     p.on('pageerror', e => { console.error(nom, e.message); process.exitCode = 1; });

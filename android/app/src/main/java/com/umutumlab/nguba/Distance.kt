@@ -37,7 +37,7 @@ object Distance {
 
     fun etat(): JSONObject {
         val la = installe()
-        return JSONObject().put("installe", la).put("aJour", la && version(MODULE) == version(ctx.packageName)).put("alertes", Memoire.smsAlertes).put("secret", Memoire.secret.isNotEmpty())
+        return JSONObject().put("installe", la).put("aJour", la && version(MODULE) == version(ctx.packageName)).put("pauseTel", !Memoire.telActif).put("pauseVol", !Memoire.volActif).put("alertes", Memoire.smsAlertes).put("secret", Memoire.secret.isNotEmpty())
             .put("recevoir", la && accorde("android.permission.RECEIVE_SMS")).put("envoyer", la && accorde("android.permission.SEND_SMS"))
             .put("position", la && accorde("android.permission.ACCESS_FINE_LOCATION") && (android.os.Build.VERSION.SDK_INT < 29 || accorde("android.permission.ACCESS_BACKGROUND_LOCATION")))
     }
@@ -45,12 +45,12 @@ object Distance {
     /** Un SMS vient d'arriver. Son texte n'est ni gardé ni recopié. */
     fun sms(texte: String, de: String) {
         val secret = Memoire.secret
-        val ordre = if (secret.isEmpty()) null else Noyau.lire(Noyau.ordre(texte, secret)) as String?
+        val ordre = if (secret.isEmpty() || !Memoire.volActif) null else Noyau.lire(Noyau.ordre(texte, secret)) as String?
         if (ordre != null) {
             h.post { executer(ordre, de) }
             return
         }
-        if (!Memoire.smsAlertes) return
+        if (!Memoire.smsAlertes || !Memoire.telActif) return
         NgubaApp.noyau()
         val r = Noyau.lire(Noyau.smsSuspect(texte)) as JSONObject? ?: return
         val qui = de.ifEmpty { "un numéro masqué" }

@@ -1,6 +1,6 @@
 # Nguba pour Android : dossier d'audit
 
-Version 1.5.0. Ce dossier aide une personne extérieure à vérifier Nguba sans devoir tout redécouvrir. Il dit aussi ce qui n'est pas prouvé. Aucun audit extérieur n'a encore eu lieu.
+Version 2.0.0. Ce dossier aide une personne extérieure à vérifier Nguba sans devoir tout redécouvrir. Il dit aussi ce qui n'est pas prouvé. Aucun audit extérieur n'a encore eu lieu.
 
 ## 1. Où est le code
 

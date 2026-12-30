@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour téléphone : mode d'emploi"
-subtitle: "Version 1.5.0 pour Android"
+subtitle: "Version 2.0.0 pour Android"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---
@@ -49,14 +49,34 @@ Depuis Android 13, le téléphone bloque certains droits des applications instal
 
 Ne faites cela que pour une application dont vous connaissez l'origine.
 
-# Analyser le téléphone
+# Se repérer dans Nguba
 
 ![L'accueil](images/android/accueil.jpg)
 
-Sur l'accueil, touchez **Analyse rapide** ou **Analyse complète**. La complète vérifie aussi tout le stockage.
+En bas de l'écran, quatre onglets :
 
-- **Bouclier vert** : rien à signaler.
-- **Bouclier rouge** : touchez **Voir les alertes** et suivez les conseils.
+| Onglet | Ce qu'il contient |
+|---|---|
+| **Accueil** | L'état du téléphone, le bouton **Analyser maintenant** et vos raccourcis |
+| **Vérifier** | Un message, un QR code, un fichier, vos applications, les réglages du téléphone, les analyses passées |
+| **Protection** | Les cinq protections, chacune avec son interrupteur |
+| **Coffre** | Mots de passe, photos et documents, sauvegarde |
+
+En haut des quatre onglets, le bouton **Urgence** et, à côté, l'icône des **Réglages**.
+
+## Le bouclier
+
+![Les cinq protections](images/android/protection.jpg)
+
+Le bouclier a cinq parties, une par protection : **Applications et fichiers**, **Internet**, **Appels et SMS**, **Vie privée**, **Vol et perte**. Une partie colorée est en marche, une partie grise est arrêtée. Au centre, une coche veut dire qu'aucune menace n'a été trouvée.
+
+Dans l'onglet **Protection**, touchez le nom d'une protection pour la régler, ou son interrupteur pour l'arrêter et la remettre. Vos réglages sont gardés.
+
+# Analyser le téléphone
+
+Sur l'accueil, touchez **Analyser maintenant** : c'est l'analyse rapide. Pour vérifier aussi tout le stockage, ouvrez **Vérifier**, puis touchez **Tout analyser**.
+
+Une application à retirer s'affiche en rouge sur l'accueil : touchez **Voir quoi faire**. **À faire quand vous avez le temps** liste des conseils, sans danger immédiat.
 
 Nguba vérifie aussi chaque nouvelle application dès son arrivée, ainsi que les fichiers téléchargés ou reçus par WhatsApp, Telegram ou Bluetooth. Une analyse complète peut se faire la nuit, quand le téléphone est en charge.
 
@@ -76,7 +96,7 @@ Touchez une application pour voir sa note et les raisons.
 
 ![Le contrôle d'une APK avant son installation](images/android/apk.jpg)
 
-Une application reçue sous forme de fichier APK est un moyen courant de poser un virus. Ouvrez le fichier avec Nguba, ou choisissez-le dans **Fichiers**. Nguba montre sa note, ce qu'elle pourra demander, et si elle imite une application déjà installée.
+Une application reçue sous forme de fichier APK est un moyen courant de poser un virus. Ouvrez le fichier avec Nguba, ou touchez **Vérifier**, puis **Un fichier ou une application**. Nguba montre sa note, ce qu'elle pourra demander, et si elle imite une application déjà installée.
 
 # Reconnaître une arnaque
 
@@ -96,13 +116,13 @@ Le message n'est ni ouvert, ni envoyé, ni gardé.
 
 ![Mes comptes](images/android/comptes.jpg)
 
-**Mes comptes** liste les applications capables de lire votre écran, vos SMS ou vos notifications, donc vos codes de banque. **Retirer** ouvre le bon réglage d'Android. Nguba peut aussi vous prévenir quand votre banque s'ouvre près d'une application douteuse.
+**Mes comptes** (onglet **Protection**, **Vie privée**) liste les applications capables de lire votre écran, vos SMS ou vos notifications, donc vos codes de banque. **Retirer** ouvre le bon réglage d'Android. Nguba peut aussi vous prévenir quand votre banque s'ouvre près d'une application douteuse.
 
 ## Suis-je sur écoute ?
 
 ![Suis-je sur écoute ?](images/android/ecoute.jpg)
 
-Nguba cherche les logiciels espions connus, les utilisations cachées du micro et de la caméra, et les réglages dangereux. L'écran donne aussi les codes à composer pour vérifier si vos appels sont renvoyés.
+Dans **Vérifier**, touchez **Suis-je sur écoute ?** Nguba cherche les logiciels espions connus, les utilisations cachées du micro et de la caméra, et les réglages dangereux. L'écran donne aussi les codes à composer pour vérifier si vos appels sont renvoyés.
 
 > **Votre sécurité d'abord.** Un logiciel espion est souvent installé par un proche. Si vous craignez cette personne, ne supprimez rien tout de suite : demandez conseil à une association d'aide aux victimes, depuis un autre téléphone.
 
@@ -112,7 +132,7 @@ Une écoute faite chez l'opérateur ou un espion très avancé ne se voient pas 
 
 ![La protection réseau](images/android/reseau.jpg)
 
-Dans **Réseau**, activez la protection pour bloquer les serveurs connus d'espions, de virus et d'arnaques, et voir quelle application contacte quel serveur.
+Dans l'onglet **Protection**, allumez **Internet** pour bloquer les serveurs connus d'espions, de virus et d'arnaques, et voir quelle application contacte quel serveur.
 
 - Android affiche une demande de connexion **VPN** et une clé en haut de l'écran. Ce VPN reste dans le téléphone : vos connexions ne passent par aucun serveur à nous. Un seul VPN peut marcher à la fois.
 - **Bloquer les publicités et les traqueurs** est facultatif. Certains sites peuvent alors moins bien marcher.
@@ -121,9 +141,9 @@ Dans **Réseau**, activez la protection pour bloquer les serveurs connus d'espio
 
 Nguba teste aussi votre Wi-Fi pour savoir si quelqu'un détourne vos connexions.
 
-**Wi-Fi piégé** : à partir de la version 1.5.0, et si la protection réseau est active, Nguba coupe Internet dès que deux tests de suite montrent un piège. Les appels et les SMS marchent toujours. Touchez **Changer de Wi-Fi** ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l'école, ce contrôle peut être voulu : demandez, puis touchez **Rester sur ce Wi-Fi**.
+**Wi-Fi piégé** : si la protection **Internet** est allumée, Nguba coupe Internet dès que deux tests de suite montrent un piège. Les appels et les SMS marchent toujours. Touchez **Changer de Wi-Fi** ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l'école, ce contrôle peut être voulu : demandez, puis touchez **Rester sur ce Wi-Fi**.
 
-**Habitudes des applications** : après quelques jours, Nguba connaît les sites habituels de chaque application. Elle vous prévient si l'une d'elles se connecte à intervalles réguliers, sans être à l'écran, et qu'un autre signe est inquiétant. Tout reste dans le téléphone. Ces deux protections se désactivent dans **Réseau**.
+**Habitudes des applications** : après quelques jours, Nguba connaît les sites habituels de chaque application. Elle vous prévient si l'une d'elles se connecte à intervalles réguliers, sans être à l'écran, et qu'un autre signe est inquiétant. Tout reste dans le téléphone. Ces deux protections se désactivent dans **Protection**, **Internet**.
 
 # En cas de problème
 
@@ -131,7 +151,12 @@ Nguba teste aussi votre Wi-Fi pour savoir si quelqu'un détourne vos connexions.
 
 ![Le bouton Urgence](images/android/urgence.jpg)
 
-Votre téléphone agit tout seul, ou vous avez donné un code à un escroc ? Touchez **Urgence**, puis **Couper Internet et tout analyser**. Les appels et les SMS marchent toujours. Nguba vous guide ensuite pas à pas.
+Touchez **Urgence**, en haut de l'écran, puis dites ce qui se passe :
+
+- **Je suis en danger** : prévenir vos proches par SMS ;
+- **Mon téléphone agit tout seul** : couper Internet, tout analyser, puis suivre les étapes. Les appels et les SMS marchent toujours ;
+- **J'ai donné un code ou de l'argent** : quoi faire, dans l'ordre ;
+- **On me prend mon téléphone** : faire sonner la sirène, même en silencieux.
 
 Si de l'argent est en jeu, appelez **tout de suite** votre banque ou votre opérateur, au numéro écrit sur votre carte ou votre contrat.
 
@@ -139,7 +164,7 @@ Si de l'argent est en jeu, appelez **tout de suite** votre banque ou votre opér
 
 ![Préparer un SOS](images/android/sos.jpg)
 
-**SOS** envoie un SMS aux proches que vous avez choisis (cinq au plus), avec votre position si vous l'avez accepté. Préparez-le maintenant : le jour où il faut s'en servir, il est trop tard pour choisir les numéros.
+**SOS** (dans **Urgence**, **Je suis en danger**) envoie un SMS aux proches que vous avez choisis (cinq au plus), avec votre position si vous l'avez accepté. Préparez-le maintenant : le jour où il faut s'en servir, il est trop tard pour choisir les numéros.
 
 Les SMS partent avec votre crédit et demandent du réseau mobile. En danger immédiat, appelez d'abord les secours.
 
@@ -147,15 +172,15 @@ Les SMS partent avec votre crédit et demandent du réseau mobile. En danger imm
 
 ![L'alarme antivol](images/android/alarme.jpg)
 
-Au café ou en charge, touchez **Activer l'alarme** et posez le téléphone. S'il est déplacé ou débranché, une sirène sonne. Vous avez 5 secondes pour le déverrouiller quand vous le reprenez. **Photo du voleur** prend trois photos avec la caméra avant ; elles restent dans Nguba.
+Au café ou en charge, ouvrez **Protection**, **Vol et perte**, **Alarme antivol**, touchez **Activer l'alarme** et posez le téléphone. S'il est déplacé ou débranché, une sirène sonne. Vous avez 5 secondes pour le déverrouiller quand vous le reprenez. **Photo du voleur** prend trois photos avec la caméra avant ; elles restent dans Nguba.
 
 Gardez un code sur le téléphone : sans lui, le voleur peut arrêter l'alarme.
 
 ## Téléphone perdu ou volé
 
-![Les SMS et le mot secret](images/android/sms.jpg)
+![Les ordres par SMS secret](images/android/sms.jpg)
 
-Dans **SMS et téléphone perdu**, installez le module **Nguba SMS**. Il est à part pour que Nguba elle-même n'ait pas le droit de lire vos SMS, et il n'a pas accès à Internet. Il fait deux choses :
+Dans **Protection**, **Vol et perte**, **Ordres par SMS secret**, installez le module **Nguba SMS**. Il est à part pour que Nguba elle-même n'ait pas le droit de lire vos SMS, et il n'a pas accès à Internet. Il fait deux choses :
 
 - il **vérifie chaque SMS** à son arrivée et vous alerte s'il est suspect ;
 - il obéit à votre **mot secret** (au moins 8 caractères, avec des lettres et des chiffres), envoyé par SMS depuis un autre téléphone.
@@ -172,7 +197,7 @@ Ne donnez ce mot qu'à un proche de confiance. Ces ordres ne marchent plus si le
 
 ![Le filtrage des appels](images/android/appels.jpg)
 
-Dans **Appels** (Android 10 ou plus récent), refusez les numéros masqués, ceux d'un autre pays, un numéro précis ou un préfixe. Vos contacts passent toujours, et les numéros courts comme les secours aussi.
+Dans **Protection**, **Appels et SMS**, **Filtrer les appels** (Android 10 ou plus récent), refusez les numéros masqués, ceux d'un autre pays, un numéro précis ou un préfixe. Vos contacts passent toujours, et les numéros courts comme les secours aussi.
 
 **Tous les inconnus** refuse aussi un livreur ou un hôpital absent de vos contacts : utilisez-le avec prudence.
 
@@ -182,19 +207,19 @@ Dans **Appels** (Android 10 ou plus récent), refusez les numéros masqués, ceu
 
 ![Le gestionnaire de mots de passe](images/android/mots.jpg)
 
-Nguba garde vos mots de passe chiffrés, en crée de solides et les écrit à votre place, avec votre accord. Vous ne retenez qu'un mot de passe principal. **Faibles** et **Réutilisés** montrent ceux à changer.
+Dans l'onglet **Coffre**, Nguba garde vos mots de passe chiffrés, en crée de solides et les écrit à votre place, avec votre accord. Vous ne retenez qu'un mot de passe principal. **Faibles** et **Réutilisés** montrent ceux à changer.
 
 ## Coffre
 
 ![Le coffre](images/android/coffre.jpg)
 
-Le **Coffre** chiffre vos photos et vos documents. Il se referme une minute après avoir quitté Nguba.
+**Photos et documents**, dans le même onglet, chiffre vos photos et vos documents. Il se referme une minute après avoir quitté Nguba.
 
 > **Un mot de passe oublié est perdu.** Personne ne peut ouvrir le coffre ou les mots de passe à votre place, ni nous, ni un réparateur. Notez-le sur un papier rangé chez vous.
 
 ## Sauvegarde et nouveau téléphone
 
-1. Dans **Mots de passe**, ouvrez **Sauvegarde** et enregistrez le fichier hors du téléphone : clé USB, ordinateur ou Google Drive. Il est déjà chiffré.
+1. Dans l'onglet **Coffre**, ouvrez **Sauvegarde** et enregistrez le fichier hors du téléphone : clé USB, ordinateur ou Google Drive. Il est déjà chiffré.
 2. Sur le nouveau téléphone, touchez **Reprendre une sauvegarde**.
 
 Avant de désinstaller Nguba, sortez vos fichiers du coffre ou faites une sauvegarde.
@@ -211,17 +236,23 @@ Dans **Réglages**, touchez **Verrou de Nguba** et choisissez un code d'au moins
 
 ![Le bilan du téléphone](images/android/bilan.jpg)
 
-L'onglet **Téléphone** note vos réglages de sécurité : verrouillage de l'écran, mises à jour, débogage. Touchez un point à corriger pour suivre la marche à suivre.
+Dans **Vérifier**, **Réglages du téléphone** note vos réglages de sécurité : verrouillage de l'écran, mises à jour, débogage. Touchez un point à corriger pour suivre la marche à suivre.
+
+# Sécurité maximale
+
+En bas de l'onglet **Protection**, **Sécurité maximale** active tout d'un coup. La batterie se vide un peu plus vite. Vos réglages d'avant reviennent quand vous l'arrêtez.
 
 # Réglages et mises à jour
 
 ![Les réglages](images/android/reglages.jpg)
 
-- **Surveillances** : installations, fichiers reçus, caméra et micro.
-- **Fonctionner sans restriction** : à activer si le téléphone coupe Nguba pour économiser la batterie.
-- **Sécurité maximale** : active tout d'un coup. La batterie se vide un peu plus vite.
-- **Affichage** : langue, taille du texte, thème, accueil simple.
-- **Diagnostic** : vérifie que Nguba marche bien et prépare un rapport sans données personnelles pour demander de l'aide.
+Touchez l'icône à côté d'**Urgence**.
+
+- **Couleurs** : Cobalt, Graphite, Clair, Contraste, ou comme le téléphone.
+- **Texte et langue**, **Affichage simple** et **Personnaliser l'accueil** : pour une lecture plus facile.
+- **Autorisations** : ce que vous avez accordé à Nguba, et ce qui manque.
+- **Analyses et batterie** : l'analyse de nuit, et le droit de fonctionner sans restriction si le téléphone coupe Nguba.
+- **Diagnostic** (dans **Vie privée et à propos**) : vérifie que Nguba marche bien et prépare un rapport sans données personnelles pour demander de l'aide.
 
 ## Mettre Nguba à jour
 
@@ -232,7 +263,7 @@ Les listes de menaces se mettent à jour toutes seules, une fois par jour. Depui
 1. **Par Wi-Fi**, elle télécharge la nouvelle version et vous prévient. Avec un forfait limité, elle attend que vous touchiez **Télécharger**.
 2. Sur l'accueil, touchez **Installer**, puis confirmez dans Android. La première fois, Android peut demander d'autoriser Nguba à installer des applications.
 
-Vos réglages, votre coffre et vos mots de passe restent. Un téléchargement coupé reprend où il en était. Pour chercher tout de suite, ouvrez **Réglages** et touchez **Chercher une nouvelle version**.
+Vos réglages, votre coffre et vos mots de passe restent. Un téléchargement coupé reprend où il en était. Pour chercher tout de suite, ouvrez **Réglages**, **Mises à jour**, puis touchez **Chercher une nouvelle version**.
 
 **Vous avez encore la 1.1.0 ou une version plus ancienne ?** Téléchargez une dernière fois la nouvelle version sur la [page web](https://umutum-lab.github.io/NGUBA/#telecharger) et installez-la par-dessus l'ancienne, sans désinstaller.
 
@@ -261,4 +292,4 @@ Ni vos applications, ni vos fichiers, ni vos messages. Nguba se connecte à GitH
 
 # Assistance
 
-L'**Aide** de l'application contient une recherche, les mots difficiles et les marches à suivre. Une question, une alerte qui semble fausse ? Écrivez-nous depuis la [page web de Nguba](https://umutum-lab.github.io/NGUBA/#contact). N'envoyez jamais de mot de passe ni de code de banque.
+L'**Aide**, dans **Réglages**, contient une recherche, les mots difficiles et les marches à suivre. Une question, une alerte qui semble fausse ? Écrivez-nous depuis la [page web de Nguba](https://umutum-lab.github.io/NGUBA/#contact). N'envoyez jamais de mot de passe ni de code de banque.
