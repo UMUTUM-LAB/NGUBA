@@ -8,6 +8,7 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 ### Android
 
 - **Android 11** : Nguba pouvait s'arrêter brutalement à l'ouverture si le réseau changeait au même instant. C'est un défaut d'Android 11, que Nguba répare maintenant au démarrage. Les autres versions d'Android ne sont pas concernées.
+- **Protection réseau** : une adresse de site restée sans réponse est redemandée une fois. Avant, un site pouvait ne pas s'ouvrir si le réseau manquait un court instant, par exemple juste après l'activation.
 
 ### PC
 

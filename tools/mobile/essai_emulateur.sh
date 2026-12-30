@@ -123,6 +123,7 @@ adb shell am start -W -n com.exemple.leurre/.Ouvrir
 attendre 60 reseau.json 'cp.spystealth.com' "serveur d'espion relevé par la protection réseau"
 sleep 2
 adb logcat -d -s leurre | grep reseau || true
+adb logcat -d -s nguba-dns | grep -v "^---" | tail -5 || true
 adb logcat -d -s leurre | grep -q "reseau normal=ok" || rate "ÉCHEC : la protection réseau coupe Internet ($(adb logcat -d -s leurre | grep -m1 normal=))"
 adb logcat -d -s leurre | grep -q "reseau espion=refus" || rate "ÉCHEC : le serveur d'espion n'est pas bloqué"
 lire reseau.json | grep -q '"kind":"arnaque"' || rate "ÉCHEC : le site d'arnaque n'est pas bloqué"
