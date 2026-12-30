@@ -687,7 +687,8 @@ function renderResult(r, error) {
   const c = scanCounts(r);
   const detail = `${r.scanned.toLocaleString("fr-FR")} fichiers analysés en ${r.seconds < 60 ? r.seconds.toFixed(1) + " s" : fmtDur(r.seconds)}` +
     (r.cached ? ` · dont ${r.cached.toLocaleString("fr-FR")} inchangés depuis la dernière analyse (non relus)` : "") +
-    (r.skipped ? ` · ${r.skipped} ignorés (trop gros)` : "") +
+    (r.skipped ? ` · ${r.skipped.toLocaleString("fr-FR")} non analysés car trop gros (plus de 100 Mo)` : "") +
+    (r.online ? ` · ${r.online.toLocaleString("fr-FR")} en ligne seulement (OneDrive, téléphone), non téléchargés` : "") +
     (r.errors ? ` · ${r.errors} illisibles` : "") +
     (r.cancelled ? " · analyse arrêtée" : "");
   banner.className = "result-banner " + (c.bad ? "bad" : c.review ? "warn" : "ok");

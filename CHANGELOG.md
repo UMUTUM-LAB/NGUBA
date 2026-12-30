@@ -3,7 +3,7 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## 2.0.1 — 30/12/2026 — Arrêt brutal corrigé sur Android 11
+## 2.0.1 — 30/12/2026 — Arrêt brutal corrigé sur Android 11, analyse sans téléchargements sur PC
 
 ### Android
 
@@ -12,7 +12,9 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 
 ### PC
 
-- Le numéro de version est commun aux deux applications.
+- **Plus de téléchargements provoqués par l'analyse** : Nguba ne lit plus les fichiers « en ligne seulement » (OneDrive et autres espaces en ligne, téléphone affiché dans l'Explorateur). Les lire obligeait Windows à les télécharger. Ils sont analysés une fois sur l'ordinateur. Le coffre de documents ne les télécharge plus non plus.
+- **Résultat d'une analyse** : les fichiers trop gros (plus de 100 Mo) et les fichiers en ligne seulement sont comptés à part. Les liens et raccourcis de dossiers ne sont plus comptés comme « trop gros ».
+- **Affichage** : le menu de gauche défile, « Réglages » et « À propos » ne sont plus coupés. Les cartes grandissent avec leur contenu au lieu de le couper. La fenêtre peut être plus petite et ne dépasse plus de l'écran, même quand Windows agrandit l'affichage (125 %, 150 %).
 
 ## 2.0.0 — 30/12/2026 — Une nouvelle interface pour le téléphone (Android)
 

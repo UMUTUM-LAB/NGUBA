@@ -14,8 +14,9 @@
         "title": "NGUBA",
         "width": 1040,
         "height": 700,
-        "minWidth": 820,
-        "minHeight": 580,
+        "minWidth": 640,
+        "minHeight": 420,
+        "preventOverflow": true,
         "center": true
       }
     ],

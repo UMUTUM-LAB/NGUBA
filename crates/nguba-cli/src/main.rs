@@ -713,7 +713,7 @@ fn run() -> Result<ExitCode> {
                             }
                         }
                     }
-                    ScanEvent::Skipped { path, reason } => {
+                    ScanEvent::Skipped { path, reason, .. } => {
                         s.skipped += 1;
                         if verbose && !json {
                             println!("IGNORÉ   {} ({reason})", path.display());

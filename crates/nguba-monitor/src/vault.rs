@@ -266,6 +266,9 @@ impl Vault {
         if !meta.is_file() {
             return Ok(None);
         }
+        if nguba_engine::online::is_online_only(&meta) {
+            return Ok(None); // la copie le ferait télécharger ; il a déjà sa copie en ligne
+        }
         let size = meta.len();
         if size == 0 || size > self.cfg.max_file_mb.saturating_mul(1024 * 1024) {
             return Ok(None);
