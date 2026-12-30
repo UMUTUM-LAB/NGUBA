@@ -15,6 +15,7 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - **Fiche d'une application** : la conclusion et les boutons d'abord, les raisons ensuite.
 - **Réglages rangés** par sujet : texte et langue, autorisations, analyses et batterie, mises à jour.
 - **Nouvelle police**, Atkinson Hyperlegible Next, dessinée pour les personnes qui voient mal. Les trois couleurs et le thème Contraste restent.
+- **Wi-Fi piégé** : si le second test reste sans réponse, il est refait tout de suite. Avant, Internet pouvait ne pas être coupé.
 - **Tablette et téléphone pliable** : les onglets passent sur le côté.
 
 ### PC
