@@ -98,6 +98,13 @@
                 android:value="Antivirus : analyse chaque application dès son installation, les fichiers téléchargés et l'usage de la caméra et du micro" />
         </service>
 
+        <!-- Android 11 : remplace un processus privé de réseau par un neuf. -->
+        <activity
+            android:name=".Relance"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":relance" />
+
         <activity
             android:name=".QrActivity"
             android:exported="false"

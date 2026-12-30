@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(etat: Bundle?) {
         super.onCreate(etat)
+        if (Android11.rouvrir(this)) return
         web = WebView(this)
         web.settings.apply {
             javaScriptEnabled = true
@@ -134,7 +135,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         appels.shutdown()
-        web.destroy()
+        if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }
 
