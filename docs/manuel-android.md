@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour téléphone : mode d'emploi"
-subtitle: "Version 2.0.0 pour Android"
+subtitle: "Version 2.0.1 pour Android"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---
