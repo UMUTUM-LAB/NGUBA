@@ -69,7 +69,7 @@ object Diagnostic {
     }
 
     private fun surveillance() = when {
-        !Memoire.garde -> point("garde", "attention", "La surveillance est arrêtée", "Les nouvelles applications ne sont pas vérifiées à leur arrivée.", "reglages")
+        !Memoire.garde -> point("garde", "attention", "La surveillance est arrêtée", "Les nouvelles applications ne sont pas vérifiées à leur arrivée.", "protection")
         GardeService.active -> point("garde", "ok", "La surveillance est en marche")
         else -> point("garde", "danger", "La surveillance a été coupée par le téléphone", "Autorisez Nguba à fonctionner sans restriction de batterie, puis rouvrez-la.", "batterie")
     }

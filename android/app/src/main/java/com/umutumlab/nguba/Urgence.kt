@@ -44,7 +44,7 @@ object Maximale {
         if (Memoire.maximale.isEmpty()) Memoire.maximale = JSONObject()
             .put("garde", Memoire.garde).put("telechargements", Memoire.telechargements).put("comportements", Memoire.comportements)
             .put("reseau", Memoire.reseau).put("pubs", Memoire.pubs).put("nuit", Memoire.nuit).put("economie", Memoire.economie)
-            .put("majAuto", Memoire.majAuto).put("smsAlertes", Memoire.smsAlertes).put("alerteBanque", Memoire.alerteBanque).toString()
+            .put("majAuto", Memoire.majAuto).put("smsAlertes", Memoire.smsAlertes).put("telActif", Memoire.telActif).put("volActif", Memoire.volActif).put("alerteBanque", Memoire.alerteBanque).toString()
         appliquer(JSONObject().put("economie", false))
         Memoire.journal("ok", "Sécurité maximale activée", "Publicités et traqueurs bloqués, applications suspectes privées d'Internet.")
         GardeService.appliquer(c)
@@ -69,6 +69,8 @@ object Maximale {
         Memoire.economie = lu("economie")
         Memoire.majAuto = lu("majAuto")
         Memoire.smsAlertes = lu("smsAlertes")
+        Memoire.telActif = lu("telActif")
+        Memoire.volActif = lu("volActif")
         Memoire.alerteBanque = lu("alerteBanque")
     }
 }

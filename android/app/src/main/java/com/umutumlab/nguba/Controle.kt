@@ -25,6 +25,6 @@ object Controle {
         val v = faire(c)
         if (v.getString("level") != "danger" || !Memoire.nouvelleAlerte("controle", 86_400_000L)) return
         Memoire.journal("danger", v.getString("title"), v.getString("detail"))
-        Alertes.prevenir(c, "controle", v.getString("title"), v.getString("detail"), "reglages")
+        Alertes.prevenir(c, "controle", v.getString("title"), v.getString("detail"), "controle")
     }
 }

@@ -32,8 +32,6 @@ F Applications
 A Apps
 F Fichiers
 A Files
-F Téléphone
-A Phone
 F Réglages
 A Settings
 F Normal
@@ -58,8 +56,6 @@ F Arrêter l'analyse
 A Stop the scan
 F Analyse en cours
 A Scan in progress
-F {1} · {2} sur {3} applications
-A {1} · {2} of {3} apps
 F fichier vérifié
 A file checked
 F fichiers vérifiés
@@ -68,88 +64,42 @@ F Préparation de Nguba
 A Getting Nguba ready
 F Chargement des listes de menaces. Cela prend plus de temps la première fois.
 A Loading the threat lists. This takes longer the first time.
-F {1} à vérifier
-A {1} to check
 F élément
 A item
 F éléments
 A items
-F Regardez ce que Nguba a trouvé et décidez quoi en faire.
-A See what Nguba found and decide what to do about it.
 F Surveillance désactivée
 A Protection turned off
-F Les nouvelles applications ne sont pas vérifiées à leur installation.
-A New apps are not checked when they are installed.
 F Première analyse à faire
 A First scan needed
 F Lancez-la maintenant pour vérifier toutes vos applications.
 A Run it now to check all your apps.
-F Votre téléphone est protégé
-A Your phone is protected
-F {1} règles et {2} familles d'applications malveillantes surveillées.
-A {1} rules and {2} families of malicious apps watched for.
 F Sécurité maximale
 A Maximum security
-F Toutes les protections sont en marche
-A All protections are on
-F Tout activer d'un coup, le temps d'un voyage ou d'un doute
-A Turn everything on at once, for a trip or when in doubt
-F Surveillance
-A Protection
-F Chaque nouvelle application est analysée
-A Every new app is scanned
-F Arrêtée
-A Off
 F Comportements
 A Behaviour
-F Caméra, micro et droits sensibles
-A Camera, microphone and sensitive permissions
 F Surveillance arrêtée
 A Protection off
-F QR code
-A QR code
 F Voir où il mène avant de l'ouvrir
 A See where it leads before opening it
 F Coffre
 A Vault
-F Ouvert
-A Open
-F Photos et documents chiffrés
-A Encrypted photos and documents
 F Mots de passe
 A Passwords
-F Ouverts
-A Open
 F Gardés, créés et remplis pour vous
 A Kept, created and filled in for you
 F Alarme antivol
 A Anti-theft alarm
 F En marche
 A On
-F Sonne si on prend votre téléphone
-A Sounds if someone takes your phone
-F SMS et téléphone perdu
-A SMS and lost phone
-F Alerte sur les SMS suspects, ordres par SMS secret
-A Alerts on suspicious SMS, orders by secret SMS
-F Appels
-A Calls
 F Refuser les numéros indésirables
 A Refuse unwanted numbers
 F Mes comptes
 A My accounts
 F Qui peut lire vos codes, vos SMS ou votre écran
 A Who can read your codes, your SMS or your screen
-F Réseau
-A Network
-F Espions, virus et sites d'arnaque bloqués
-A Spies, viruses and scam sites blocked
-F Bloquer les espions et les sites d'arnaque
-A Block spies and scam sites
 F Listes de menaces
 A Threat lists
-F Version du {1}
-A Version of {1}
 F Chargement
 A Loading
 F Dernière analyse
@@ -172,20 +122,12 @@ F Aide
 A Help
 F Questions, mots difficiles et marches à suivre
 A Questions, difficult words and how-to guides
-F Autorisez l'accès aux fichiers
-A Allow access to files
 F Sans lui, Nguba vérifie vos applications mais pas vos téléchargements ni vos documents.
 A Without it, Nguba checks your apps but not your downloads or your documents.
-F Autorisez les notifications
-A Allow notifications
-F Nguba s'en sert seulement pour vous prévenir d'un danger.
-A Nguba only uses them to warn you of a danger.
 F Voir les alertes
 A See the alerts
 F Analyse rapide
 A Quick scan
-F Analyse complète
-A Full scan
 F Internet est coupé par Nguba
 A Internet is cut off by Nguba
 F Suivez les étapes, puis rétablissez Internet.
@@ -206,10 +148,6 @@ F Vérifier un message
 A Check a message
 F Suis-je sur écoute ?
 A Am I being spied on?
-F Activité récente
-A Recent activity
-F Tout le journal
-A Full journal
 F Sans l'accès aux fichiers, seules les applications seront vérifiées
 A Without access to files, only apps will be checked
 F Pas encore d'analyse
@@ -332,12 +270,6 @@ F Nguba note quelle application contacte quel serveur et bloque ceux des espions
 A Nguba notes which app contacts which server and blocks those of known spies, viruses and scams.
 F Android va afficher une « demande de connexion » VPN et une clé en haut de l'écran. Ce VPN reste dans votre téléphone : rien n'est envoyé ailleurs. Vous ne pourrez pas utiliser un autre VPN en même temps.
 A Android will show a VPN “connection request” and a key at the top of the screen. This VPN stays inside your phone: nothing is sent elsewhere. You will not be able to use another VPN at the same time.
-F Bloquer les publicités et les traqueurs
-A Block ads and trackers
-F {1} serveurs connus. Un site ou un jeu qui en a besoin peut moins bien marcher
-A {1} known servers. A site or a game that needs them may work less well
-F Des milliers de
-A Thousands of
 F Chiffres et graphiques
 A Figures and charts
 F Dernier jour : {1}, {2}
@@ -864,8 +796,6 @@ F Nouvelle version de Nguba SMS
 A New version of Nguba SMS
 F Mettre à jour le module
 A Update the module
-F Si vous perdez votre téléphone
-A If you lose your phone
 F Un mot secret est enregistré. Envoyez-le depuis un autre téléphone, suivi d'un ordre :
 A A secret word is saved. Send it from another phone, followed by an order:
 F Choisissez un mot que vous seul connaissez, d'au moins 8 caractères avec des lettres et des chiffres. Envoyé depuis un autre téléphone, il commande celui-ci :
@@ -1094,16 +1024,12 @@ F Désinstaller ({1})
 A Uninstall ({1})
 F Vous lui faites confiance
 A You trust it
-F Aucune application à vérifier
-A No app to check
 F application analysée
 A app scanned
 F applications analysées
 A apps scanned
 F Aucune application
 A No apps
-F Rien ne correspond à ce filtre.
-A Nothing matches this filter.
 F Chercher une application
 A Search for an app
 F Trier par
@@ -1168,26 +1094,8 @@ F Application supprimée
 A App removed
 F Elle n'est plus sur ce téléphone.
 A It is no longer on this phone.
-F Détails
-A Details
 F C'est un fichier de test antivirus, sans danger.
 A This is an antivirus test file, harmless.
-F Cette application correspond à une menace connue. Désinstallez-la.
-A This app matches a known threat. Uninstall it.
-F Aucune menace connue, mais plusieurs indices inquiétants. Désinstallez-la si vous ne savez pas d'où elle vient.
-A No known threat, but several worrying signs. Uninstall it if you do not know where it comes from.
-F Rien de prouvé. Vérifiez que vous avez bien voulu installer cette application et lui donner ces droits.
-A Nothing proven. Check that you did mean to install this app and give it these permissions.
-F Rien à signaler.
-A Nothing to report.
-F Avant de la supprimer
-A Before removing it
-F Un logiciel espion est souvent installé par un proche. Sa suppression peut alerter cette personne. Si vous craignez pour votre sécurité, demandez d'abord conseil à une association d'aide aux victimes, depuis un autre téléphone.
-A Spyware is often installed by someone close. Removing it may alert that person. If you fear for your safety, first ask a victim support organisation for advice, from another phone.
-F Pourquoi cette note
-A Why this score
-F Ce qu'elle peut demander
-A What it can ask for
 F Désinstaller
 A Uninstall
 F Gérer ses droits
@@ -1288,18 +1196,10 @@ F Chaque application est analysée dès son arrivée
 A Each app is scanned as soon as it arrives
 F Surveiller les fichiers reçus
 A Watch received files
-F Téléchargements, WhatsApp, Telegram, Bluetooth, Xender et clés USB lisibles. Demande l'accès aux fichiers
-A Downloads, WhatsApp, Telegram, Bluetooth, Xender and readable USB sticks. Needs access to files
 F Surveiller les comportements
 A Watch behaviour
 F Caméra, micro, nouveaux droits et envois de données
 A Camera, microphone, new permissions and data sent
-F Protection réseau
-A Network protection
-F Bloque les espions et les sites d'arnaque connus, et montre qui contacte quel serveur. Utilise le VPN du téléphone, sans rien envoyer ailleurs
-A Blocks known spies and scam sites, and shows who contacts which server. Uses the phone's VPN, without sending anything elsewhere
-F Avec la protection réseau, dans toutes les applications
-A With network protection, in all apps
 F Analyse complète la nuit
 A Full scan at night
 F Entre 23 h et 6 h, seulement si le téléphone est en charge
@@ -1312,8 +1212,6 @@ F Mise à jour automatique
 A Automatic update
 F Les listes de menaces, une fois par jour
 A Threat lists, once a day
-F Tout activer d'un coup
-A Turn everything on at once
 F Contrôler Nguba
 A Check Nguba itself
 F Vérifier que cette application n'a pas été modifiée
@@ -1328,28 +1226,20 @@ F Autorisations
 A Permissions
 F Accès aux fichiers
 A Access to files
-F Pour analyser le stockage
-A To scan the storage
 F Pour savoir qui utilise la caméra et le micro
 A To know who uses the camera and the microphone
 F Notifications
 A Notifications
-F Pour vous prévenir
-A To warn you
 F Fonctionner sans restriction
 A Run without restrictions
 F Évite que le téléphone coupe la surveillance pour économiser la batterie
 A Keeps the phone from stopping protection to save battery
-F Affichage
-A Display
 F Affichage simple
 A Simple display
 F Un accueil avec l'essentiel et de gros boutons
 A A home screen with the essentials and big buttons
 F Personnaliser l'accueil
 A Customise the home screen
-F Choisir ce qui s'y trouve, et dans quel ordre
-A Choose what is on it, and in what order
 F Taille du texte
 A Text size
 F Langue
@@ -1362,16 +1252,12 @@ F English
 A English
 F Couleurs
 A Colours
-F Automatique
-A Automatic
 F Clair
 A Light
 F Cobalt
 A Cobalt
 F Graphite
 A Graphite
-F Contraste fort
-A High contrast
 F Diagnostic
 A Diagnostics
 F Vérifier que Nguba marche bien sur ce téléphone
@@ -1380,24 +1266,12 @@ F Vie privée
 A Privacy
 F Ce que Nguba lit, garde et envoie
 A What Nguba reads, keeps and sends
-F À propos
-A About
 F Version {1}. Créé par METSIEM Éric Gabriel. Licence Apache 2.0.
 A Version {1}. Created by METSIEM Éric Gabriel. Apache 2.0 licence.
 F Tout est analysé sur ce téléphone : aucune application, aucun fichier et aucun résultat n'est envoyé. Nguba se connecte seulement pour télécharger les listes de menaces et tester votre réseau. Sa protection réseau transmet les questions de vos applications aux serveurs de noms de votre réseau, comme sans elle.
 A Everything is scanned on this phone: no app, no file and no result is sent. Nguba only connects to download the threat lists and test your network. Its network protection passes your apps' questions on to your network's name servers, as happens without it.
-F Avec YARA-X (VirusTotal, BSD), les règles de ReversingLabs (MIT), de Telekom Security (MIT), Volexity et WithSecure (BSD), Sekoia.io (DRL 1.1), les listes d'Echap (CC BY 4.0), ESET (BSD), MVT (MIT), Amnesty International (CC BY 2.0) et PRODAFT (MIT), les sites d'arnaque de Phishing.Database (MIT), les serveurs de publicité d'AdAway (CC BY 3.0, liste modifiée), d'Anudeep ND et de Steven Black (MIT) et des modèles entraînés sur EMBER2024 (Apache 2.0) et SOREL-20M, utilisé avec l'autorisation écrite de Sophos Limited. Sophos est une marque déposée de Sophos Limited.
-A With YARA-X (VirusTotal, BSD), the rules of ReversingLabs (MIT), Telekom Security (MIT), Volexity and WithSecure (BSD), Sekoia.io (DRL 1.1), the lists of Echap (CC BY 4.0), ESET (BSD), MVT (MIT), Amnesty International (CC BY 2.0) and PRODAFT (MIT), the scam sites of Phishing.Database (MIT), the ad servers of AdAway (CC BY 3.0, modified list), Anudeep ND and Steven Black (MIT), and models trained on EMBER2024 (Apache 2.0) and SOREL-20M, used with the written permission of Sophos Limited. Sophos is a registered trademark of Sophos Limited.
-F Pour un téléphone qui agit tout seul, un code donné à un escroc, ou une application étrange.
-A For a phone that acts by itself, a code given to a scammer, or a strange app.
 F Ce bouton va
 A This button will
-F 1. Couper Internet pour toutes les applications, sauf Nguba. Les appels et les SMS marchent toujours.
-A 1. Cut the Internet for all apps except Nguba. Calls and SMS keep working.
-F 2. Analyser tout le téléphone.
-A 2. Scan the whole phone.
-F 3. Vous guider pas à pas.
-A 3. Guide you step by step.
 F Couper Internet et tout analyser
 A Cut the Internet and scan everything
 F Vous pourrez rétablir Internet à tout moment. Android peut vous demander d'accepter un VPN : il reste dans votre téléphone et sert seulement à la coupure.
@@ -1550,8 +1424,6 @@ F Internet est coupé : voir les étapes
 A Internet is cut off: see the steps
 F Voir toutes les fonctions
 A See all features
-F L'analyse, l'urgence et le SOS restent toujours en haut. Une fonction cachée continue de marcher.
-A Scan, emergency and SOS always stay at the top. A hidden feature keeps working.
 F Monter : {1}
 A Move up: {1}
 F Descendre : {1}
@@ -1606,8 +1478,6 @@ F Votre code secret ne se donne à personne, même à quelqu'un qui dit travaill
 A Never give your secret code to anyone, not even someone who says they work for your bank or your operator.
 F En cas de problème
 A If something goes wrong
-F Vous pensez être piraté : coupe Internet, analyse tout et vous guide
-A You think you have been hacked: cuts the Internet, scans everything and guides you
 F Envoie un SMS avec votre position aux proches que vous avez choisis
 A Sends an SMS with your location to the people you have chosen
 F Sonne si on prend votre téléphone posé
@@ -1622,8 +1492,6 @@ F Aucun antivirus ne voit tout. Une arnaque ou un virus tout récent peut lui é
 A No antivirus sees everything. A brand-new scam or virus can escape it, and tapping done at the operator cannot be seen from a phone.
 F Nguba ne vous dira jamais qu'un message est sans danger : seulement qu'il n'a rien trouvé. Gardez votre prudence.
 A Nguba will never tell you that a message is harmless: only that it found nothing. Stay careful.
-F L'aide se trouve sur l'accueil et dans les réglages.
-A Help is on the home screen and in the settings.
 F Étape {1} sur {2}
 A Step {1} of {2}
 F Précédent
@@ -1644,12 +1512,8 @@ F Ouvrez sa fiche et touchez « Désinstaller ». Puis changez vos mots de passe
 A Open its page and tap “Uninstall”. Then change your important passwords from another device, and tell your bank or your operator if you used it with money. For spyware installed by someone close, think of your safety first: removing it can alert them.
 F Une application refuse de se désinstaller
 A An app refuses to be uninstalled
-F Elle a peut-être le droit d'administrer le téléphone. Dans « Mes comptes », retirez-lui ce droit, puis recommencez. En dernier recours, redémarrez le téléphone en mode sans échec : les applications ajoutées n'y démarrent pas.
-A It may have the right to administer the phone. In “My accounts”, remove that permission, then try again. As a last resort, restart the phone in safe mode: added apps do not start there.
 F J'ai donné mon code à quelqu'un
 A I gave my code to someone
-F Appelez tout de suite votre banque ou votre opérateur, au numéro écrit sur votre carte ou votre contrat, et demandez de bloquer le compte. Changez le code. Ensuite, touchez « Urgence » : Nguba vous guide pour la suite.
-A Call your bank or your operator right away, at the number on your card or contract, and ask them to block the account. Change the code. Then tap “Emergency”: Nguba guides you through the rest.
 F Mon compte WhatsApp a été volé
 A My WhatsApp account was stolen
 F Réinstallez WhatsApp et inscrivez-vous de nouveau avec votre numéro : le voleur est déconnecté. Activez ensuite la vérification en deux étapes dans les réglages de WhatsApp, et prévenez vos contacts qu'on a pu leur écrire à votre place.
@@ -1664,24 +1528,18 @@ F La protection réseau de Nguba utilise le VPN d'Android, qui reste ici dans le
 A Nguba's network protection uses Android's VPN, which stays here inside the phone: your connections go through no server of ours. Only one VPN can work at a time.
 F Un site ou une application ne marche plus
 A A site or an app no longer works
-F Dans « Réseau », regardez les serveurs bloqués. Touchez celui qui vous manque, puis « Rouvrir ce site ». Pour une application entière, touchez-la et choisissez « Hors protection ». Le blocage des publicités peut aussi gêner certains sites.
-A In “Network”, look at the blocked servers. Tap the one you need, then “Unblock this site”. For a whole app, tap it and choose “Outside protection”. Blocking ads can also bother some sites.
 F Nguba use-t-elle la batterie ?
 A Does Nguba use a lot of battery?
 F Peu. Les grosses analyses se font la nuit, téléphone en charge, et les relevés s'espacent sous 20 % de batterie. Android montre la part de chaque application dans ses réglages de batterie.
 A Very little. Big scans run at night while charging, and checks are spaced out below 20% battery. Android shows each app's share in its battery settings.
 F La surveillance s'arrête toute seule
 A Protection stops by itself
-F Certaines marques coupent les applications pour économiser la batterie. Dans les réglages de Nguba, touchez « Fonctionner sans restriction ». Sur certains téléphones, il faut aussi autoriser le démarrage automatique dans les réglages de la marque.
-A Some brands stop apps to save battery. In Nguba's settings, tap “Run without restrictions”. On some phones you must also allow automatic start in the brand's own settings.
 F J'ai oublié le mot de passe du coffre
 A I forgot the vault password
 F Personne ne peut le retrouver, ni nous ni un réparateur : c'est ce qui protège vos fichiers d'un voleur. Il n'existe pas de porte de secours. Notez-le sur un papier rangé chez vous.
 A Nobody can recover it, neither us nor a repairer: that is what protects your files from a thief. There is no back door. Write it on paper kept at home.
 F Comment changer de téléphone ?
 A How do I change phones?
-F Dans « Mots de passe », ouvrez « Sauvegarde » et enregistrez le fichier où vous voulez : clé USB, ordinateur, Google Drive. Il est déjà chiffré. Sur le nouveau téléphone, touchez « Reprendre une sauvegarde ».
-A In “Passwords”, open “Backup” and save the file wherever you like: USB stick, computer, Google Drive. It is already encrypted. On the new phone, tap “Restore a backup”.
 F Pourquoi installer « Nguba SMS » à part ?
 A Why install “Nguba SMS” separately?
 F Pour que Nguba elle-même n'ait pas le droit de lire vos SMS. Ce module est facultatif et n'a pas accès à Internet.
@@ -1914,8 +1772,6 @@ F Mettre à jour
 A Update
 F Ouvrir l'accueil
 A Open the home screen
-F Ouvrir « Réseau »
-A Open “Network”
 F Ouvrir « SMS »
 A Open “SMS”
 F Nguba marche bien sur ce téléphone
@@ -3903,14 +3759,6 @@ F Rester sur ce Wi-Fi
 A Stay on this Wi-Fi
 F Je connais ce réseau : rétablir
 A I know this network: restore
-F Couper Internet sur un Wi-Fi piégé
-A Cut the Internet on a trapped Wi-Fi
-F Nguba coupe tout de suite, puis vous demande quoi faire. À désactiver si votre travail ou votre école contrôle les connexions
-A Nguba cuts it right away, then asks you what to do. Turn this off if your work or school inspects connections
-F Apprendre les habitudes des applications
-A Learn the apps' habits
-F Prévient si une application se met à contacter un site inhabituel à intervalles réguliers. Tout reste dans le téléphone
-A Warns you if an app starts contacting an unusual site at regular intervals. Everything stays on the phone
 F Nguba voit le nom des serveurs, jamais le contenu échangé. Une application qui utilise directement une adresse chiffrée ou son propre annuaire de noms peut lui échapper, et un espion tout récent n'est pas encore dans la liste. Le test du Wi-Fi prend quelques secondes : des connexions peuvent passer avant la coupure.
 A Nguba sees the names of servers, never the content exchanged. An app that directly uses an encrypted address or its own name directory can escape it, and a brand-new spy is not on the list yet. The Wi-Fi test takes a few seconds: some connections may go through before the cut-off.
 F Assistant d'intelligence artificielle
@@ -3939,8 +3787,6 @@ F Nouveau
 A New
 F Internet est coupé à cause d'un Wi-Fi piégé
 A The Internet is cut off because of a trapped Wi-Fi
-F Quelqu'un ouvre ou détourne vos connexions sur ce Wi-Fi. Changez de Wi-Fi ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l'école, ce contrôle peut être voulu : demandez, puis touchez « Rester sur ce Wi-Fi ». La coupure automatique se désactive dans « Réseau ».
-A Someone is opening or diverting your connections on this Wi-Fi. Change Wi-Fi or switch to mobile data: the Internet comes back by itself. At work or at school, this inspection may be intended: ask, then tap “Stay on this Wi-Fi”. The automatic cut-off can be turned off in “Network”.
 F Une application « se connecte à intervalles réguliers »
 A An app “connects at regular intervals”
 F La météo et les messageries le font aussi. Nguba prévient quand un autre signe s'ajoute : un site que l'application ne contactait pas avant, ou des droits qui permettent de vous surveiller. Si vous la connaissez, ouvrez sa fiche et faites-lui confiance. Sinon, désinstallez-la.
@@ -3987,3 +3833,442 @@ F * contacte un nouveau site
 A * contacts a new site
 - habitude {1} {2} {3}
 - gardé
+# Version 2.0 : les quatre onglets
+F Internet
+A Internet
+F Ce qu'elle surveille
+A What it watches
+F Certains sites ou jeux peuvent moins bien marcher
+A Some sites or games may work less well
+F Wi-Fi piégé
+A Trapped Wi-Fi
+F Coupe Internet, puis vous demande. À désactiver si votre travail ou votre école contrôle les connexions
+A Cuts the Internet, then asks you. Turn it off if your work or school inspects connections
+F Contacts inhabituels
+A Unusual contacts
+F Apprend les habitudes de chaque application. Tout reste dans le téléphone
+A Learns each app's habits. Everything stays in the phone
+F Vérifier un QR code
+A Check a QR code
+F Filtrer les appels
+A Filter calls
+F Fichiers signalés
+A Flagged files
+F Réglages du téléphone
+A Phone settings
+- <svg viewBox="12 5 76 91">{1}\n    <path class="centre{2}" d="M50 28 L67 34.5 V50 C67 62 60 69 50 73.5 C40 69 33 62 33 50 V34.5 Z"/><path class="signe" d="{3}"/></svg>
+- <path class="part{1}" d="{2}"/>
+F Aucune protection en marche
+A No protection running
+F {1} sur 5
+A {1} of 5
+F 1 protection
+A 1 protection
+F Plusieurs indices inquiétants. L'avez-vous installée vous-même ?
+A Several worrying signs. Did you install it yourself?
+F C'est un logiciel espion connu.
+A This is a known spyware app.
+F Elle correspond à une menace connue.
+A It matches a known threat.
+F Remettre la surveillance en marche
+A Turn monitoring back on
+F Les nouvelles applications ne sont pas vérifiées
+A New apps are not checked
+F La surveillance s'est arrêtée
+A Monitoring has stopped
+F Le téléphone a pu la couper pour sa batterie
+A The phone may have stopped it to save battery
+F Autoriser les notifications
+A Allow notifications
+F Autoriser l'accès aux fichiers
+A Allow access to files
+F Bloquer les faux sites
+A Block fake sites
+F Et les espions connus, dans toutes les applications
+A And known spyware, in every app
+F {1} à vérifier.
+A {1} to check.
+F autre élément
+A other item
+F autres éléments
+A other items
+F Rien d'autre n'a été trouvé.
+A Nothing else was found.
+F {1} sur {2} applications. Vous pouvez continuer à utiliser le téléphone.
+A {1} of {2} apps. You can keep using the phone.
+F {1}. Vous pouvez continuer à utiliser le téléphone.
+A {1}. You can keep using the phone.
+F {1} éléments à retirer
+A {1} items to remove
+F Un fichier à retirer
+A A file to remove
+F Une application à retirer
+A An app to remove
+F Un fichier à vérifier
+A A file to check
+F Une application à vérifier
+A An app to check
+F Aucune menace connue, mais Nguba préfère vous demander.
+A No known threat, but Nguba prefers to ask you.
+F Aucune menace trouvée
+A No threat found
+F Vérifié {1}. {2}.
+A Checked {1}. {2}.
+F réglage à améliorer
+A setting to improve
+F réglages à améliorer
+A settings to improve
+F Tout va bien
+A All is well
+F Vérifié {1}. Nguba continue de veiller.
+A Checked {1}. Nguba keeps watching.
+F Mes protections : {1}
+A My protections: {1}
+F Voir quoi faire
+A See what to do
+F Tout voir
+A See all
+F Photos et documents
+A Photos and documents
+F Mes applications
+A My apps
+F À faire quand vous avez le temps
+A To do when you have time
+F Tout voir : à faire
+A See all: to do
+F Un doute ?
+A Not sure?
+F À faire
+A To do
+F Rien d'urgent. Chaque ligne corrigée rend le téléphone plus difficile à attaquer.
+A Nothing urgent. Each line you fix makes the phone harder to attack.
+F Tout est réglé
+A Everything is set
+F Rien à faire de votre côté.
+A Nothing for you to do.
+F Avant d'ouvrir
+A Before you open
+F Un message ou un lien
+A A message or a link
+F Un QR code
+A A QR code
+F Un fichier ou une application
+A A file or an app
+F Pièce jointe, document, APK
+A Attachment, document, APK
+F Mon téléphone
+A My phone
+F Analyse en cours : voir
+A Scan in progress: view
+F Tout analyser
+A Scan everything
+F Pas encore analysées
+A Not scanned yet
+F {1} à voir
+A {1} to see
+F point à corriger
+A item to fix
+F points à corriger
+A items to fix
+F Mises à jour, écran verrouillé, réglages dangereux
+A Updates, screen lock, dangerous settings
+F Micro, applications, renvois d'appel
+A Microphone, apps, call forwarding
+F Résultats
+A Results
+F Aucun
+A None
+F Il reste un réglage à faire ici
+A There is one setting left to do here
+F Chaque partie du bouclier est une protection.
+A Each part of the shield is a protection.
+F Applications et fichiers
+A Apps and files
+F Vérifiés dès leur arrivée
+A Checked as soon as they arrive
+F Internet et Vie privée s'arrêtent aussi : ils dépendent de cette surveillance
+A Internet and Privacy stop too: they rely on this monitoring
+F Faux sites, espions, publicités
+A Fake sites, spyware, ads
+F Appels et SMS
+A Calls and SMS
+F Numéros refusés, SMS suspects
+A Refused numbers, suspicious SMS
+F Caméra, micro, codes de banque
+A Camera, microphone, bank codes
+F Vol et perte
+A Theft and loss
+F Alarme et ordres par SMS secret
+A Alarm and secret SMS commands
+F Sécurité maximale en marche
+A Maximum security is on
+F Un voyage ou un doute ?
+A Travelling, or in doubt?
+F Activez tout d'un coup. Vos réglages reviendront ensuite.
+A Turn everything on at once. Your settings will come back afterwards.
+F Voir ou arrêter
+A View or stop
+F En pause
+A Paused
+F Vos listes et vos réglages sont gardés.
+A Your lists and settings are kept.
+F Reprendre
+A Resume
+F Téléchargements, WhatsApp, Telegram, Bluetooth, Xender et clés USB lisibles
+A Downloads, WhatsApp, Telegram, Bluetooth, Xender and readable USB sticks
+F Ce que chacune peut faire
+A What each one can do
+F Installées et supprimées
+A Installed and removed
+F Ce qui a changé dans le téléphone
+A What has changed in the phone
+F Vos contacts passent toujours
+A Your contacts always get through
+F À activer
+A To turn on
+F SMS suspects
+A Suspicious SMS
+F Une alerte quand une arnaque arrive
+A An alert when a scam arrives
+F Arrêtés
+A Stopped
+F Nguba ne lit ni vos contacts ni votre journal d'appels, et ne garde aucun SMS.
+A Nguba reads neither your contacts nor your call log, and keeps no SMS.
+F Caméra, micro et droits
+A Camera, microphone and permissions
+F Qui s'en est servi, et quand
+A Who used them, and when
+F Ordres par SMS secret
+A Secret SMS commands
+F Le faire sonner ou le retrouver depuis un autre téléphone
+A Make it ring or find it from another phone
+F Prêt
+A Ready
+F À préparer
+A To set up
+F Passe par Internet et votre compte Google
+A Goes through the Internet and your Google account
+F Gardez aussi un code sur l'écran du téléphone : c'est lui qui protège vos données d'un voleur.
+A Keep a code on the phone's screen too: it is what protects your data from a thief.
+F Un SMS déjà reçu, WhatsApp, un e-mail
+A An SMS you already received, WhatsApp, an email
+F Tout est chiffré et reste dans ce téléphone.
+A Everything is encrypted and stays in this phone.
+F Ouverts en ce moment
+A Open right now
+F Voir mes mots de passe
+A See my passwords
+F Ouvrir avec mon empreinte
+A Open with my fingerprint
+F Ouvrir mes mots de passe
+A Open my passwords
+F Ouvert en ce moment
+A Open right now
+F Cachés des autres applications
+A Hidden from other apps
+F Voir mes documents
+A See my documents
+F Ouvrir le coffre
+A Open the vault
+F Tester un mot de passe
+A Test a password
+F Est-il assez solide ?
+A Is it strong enough?
+F Pour ne rien perdre en changeant de téléphone
+A So you lose nothing when you change phones
+F Mot de passe à tester
+A Password to test
+F La réponse s'affiche pendant que vous tapez.
+A The answer appears as you type.
+F Le test se fait dans le téléphone. Ce que vous tapez n'est ni gardé, ni envoyé.
+A The test runs in the phone. What you type is neither kept nor sent.
+F Mon téléphone agit tout seul
+A My phone acts on its own
+F Couper Internet pour toutes les applications, sauf Nguba. Les appels et les SMS marchent toujours.
+A Cut the Internet for every app except Nguba. Calls and SMS still work.
+F Analyser tout le téléphone.
+A Scan the whole phone.
+F Vous guider pas à pas.
+A Guide you step by step.
+F Que se passe-t-il ?
+A What is happening?
+F Je suis en danger
+A I am in danger
+F Prévenir mes proches par SMS, avec ma position
+A Warn my contacts by SMS, with my location
+F Choisir les proches à prévenir par SMS
+A Choose who to warn by SMS
+F Couper Internet, tout analyser, puis me guider
+A Cut the Internet, scan everything, then guide me
+F J'ai donné un code ou de l'argent
+A I gave out a code or money
+F Prévenir la banque, puis reprendre mes comptes
+A Warn the bank, then take back my accounts
+F On me prend mon téléphone
+A Someone is taking my phone
+F Faire sonner la sirène, même en silencieux
+A Sound the siren, even in silent mode
+F En danger immédiat, appelez d'abord les secours.
+A In immediate danger, call the emergency services first.
+F Prévenir mes proches
+A Warn my contacts
+F Appelez d'abord
+A Call first
+F Votre banque ou votre opérateur de mobile money, tout de suite. Demandez de bloquer le compte. Prenez le numéro sur votre carte ou un ancien relevé, jamais dans un message reçu.
+A Your bank or your mobile money operator, right away. Ask them to block the account. Take the number from your card or an old statement, never from a message you received.
+F Ensuite
+A Then
+F Changez le code ou le mot de passe donné, et tous les comptes qui avaient le même. Commencez par votre e-mail.
+A Change the code or password you gave out, and every account that used the same one. Start with your email.
+F Si c'était un code WhatsApp, inscrivez-vous de nouveau avec votre numéro : le voleur est déconnecté. Prévenez vos contacts.
+A If it was a WhatsApp code, register again with your number: the thief is logged out. Warn your contacts.
+F Notez les numéros, les heures et les montants, et gardez les messages. Ils servent à la banque et à la police.
+A Write down the numbers, times and amounts, and keep the messages. The bank and the police need them.
+F Ne répondez plus. Un second escroc peut promettre de récupérer votre argent contre des frais.
+A Stop replying. A second scammer may promise to recover your money for a fee.
+F Vérifier ce téléphone
+A Check this phone
+F Compose *#21#
+A Dials *#21#
+F On m'a fait installer une application
+A I was made to install an app
+F Arrêter la sirène
+A Stop the siren
+F Faire sonner la sirène
+A Sound the siren
+F Elle sonne au maximum, même en silencieux, pendant 10 minutes ou jusqu'au prochain déverrouillage. Donnez le téléphone si on vous menace : il se remplace.
+A It rings as loud as possible, even in silent mode, for 10 minutes or until the next unlock. Hand over the phone if you are threatened: it can be replaced.
+F Il est déjà parti ?
+A Already gone?
+F Depuis un autre téléphone, envoyez-lui votre mot secret suivi de « position » ou « alarme », si vous l'avez préparé.
+A From another phone, send it your secret word followed by “position” or “alarme”, if you set one up.
+F Ouvrez google.com/android/find pour le verrouiller ou l'effacer.
+A Open google.com/android/find to lock or erase it.
+F Demandez à votre opérateur de bloquer la carte SIM, et à votre banque de bloquer le mobile money.
+A Ask your operator to block the SIM card, and your bank to block mobile money.
+F Portez plainte avec le numéro IMEI écrit sur la boîte.
+A File a complaint with the IMEI number written on the box.
+F Préparer les ordres par SMS secret
+A Set up secret SMS commands
+F À faire avant d'en avoir besoin
+A Do it before you need it
+F Toutes
+A All
+F Rien ne correspond à cette recherche.
+A Nothing matches this search.
+F À retirer
+A To remove
+F Applications du système
+A System apps
+F Montrer
+A Show
+F Trier et choisir
+A Sort and select
+F Cette application est dangereuse
+A This app is dangerous
+F Elle correspond à une menace connue. Retirez-la.
+A It matches a known threat. Remove it.
+F Cette application est suspecte
+A This app is suspicious
+F Aucune menace connue, mais plusieurs indices inquiétants. Retirez-la si vous ne savez pas d'où elle vient.
+A No known threat, but several worrying signs. Remove it if you do not know where it came from.
+F À surveiller, rien de prouvé
+A To watch, nothing proven
+F Vérifiez que vous avez bien voulu installer cette application et lui donner ces droits.
+A Check that you really meant to install this app and give it these permissions.
+F Nguba n'a rien trouvé d'inquiétant dans cette application.
+A Nguba found nothing worrying in this app.
+F Un fichier de test
+A A test file
+F C'est un logiciel espion connu
+A This is a known spyware app
+F Il ne vient pas d'un magasin d'applications. Quelqu'un a pu l'installer pour vous surveiller.
+A It does not come from an app store. Someone may have installed it to watch you.
+F Quelqu'un a pu l'installer pour vous surveiller.
+A Someone may have installed it to watch you.
+F Vous lui faites confiance : Nguba ne vous alerte plus à son sujet.
+A You trust this app: Nguba no longer alerts you about it.
+F Avant de la retirer
+A Before you remove it
+F Ce genre d'application est souvent installé par un proche, qui verra qu'elle a disparu. Si cette personne vous fait peur, demandez d'abord conseil à une association d'aide aux victimes, depuis un autre téléphone.
+A This kind of app is often installed by someone close to you, who will see that it is gone. If you are afraid of that person, first ask a victim support organisation for advice, from another phone.
+F Couper seulement son Internet
+A Cut only its Internet
+F Ce que Nguba a vu
+A What Nguba saw
+F Dans les réglages d'Android
+A In Android's settings
+F Ce qu'elle peut demander ({1})
+A What it can ask for ({1})
+F Détails techniques
+A Technical details
+F Contraste
+A Contrast
+F Comme le téléphone
+A Same as the phone
+F langue du téléphone
+A phone language
+F français
+A French
+F Texte et langue
+A Text and language
+F Texte
+A Text
+F Choisir les raccourcis et leur ordre
+A Choose the shortcuts and their order
+F {1} à accorder
+A {1} to allow
+F Tout est accordé
+A Everything is allowed
+F Analyses et batterie
+A Scans and battery
+F La nuit, pendant la charge
+A At night, while charging
+F Analyse de nuit arrêtée
+A Night scan is off
+F Mises à jour
+A Updates
+F Tout ce que Nguba a fait
+A Everything Nguba has done
+F Vie privée et à propos
+A Privacy and about
+F Vous pouvez refuser : Nguba marchera, mais verra moins de choses.
+A You can refuse: Nguba will work, but will see less.
+F Android refuse une autorisation
+A Android refuses a permission
+F La marche à suivre
+A Steps to follow
+F Avec YARA-X (VirusTotal, BSD), les règles de ReversingLabs (MIT), de Telekom Security (MIT), Volexity et WithSecure (BSD), Sekoia.io (DRL 1.1), les listes d'Echap (CC BY 4.0), ESET (BSD), MVT (MIT), Amnesty International (CC BY 2.0) et PRODAFT (MIT), les sites d'arnaque de Phishing.Database (MIT), les serveurs de publicité d'AdAway (CC BY 3.0, liste modifiée), d'Anudeep ND et de Steven Black (MIT) et des modèles entraînés sur EMBER2024 (Apache 2.0) et SOREL-20M, utilisé avec l'autorisation écrite de Sophos Limited. Sophos est une marque déposée de Sophos Limited. Police Atkinson Hyperlegible Next, du Braille Institute (OFL 1.1).
+A With YARA-X (VirusTotal, BSD), the rules of ReversingLabs (MIT), Telekom Security (MIT), Volexity and WithSecure (BSD), Sekoia.io (DRL 1.1), the lists of Echap (CC BY 4.0), ESET (BSD), MVT (MIT), Amnesty International (CC BY 2.0) and PRODAFT (MIT), the scam sites of Phishing.Database (MIT), the ad servers of AdAway (CC BY 3.0, modified list), Anudeep ND and Steven Black (MIT), and models trained on EMBER2024 (Apache 2.0) and SOREL-20M, used with the written permission of Sophos Limited. Sophos is a registered trademark of Sophos Limited. Atkinson Hyperlegible Next typeface, by the Braille Institute (OFL 1.1).
+F Choisissez les raccourcis de l'accueil et leur ordre. L'état du téléphone et « Urgence » restent toujours là.
+A Choose the home shortcuts and their order. The phone's status and “Emergency” always stay there.
+F En haut de chaque onglet : dites ce qui se passe, Nguba vous guide
+A At the top of each tab: say what is happening, Nguba guides you
+F L'aide se trouve dans les réglages, en haut à droite.
+A Help is in the settings, at the top right.
+F Elle a peut-être le droit d'administrer le téléphone. Dans « Protection », « Vie privée », « Mes comptes », retirez-lui ce droit, puis recommencez. En dernier recours, redémarrez le téléphone en mode sans échec : les applications ajoutées n'y démarrent pas.
+A It may have the right to administer the phone. In “Protection”, “Privacy”, “My accounts”, remove that permission, then try again. As a last resort, restart the phone in safe mode: added apps do not start there.
+F Appelez tout de suite votre banque ou votre opérateur, au numéro écrit sur votre carte ou votre contrat, et demandez de bloquer le compte. Changez le code. Ensuite, touchez « Urgence », puis « J'ai donné un code » : Nguba vous guide pour la suite.
+A Call your bank or your operator right away, at the number on your card or contract, and ask them to block the account. Change the code. Then tap “Emergency”, then “I gave out a code”: Nguba guides you through the rest.
+F Dans « Protection », ouvrez « Internet » et regardez les serveurs bloqués. Touchez celui qui vous manque, puis « Rouvrir ce site ». Pour une application entière, touchez-la et choisissez « Hors protection ». Le blocage des publicités peut aussi gêner certains sites.
+A In “Protection”, open “Internet” and look at the blocked servers. Tap the one you need, then “Unblock this site”. For a whole app, tap it and choose “Outside protection”. Blocking ads can also bother some sites.
+F Quelqu'un ouvre ou détourne vos connexions sur ce Wi-Fi. Changez de Wi-Fi ou passez aux données mobiles : Internet revient tout seul. Au travail ou à l'école, ce contrôle peut être voulu : demandez, puis touchez « Rester sur ce Wi-Fi ». La coupure automatique se désactive dans « Protection », « Internet ».
+A Someone is opening or diverting your connections on this Wi-Fi. Change Wi-Fi or switch to mobile data: the Internet comes back by itself. At work or at school, this inspection may be intended: ask, then tap “Stay on this Wi-Fi”. The automatic cut-off can be turned off in “Protection”, “Internet”.
+F Certaines marques coupent les applications pour économiser la batterie. Dans les réglages de Nguba, « Analyses et batterie », touchez « Fonctionner sans restriction ». Sur certains téléphones, il faut aussi autoriser le démarrage automatique dans les réglages de la marque.
+A Some brands stop apps to save battery. In Nguba's settings, “Scans and battery”, tap “Run without restrictions”. On some phones you must also allow automatic start in the brand's own settings.
+F Dans « Coffre », ouvrez « Sauvegarde » et enregistrez le fichier où vous voulez : clé USB, ordinateur, Google Drive. Il est déjà chiffré. Sur le nouveau téléphone, touchez « Reprendre une sauvegarde ».
+A In “Vault”, open “Backup” and save the file wherever you like: USB stick, computer, Google Drive. It is already encrypted. On the new phone, tap “Restore a backup”.
+F Ouvrir « Protection »
+A Open “Protection”
+F Ouvrir « Internet »
+A Open “Internet”
+F protection inconnue
+A unknown protection
+F Protection remise en marche : {1}
+A Protection back on: {1}
+F Protection en pause : {1}
+A Protection paused: {1}
+F Sirène déclenchée depuis Nguba
+A Siren started from Nguba
+F Analyse complète
+A Full scan

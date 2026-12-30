@@ -19,7 +19,7 @@ class FiltreAppels : CallScreeningService() {
         val entrant = Build.VERSION.SDK_INT < 29 || d.callDirection == Call.Details.DIRECTION_INCOMING
         val numero = d.handle?.schemeSpecificPart.orEmpty()
         // Une erreur ne doit jamais faire perdre un appel.
-        val v = if (entrant) runCatching { avis(this, numero) }.getOrNull() else null
+        val v = if (entrant && Memoire.telActif) runCatching { avis(this, numero) }.getOrNull() else null
         val refuser = v?.getBoolean("block") == true
         respondToCall(d, CallResponse.Builder().setDisallowCall(refuser).setRejectCall(refuser).setSkipNotification(refuser).build())
         if (!refuser) return
@@ -41,8 +41,11 @@ class FiltreAppels : CallScreeningService() {
             val r = roles(c)
             val possible = Build.VERSION.SDK_INT >= 29 && r?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
             return JSONObject().put("possible", possible).put("actif", possible && Build.VERSION.SDK_INT >= 29 && r!!.isRoleHeld(RoleManager.ROLE_CALL_SCREENING))
-                .put("regles", regles()).put("refuses", Memoire.appelsRefuses())
+                .put("pause", !Memoire.telActif).put("regles", regles()).put("refuses", Memoire.appelsRefuses())
         }
+
+        /** Android demande-t-il l'avis de Nguba pour les appels ? */
+        fun choisi(c: Context) = Build.VERSION.SDK_INT >= 29 && roles(c)?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
 
         fun demande(c: Context) = if (Build.VERSION.SDK_INT >= 29) roles(c)!!.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING) else null
 

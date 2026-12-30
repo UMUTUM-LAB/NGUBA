@@ -608,7 +608,7 @@ quitter_et_revenir() { adb shell input keyevent KEYCODE_HOME; sleep 3; nguba "$@
 quitter_et_revenir --es vue reglages
 for i in $(seq 8); do ecran > /tmp/ecran.txt; ! grep -q "Nguba est verrouillée" /tmp/ecran.txt || break; sleep 3; done
 if grep -q "Nguba est verrouillée" /tmp/ecran.txt; then
-  ! grep -q "Actualiser les listes\|Apparence" /tmp/ecran.txt || rate "ÉCHEC : réglages visibles malgré le verrou"
+  ! grep -q "Texte et langue\|Affichage simple" /tmp/ecran.txt || rate "ÉCHEC : réglages visibles malgré le verrou"
   note "OK : écran de verrouillage affiché"
 else note "Écran de verrouillage illisible par uiautomator : voir la capture"; fi
 capture 13-verrou
