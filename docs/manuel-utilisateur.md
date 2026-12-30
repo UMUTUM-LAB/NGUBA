@@ -123,6 +123,11 @@ En bas de l'écran Analyse :
 - **Analyse planifiée** : choisissez rapide ou complète, chaque jour ou chaque semaine, le jour et l'heure. Si l'ordinateur est éteint à l'heure prévue, l'analyse est faite au démarrage suivant.
 - **Analyser les clés USB et disques branchés** : dès qu'un disque apparaît, il est entièrement vérifié, même si la fenêtre est fermée.
 
+Deux sortes de fichiers ne sont pas analysées, et le résultat les compte :
+
+- **les fichiers de plus de 100 Mo** (films, images de disque, gros installateurs) ;
+- **les fichiers « en ligne seulement »** : OneDrive, ou téléphone affiché dans l'Explorateur. Leur contenu n'est pas sur l'ordinateur, et les lire les ferait télécharger. Dans les dossiers surveillés (Téléchargements, Bureau, Documents), ils sont vérifiés dès qu'ils sont téléchargés ; ailleurs, à la prochaine analyse complète.
+
 Cliquez sur **Enregistrer** (Windows demande l'autorisation administrateur).
 
 ## Analyse hors ligne pour un virus qui revient

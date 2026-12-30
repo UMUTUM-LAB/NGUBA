@@ -11,6 +11,7 @@ pub mod cache;
 pub mod elevout;
 pub mod eval;
 pub mod legacy;
+pub mod online;
 pub mod quarantine;
 pub mod risk;
 pub mod safefs;
@@ -91,13 +92,24 @@ impl FileReport {
     }
 }
 
+/// Pourquoi un élément n'a pas été analysé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkipReason {
+    /// Lien, jonction, périphérique...
+    NotAFile,
+    /// Plus gros que la taille maximale analysée.
+    TooBig,
+    /// Contenu absent du disque (OneDrive, téléphone) : voir [`online`].
+    OnlineOnly,
+}
+
 /// Ce qui peut arriver à chaque élément rencontré pendant une analyse.
 #[derive(Debug)]
 pub enum ScanEvent {
     /// Fichier analysé (sain ou infecté).
     Scanned(FileReport),
-    /// Fichier ignoré volontairement (trop gros, pas un fichier normal...).
-    Skipped { path: PathBuf, reason: String },
+    /// Fichier ignoré volontairement (trop gros, en ligne seulement...).
+    Skipped { path: PathBuf, why: SkipReason, reason: String },
     /// Fichier illisible (droits insuffisants, verrouillé...).
     Error { path: PathBuf, error: String },
 }
@@ -354,11 +366,16 @@ impl Engine {
             Err(e) => return ScanEvent::Error { path: path.into(), error: e.to_string() },
         };
         if !meta.is_file() {
-            return ScanEvent::Skipped { path: path.into(), reason: "pas un fichier normal".into() };
+            return ScanEvent::Skipped { path: path.into(), why: SkipReason::NotAFile, reason: "pas un fichier normal".into() };
+        }
+        // Avant tout le reste : le lire le ferait télécharger.
+        if online::is_online_only(&meta) {
+            return ScanEvent::Skipped { path: path.into(), why: SkipReason::OnlineOnly, reason: "en ligne seulement, non téléchargé".into() };
         }
         if meta.len() > self.max_file_size {
             return ScanEvent::Skipped {
                 path: path.into(),
+                why: SkipReason::TooBig,
                 reason: format!("trop gros ({} octets)", meta.len()),
             };
         }

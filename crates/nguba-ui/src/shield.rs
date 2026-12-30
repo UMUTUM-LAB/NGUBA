@@ -215,8 +215,8 @@ fn walk(dir: &std::path::Path, depth: usize) -> Vec<PathBuf> {
         let p = e.path();
         let name = e.file_name().to_string_lossy().to_lowercase();
         let Ok(ft) = e.file_type() else { continue };
-        if ft.is_symlink() {
-            continue;
+        if ft.is_symlink() || (ft.is_file() && e.metadata().is_ok_and(|m| nguba_engine::online::is_online_only(&m))) {
+            continue; // lien, ou fichier en ligne seulement (le lire le téléchargerait)
         }
         if ft.is_dir() {
             if !matches!(name.as_str(), "node_modules" | ".git" | "target" | "__pycache__" | ".venv" | "venv") {
