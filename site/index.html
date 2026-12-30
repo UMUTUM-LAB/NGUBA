@@ -81,6 +81,14 @@ dialog::backdrop{background:#060a1ce6}
 dialog img{max-width:96vw;max-height:86vh;border-radius:12px}
 dialog button{display:block;margin:12px auto 0;min-height:46px;padding:0 24px;border:0;border-radius:12px;background:#fff;color:var(--encre);font:700 17px Figtree,sans-serif;cursor:pointer}
 
+#suite{width:min(560px,94vw);background:#fff;color:var(--encre);border-radius:18px;padding:26px clamp(20px,4vw,32px)}
+#suite h2{font-size:27px}
+#suite ol{margin-top:14px}
+#suite .boutons{margin-top:20px}
+#suite .bouton,#suite button{margin:0;min-height:50px;padding:0 20px;border-radius:12px;font-size:17px}
+#suite button{background:var(--pale)}
+#suite[data-pour=pc] .apk,#suite[data-pour=apk] .pc{display:none}
+
 /* telecharger */
 .deux{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px);margin-top:36px}
 .deux h3{font-size:27px}
@@ -178,7 +186,7 @@ footer p{margin:0 auto 0 0;max-width:none}
 <div class="deux">
 <div><h3>Windows 10 et 11</h3>
 <a class="bouton bleu" data-lien="pc" href="https://github.com/UMUTUM-LAB/NGUBA/releases/download/1.2.0/Nguba-Setup-1.2.0.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v9.200l3.300-3.300 1.400 1.400L12 16l-5.700-5.700 1.400-1.400L11 12.200zM4 18h16v2.500H4z"/></svg><span>Nguba pour Windows<small>Version <span data-version="pc">1.2.0</span>, <span data-taille="pc">58</span> Mo</small></span></a>
-<ol><li>Ouvrez le fichier téléchargé.</li><li>Si Windows affiche « Windows a protégé votre ordinateur », choisissez « Informations complémentaires », puis « Exécuter quand même ».</li><li>Suivez l'assistant. Il active la protection et demande l'accord de l'administrateur.</li><li>Gardez Microsoft Defender actif : Nguba s'ajoute à lui.</li></ol></div>
+<ol><li>Ouvrez le fichier téléchargé. Rien n'arrive ? Regardez la liste des téléchargements du navigateur (<b>Ctrl + J</b>) : il attend parfois votre accord pour garder le fichier.</li><li>Si Windows affiche « Windows a protégé votre ordinateur », choisissez « Informations complémentaires », puis « Exécuter quand même ».</li><li>Suivez l'assistant. Il active la protection et demande l'accord de l'administrateur.</li><li>Gardez Microsoft Defender actif : Nguba s'ajoute à lui.</li></ol></div>
 <div><h3>Android 8 ou plus récent</h3>
 <a class="bouton bleu" data-lien="arm64" href="https://github.com/UMUTUM-LAB/NGUBA/releases/download/1.2.0/Nguba-1.1.0-arm64.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v9.200l3.300-3.300 1.400 1.400L12 16l-5.700-5.700 1.400-1.400L11 12.200zM4 18h16v2.500H4z"/></svg><span>Nguba pour Android<small>Version <span data-version="arm64">1.1.0</span>, <span data-taille="arm64">18</span> Mo</small></span></a>
 <ol><li>Ouvrez l'APK téléchargée.</li><li>Android demande d'autoriser l'installation depuis votre navigateur : acceptez, puis retirez cette autorisation après l'installation.</li><li>Suivez la visite guidée. Chaque autorisation est expliquée.</li></ol>
@@ -237,6 +245,18 @@ footer p{margin:0 auto 0 0;max-width:none}
 
 <dialog id="grand" aria-label="Capture agrandie"><img id="grande" alt=""><button id="fermer">Fermer</button></dialog>
 
+<dialog id="suite" aria-labelledby="suite-titre">
+<h2 id="suite-titre">Le téléchargement est demandé</h2>
+<p>Votre navigateur devrait recevoir <b id="suite-nom"></b><span id="suite-taille"></span>. Vous ne le voyez pas ?</p>
+<ol>
+<li class="pc">Ouvrez la liste des téléchargements&nbsp;: touches <b>Ctrl + J</b>, ou la flèche en haut du navigateur.</li>
+<li class="pc">Si le navigateur retient le fichier, parce que Nguba est encore peu connu, choisissez <b>Conserver</b>. Dans Edge : « … » à côté du fichier, <b>Conserver</b>, <b>Afficher plus</b>, puis <b>Conserver quand même</b>.</li>
+<li class="apk">Descendez le haut de l'écran pour voir les notifications, ou ouvrez les téléchargements du navigateur. S'il demande de garder le fichier, acceptez.</li>
+<li>Vous avez ouvert cette page dans WhatsApp ou Facebook ? Copiez le lien et ouvrez-le dans votre navigateur habituel.</li>
+</ol>
+<div class="boutons"><a class="bouton bleu" id="relancer" href="#telecharger">Relancer</a><button id="copier">Copier le lien</button><button id="suite-fermer">Fermer</button></div>
+</dialog>
+
 <script>
 {
 const $=i=>document.getElementById(i),d=$('grand'),f=$('defile');
@@ -246,6 +266,15 @@ $('fermer').addEventListener('click',()=>d.close());
 d.addEventListener('click',e=>{if(e.target===d)d.close()});
 const va=s=>f.scrollBy({left:s*254*2,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 $('avant').addEventListener('click',()=>va(-1));$('apres').addEventListener('click',()=>va(1));
+// Le lien suit son cours normal : la fenêtre dit seulement où trouver le fichier.
+const s=$('suite'),copier=$('copier');
+for(const a of document.querySelectorAll('[data-lien]'))a.addEventListener('click',()=>{
+  const c=a.dataset.lien,t=a.querySelector('[data-taille]');
+  s.dataset.pour=c==='pc'?'pc':'apk';$('relancer').href=a.href;$('suite-nom').textContent=a.href.split('/').pop();
+  $('suite-taille').textContent=t?` (${t.textContent} Mo)`:'';copier.textContent='Copier le lien';if(!s.open)s.showModal()});
+copier.addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('relancer').href);copier.textContent='Lien copié'}catch{prompt('Copiez ce lien :',$('relancer').href)}});
+$('suite-fermer').addEventListener('click',()=>s.close());
+s.addEventListener('click',e=>{if(e.target===s)s.close()});
 f.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();va(e.key==='ArrowLeft'?-1:1)}});
 }
 </script>

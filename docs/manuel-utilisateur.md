@@ -39,7 +39,7 @@ Ce mode d'emploi explique chaque écran avec des mots simples. Vous n'avez pas b
 
 ## Avec l'installateur (conseillé)
 
-1. Téléchargez Nguba depuis [sa page web](https://umutum-lab.github.io/NGUBA/#telecharger). Ne prenez jamais une copie reçue par message.
+1. Téléchargez Nguba depuis [sa page web](https://umutum-lab.github.io/NGUBA/#telecharger). Ne prenez jamais une copie reçue par message. Si le fichier n'apparaît pas, ouvrez la liste des téléchargements du navigateur (**Ctrl + J**) : il attend parfois que vous choisissiez **Conserver**, car Nguba est encore peu connu.
 2. Ouvrez le fichier `Nguba-Setup`, suivi du numéro de version.
 3. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires** puis **Exécuter quand même**. Cet avertissement apparaît parce que le logiciel n'est pas encore signé par un certificat.
 4. Windows demande l'autorisation administrateur : répondez **Oui**. Nguba s'installe, ajoute un raccourci au menu Démarrer et active la protection.
