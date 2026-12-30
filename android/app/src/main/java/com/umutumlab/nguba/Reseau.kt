@@ -258,7 +258,7 @@ object Reseau {
             Barrage.lever(ctx, "Ce réseau ne paraît plus piégé.")
             return@synchronized v
         }
-        if (n == null || n != reseauReel() || cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return@synchronized v.put("incomplet", "le réseau a changé")
+        if (n == null || n != reseauReel() || cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return@synchronized v.put("incomplet", "reseau")
         // Une confirmation restée sans réponse est redemandée une fois : sinon un piège bien vu ne couperait rien.
         val w = runCatching(::tester).recoverCatching { tester() }.getOrElse { return@synchronized v.put("incomplet", "$it") }
         if (w.getBoolean("piege") && n == reseauReel()) w.put("coupe", Barrage.poser(ctx, n, w.getString("title"), w.getString("detail"))) else w
