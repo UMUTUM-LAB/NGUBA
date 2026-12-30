@@ -16,7 +16,7 @@ mod intel;
 mod manual_scans;
 mod shield;
 use nguba_engine::quarantine::{Contents, Quarantine};
-use nguba_engine::{Engine, ScanEvent};
+use nguba_engine::{Engine, ScanEvent, SkipReason};
 use nguba_monitor::config::{data_dir, Config};
 use serde::Serialize;
 use std::fs;
@@ -89,7 +89,10 @@ fn quarantine_failure(e: &std::io::Error) -> String {
 #[derive(Serialize)]
 struct ScanSummary {
     scanned: u64,
+    /// Plus gros que la taille maximale analysée.
     skipped: u64,
+    /// En ligne seulement (OneDrive, téléphone) : non téléchargés.
+    online: u64,
     errors: u64,
     seconds: f64,
     cancelled: bool,
@@ -323,7 +326,7 @@ async fn scan(
         let start = Instant::now();
         let mut last_emit = Instant::now() - Duration::from_secs(1);
         let mut suspects = 0u64; // sans les fausses alertes probables
-        let mut sum = ScanSummary { scanned: 0, skipped: 0, errors: 0, seconds: 0.0, cancelled: false, threats: vec![], cached: 0 };
+        let mut sum = ScanSummary { scanned: 0, skipped: 0, online: 0, errors: 0, seconds: 0.0, cancelled: false, threats: vec![], cached: 0 };
         let roots: Vec<PathBuf> = targets.iter().map(PathBuf::from).filter(|p| p.exists()).collect();
         let excluded = vec![data_dir()];
         {
@@ -359,8 +362,12 @@ async fn scan(
                         }
                         current
                     }
-                    ScanEvent::Skipped { path, .. } => {
-                        sum.skipped += 1;
+                    ScanEvent::Skipped { path, why, .. } => {
+                        match why {
+                            SkipReason::TooBig => sum.skipped += 1,
+                            SkipReason::OnlineOnly => sum.online += 1,
+                            SkipReason::NotAFile => {}
+                        }
                         path.display().to_string()
                     }
                     ScanEvent::Error { path, .. } => {

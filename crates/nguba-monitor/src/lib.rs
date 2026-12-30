@@ -18,7 +18,7 @@ pub mod winevents;
 pub use nguba_privacy;
 
 use nguba_engine::quarantine::Quarantine;
-use nguba_engine::{Detection, Engine, ScanEvent};
+use nguba_engine::{online, Detection, Engine, ScanEvent};
 use nguba_behavior::{Analyzer, FileActivity, FileOp, Verdict};
 use notify::event::{ModifyKind, RenameMode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -487,7 +487,7 @@ impl Monitor {
                                     }
                                     // Contenu lu tout de suite (le fichier peut être renommé ensuite).
                                     let probe = match op {
-                                        FileOp::Write | FileOp::Create | FileOp::Rename { .. } if path.is_file() => nguba_behavior::probe_file(&path),
+                                        FileOp::Write | FileOp::Create | FileOp::Rename { .. } if std::fs::metadata(&path).is_ok_and(|m| m.is_file() && !online::is_online_only(&m)) => nguba_behavior::probe_file(&path),
                                         _ => None,
                                     };
                                     deferred.push_back((Instant::now(), op, path, probe));
@@ -585,6 +585,11 @@ impl Monitor {
                         let Ok(meta) = std::fs::metadata(&path) else { continue };
                         if !meta.is_file() {
                             continue; // supprimé entre-temps, ou dossier
+                        }
+                        if online::is_online_only(&meta) {
+                            // Sera analysé quand il arrivera sur le disque, même à date et taille égales.
+                            clean.remove(&path);
+                            continue;
                         }
                         let stamp = meta.modified().ok().map(|m| (meta.len(), m));
                         if stamp.is_some() && clean.get(&path) == stamp.as_ref() {
@@ -732,7 +737,11 @@ fn baseline(v: &Mutex<vault::Vault>, folders: &[PathBuf], stop: &AtomicBool) {
                 stack.push(p);
                 continue;
             }
-            let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+            let meta = e.metadata().ok();
+            if meta.as_ref().is_some_and(online::is_online_only) {
+                continue;
+            }
+            let size = meta.map_or(0, |m| m.len());
             {
                 let mut g = v.lock().unwrap();
                 if !g.should_protect(&p, folders) {
