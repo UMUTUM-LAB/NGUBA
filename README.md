@@ -1,6 +1,19 @@
 # NGUBA
 
-Antivirus open source pour Windows, écrit en Rust. Licence Apache 2.0.
+**L'antivirus gratuit et open source qui fait bien plus**, pour Windows et Android. Écrit en Rust, licence Apache 2.0.
+
+Nguba cherche les programmes malveillants, surveille les nouveaux fichiers et met les menaces en quarantaine sur PC. Il protège aussi :
+
+- **des arnaques** : SMS, liens et QR codes vérifiés (Android) ;
+- **votre réseau** : appareils inconnus et failles (PC), Wi-Fi piégés et serveurs d'espions (Android) ;
+- **votre vie privée** : caméra, micro et envois de données (PC et Android) ;
+- **vos documents** : copies à restaurer après un rançongiciel (PC), coffre et mots de passe chiffrés (Android) ;
+- **votre téléphone** : alarme antivol, mot secret par SMS, Urgence et SOS (Android) ;
+- **des virus qui reviennent** : analyse hors ligne avec une clé USB de secours (PC).
+
+Il complète Microsoft Defender et Google Play Protect, à garder activés.
+
+[Page web et téléchargements](https://umutum-lab.github.io/NGUBA/) · [Manuel PC](https://umutum-lab.github.io/NGUBA/manuel/ordinateur.html) · [Manuel Android](https://umutum-lab.github.io/NGUBA/manuel/telephone.html)
 
 Créé par **METSIEM Éric Gabriel**. © 2026 METSIEM Éric Gabriel.
 
