@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nguba, antivirus gratuit</title>
-<meta name="description" content="Nguba est un antivirus gratuit et au code ouvert pour Windows et Android, en français. Il reconnaît aussi les SMS d'arnaque et les faux sites.">
+<title>Nguba, antivirus gratuit et bien plus</title>
+<meta name="description" content="Un antivirus gratuit et au code ouvert pour Windows et Android, qui protège aussi des arnaques, du Wi-Fi piégé, des rançongiciels, de l'espionnage et du vol du téléphone.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fr_FR">
-<meta property="og:title" content="Nguba, l'antivirus gratuit qui reconnaît aussi les arnaques">
-<meta property="og:description" content="Pour Windows et Android, en français, sans compte ni publicité. Code ouvert.">
+<meta property="og:title" content="Nguba, l'antivirus gratuit qui fait bien plus">
+<meta property="og:description" content="Arnaques, Wi-Fi piégé, rançongiciels, espionnage, vol du téléphone : pour Windows et Android, en français, sans compte ni publicité.">
 <meta property="og:url" content="https://umutum-lab.github.io/NGUBA/">
 <meta property="og:image" content="https://umutum-lab.github.io/NGUBA/img/partage.jpg">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
@@ -62,6 +62,10 @@ nav a:hover{text-decoration:underline}
 .gestes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,56px);margin-top:36px}
 .gestes svg{width:44px;height:44px;fill:none;stroke:var(--cobalt);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:12px}
 
+.plus{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:34px clamp(20px,3vw,40px);margin-top:36px}
+.plus small{display:block;margin-top:5px;font-size:15px;font-weight:600;color:var(--cobalt)}
+.plus p{font-size:16px}
+
 /* captures */
 .vue{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:zoom-in}
 .vue strong{display:block;font:700 20px/1.2 Gabarito,sans-serif;margin-top:14px}
@@ -112,8 +116,8 @@ footer{padding-block:36px;font-size:16px}
 footer .large{display:flex;flex-wrap:wrap;gap:10px 28px}
 footer p{margin:0 auto 0 0;max-width:none}
 
-@media(max-width:900px){.haut{grid-template-columns:minmax(0,1fr)}.haut>div:first-child{padding-bottom:0}.scene{height:clamp(400px,72vw,560px)}.scene .pc{width:104%}.scene .tel{width:clamp(190px,40%,250px)}.pcs .vue,.pcs .vue.g{grid-column:span 3}}
-@media(max-width:640px){.gestes,.deux{grid-template-columns:minmax(0,1fr)}.pcs .vue,.pcs .vue.g{grid-column:1/-1}nav a:not(.marque):not(.garde){display:none}.haut .bouton{width:100%}.scene .pc{width:150%;top:20%}.scene .tel{right:50%;transform:translateX(50%);width:214px}}
+@media(max-width:900px){.haut{grid-template-columns:minmax(0,1fr)}.haut>div:first-child{padding-bottom:0}.scene{height:clamp(400px,72vw,560px)}.scene .pc{width:104%}.scene .tel{width:clamp(190px,40%,250px)}.pcs .vue,.pcs .vue.g{grid-column:span 3}.plus{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.gestes,.deux,.plus{grid-template-columns:minmax(0,1fr)}.pcs .vue,.pcs .vue.g{grid-column:1/-1}nav a:not(.marque):not(.garde){display:none}.haut .bouton{width:100%}.scene .pc{width:150%;top:20%}.scene .tel{right:50%;transform:translateX(50%);width:214px}}
 </style>
 </head>
 <body>
@@ -125,8 +129,8 @@ footer p{margin:0 auto 0 0;max-width:none}
 </nav>
 <div class="haut">
 <div>
-<h1>L'antivirus gratuit qui reconnaît aussi les arnaques</h1>
-<p>Nguba protège votre ordinateur Windows et votre téléphone Android contre les virus, les SMS d'arnaque et les faux sites. En français, sans compte ni publicité.</p>
+<h1>L'antivirus gratuit qui fait bien plus</h1>
+<p>Contre les virus, mais aussi contre les arnaques, le Wi-Fi piégé, les rançongiciels, l'espionnage et le vol du téléphone. Pour Windows et Android, en français, sans compte ni publicité.</p>
 <div class="boutons">
 <a class="bouton" data-lien="pc" href="https://github.com/UMUTUM-LAB/NGUBA/releases/download/1.2.0/Nguba-Setup-1.2.0.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.400v7.100H3zM11.500 4.250 21 3v8.500h-9.500zM3 12.500h7.500v7.100L3 18.500zM11.500 12.500H21V21l-9.500-1.250z"/></svg><span>Télécharger pour Windows<small>Version <span data-version="pc">1.2.0</span>, <span data-taille="pc">58</span> Mo</small></span></a>
 <a class="bouton" data-lien="arm64" href="https://github.com/UMUTUM-LAB/NGUBA/releases/download/1.2.0/Nguba-1.1.0-arm64.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 3v13h10V5zm4 14.200v1.300h2v-1.300z"/></svg><span>Télécharger pour Android<small>Version <span data-version="arm64">1.1.0</span>, <span data-taille="arm64">18</span> Mo</small></span></a>
@@ -147,6 +151,20 @@ footer p{margin:0 auto 0 0;max-width:none}
 <div><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 9h36v24H22l-9 8v-8H6zM24 15v9M24 28.500v.1"/></svg><h3>Un message douteux ?</h3><p>Partagez-le avec Nguba depuis vos SMS ou WhatsApp. Il dit si c'est une arnaque et pourquoi, grâce à une liste de plus de 370 000 sites d'arnaque renouvelée chaque semaine.</p></div>
 <div><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 5h17l8 8v30H12zM29 5v8h8M19 27l5 5 8-10"/></svg><h3>Un fichier téléchargé ?</h3><p>Chaque nouveau fichier ou nouvelle application est analysé. Une menace trouvée sur l'ordinateur est mise en quarantaine, et vous pouvez toujours la récupérer si c'est une erreur.</p></div>
 <div><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 22h28v20H10zM16 22v-6a8 8 0 0 1 16 0v6M24 30v5"/></svg><h3>Et vos données ?</h3><p>L'analyse se fait sur votre appareil : vos fichiers et vos messages ne sont jamais envoyés. Sur PC, un rapport d'activité sans données personnelles existe, décoché au départ.</p></div>
+</div>
+</div></section>
+
+<section class="pale" id="plus"><div class="large">
+<h2>Tout ce que Nguba fait en plus d'un antivirus</h2>
+<div class="plus">
+<div><h3>Arnaques</h3><small>Téléphone</small><p>Un SMS, un lien ou un QR code douteux est vérifié avant que vous n'ouvriez quoi que ce soit.</p></div>
+<div><h3>Réseau et Wi-Fi</h3><small>PC et téléphone</small><p>Les appareils inconnus et les failles de votre réseau sur PC, les Wi-Fi piégés et les serveurs d'espions sur téléphone.</p></div>
+<div><h3>Vie privée</h3><small>PC et téléphone</small><p>Vous voyez quels programmes utilisent la caméra et le micro, et lesquels envoient des données.</p></div>
+<div><h3>Rançongiciels</h3><small>PC</small><p>Nguba garde des copies de vos documents, à restaurer si une attaque les chiffre.</p></div>
+<div><h3>Vol et perte</h3><small>Téléphone</small><p>Alarme antivol, et un mot secret envoyé par SMS pour faire sonner le téléphone ou connaître sa position.</p></div>
+<div><h3>Urgence et SOS</h3><small>Téléphone</small><p>Un bouton pour couper Internet, un autre pour prévenir vos proches.</p></div>
+<div><h3>Mots de passe et coffre</h3><small>Téléphone</small><p>Vos mots de passe, photos et documents, chiffrés sur le téléphone.</p></div>
+<div><h3>Virus qui reviennent</h3><small>PC</small><p>Une clé USB de secours analyse le disque sans démarrer Windows.</p></div>
 </div>
 </div></section>
 
