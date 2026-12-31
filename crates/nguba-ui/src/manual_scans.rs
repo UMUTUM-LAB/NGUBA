@@ -50,6 +50,8 @@ pub fn entry(kind: Option<&str>, targets: &[String], sum: &crate::ScanSummary) -
         "errors": sum.errors,
         "seconds": sum.seconds,
         "cancelled": sum.cancelled,
+        "quick_checks": sum.quick_checks,
+        "partial_reads": sum.partial_reads,
         "found": files.len(),
         "files": short,
     })
@@ -103,7 +105,7 @@ mod tests {
 
     #[test]
     fn entry_keeps_what_the_report_needs() {
-        let sum = crate::ScanSummary { scanned: 12, skipped: 0, online: 0, errors: 1, seconds: 3.5, cancelled: true, threats: vec![], cached: 0 };
+        let sum = crate::ScanSummary { scanned: 12, quick_checks: 4, partial_reads: 1, online: 0, errors: 1, seconds: 3.5, cancelled: true, threats: vec![], cached: 0 };
         let t = [r"D:\Jeux".to_string()];
         let e = entry(None, &t, &sum);
         assert_eq!((e["kind"].as_str(), e["targets"][0].as_str(), e["threats"].as_u64(), e["cancelled"].as_bool()), (Some("custom"), Some(r"D:\Jeux"), Some(0), Some(true)));

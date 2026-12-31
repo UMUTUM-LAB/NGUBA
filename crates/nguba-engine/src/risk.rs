@@ -57,6 +57,13 @@ pub struct RiskReport {
     /// écarter les fichiers dont Windows reconnaît la signature : le contrôle
     /// fait ici accepte un certificat fabriqué et ignore les catalogues.
     pub review: bool,
+    /// Octets de remplissage retirés avant l'examen (programme gonflé).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub padding: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// Avis des modèles d'apprentissage sur un exécutable. `probability` et
@@ -186,13 +193,48 @@ pub fn looks_like_pe(head: &[u8]) -> bool {
 /// Analyse un fichier. `None` si ce n'est pas un exécutable PE lisible.
 pub fn assess_file(path: &Path) -> Option<RiskReport> {
     let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > 200 * 1024 * 1024 {
+    if !meta.is_file() {
         return None;
     }
-    let data = std::fs::read(path).ok()?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let location = path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    assess_bytes(&name, &location, &data)
+    let mut head = [0; 2];
+    std::fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).ok()?;
+    if !looks_like_pe(&head) {
+        return None;
+    }
+    if meta.len() > WHOLE / 2 {
+        if let Ok(Some(d)) = crate::big::deflate(path, (WHOLE / 2) as usize) {
+            return assess_deflated(&name, &location, d);
+        }
+        if meta.len() > WHOLE {
+            return None;
+        }
+    }
+    assess_bytes(&name, &location, &std::fs::read(path).ok()?)
+}
+
+/// Taille d'un programme examiné en entier. Un téléphone 32 bits a peu de mémoire.
+const WHOLE: u64 = if cfg!(target_pointer_width = "64") { 200 << 20 } else { 32 << 20 };
+
+/// Programme gonflé de vide pour dépasser la taille lue par les antivirus.
+fn assess_deflated(name: &str, location: &str, mut d: crate::big::Deflated) -> Option<RiskReport> {
+    // La signature couvre le fichier entier : elle ne vaut rien sur la forme dégonflée.
+    if let Some(pe) = d.data.get(0x3c..0x40).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize) {
+        let optional = pe + 24;
+        let dirs = if d.data.get(optional..optional + 2) == Some(&[0x0b, 0x02]) { 112 } else { 96 };
+        if let Some(security) = d.data.get_mut(optional + dirs + 32..optional + dirs + 40) {
+            security.fill(0);
+        }
+    }
+    let mut r = assess_bytes(name, location, &d.data)?;
+    r.reasons.push(Reason { points: 20, text: format!("fichier gonflé avec {} Mo de vide, souvent pour échapper aux antivirus", d.removed >> 20) });
+    r.reasons.sort_by_key(|r| std::cmp::Reverse(r.points));
+    r.score = (r.score + 20).min(100);
+    r.level = level_of(r.score);
+    r.sha256 = d.sha256;
+    r.padding = d.removed;
+    Some(r)
 }
 
 const PACKER_SECTIONS: &[&str] = &[
@@ -417,6 +459,7 @@ pub fn assess_bytes(name: &str, location: &str, data: &[u8]) -> Option<RiskRepor
         sha256: crate::sha256_hex(data),
         review: needs_review(packer_name.is_some(), ml.as_ref()),
         ml,
+        padding: 0,
     })
 }
 

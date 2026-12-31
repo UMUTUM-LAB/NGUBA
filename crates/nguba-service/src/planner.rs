@@ -4,6 +4,7 @@
 use crate::Sink;
 use nguba_engine::quarantine::Quarantine;
 use nguba_engine::targets::{self, Kind};
+use nguba_engine::big::Coverage;
 use nguba_engine::{Engine, ScanEvent};
 use nguba_monitor::config::{data_dir, Config, Schedule};
 use nguba_monitor::{now_secs, MonitorEvent};
@@ -230,6 +231,7 @@ pub fn scan(cfg: &Config, kind: &str, reason: &str, targets: &[PathBuf], threads
     let start = Instant::now();
     let data = data_dir();
     let (mut scanned, mut threats, mut errors) = (0u64, 0u64, 0u64);
+    let (mut quick_checks, mut partial_reads) = (0u64, 0u64);
     match Engine::load(&data, cfg.extra_rules_dir.as_deref()) {
         Ok(mut engine) => {
             engine.set_max_file_size(cfg.max_file_size_mb.saturating_mul(1024 * 1024));
@@ -241,6 +243,8 @@ pub fn scan(cfg: &Config, kind: &str, reason: &str, targets: &[PathBuf], threads
             engine.scan_targets(targets, &excluded, threads, stop, |ev| match ev {
                 ScanEvent::Scanned(r) => {
                     scanned += 1;
+                    quick_checks += (r.coverage == Coverage::Quick) as u64;
+                    partial_reads += (r.coverage == Coverage::Partial) as u64;
                     if r.is_infected() {
                         let held = nguba_monitor::hold_back(&r.path, &r.detections);
                         threats += held.as_ref().is_none_or(|h| h.kind != nguba_monitor::HeldKind::LikelyFalse) as u64;
@@ -282,6 +286,8 @@ pub fn scan(cfg: &Config, kind: &str, reason: &str, targets: &[PathBuf], threads
         errors,
         seconds: start.elapsed().as_secs_f64(),
         cancelled: stop.load(Ordering::Relaxed),
+        quick_checks,
+        partial_reads,
     });
 }
 

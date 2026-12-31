@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour téléphone : mode d'emploi"
-subtitle: "Version 2.0.1 pour Android"
+subtitle: "Version 2.1.0 pour Android"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---
@@ -78,7 +78,7 @@ Sur l'accueil, touchez **Analyser maintenant** : c'est l'analyse rapide. Pour v�
 
 Une application à retirer s'affiche en rouge sur l'accueil : touchez **Voir quoi faire**. **À faire quand vous avez le temps** liste des conseils, sans danger immédiat.
 
-Nguba vérifie aussi chaque nouvelle application dès son arrivée, ainsi que les fichiers téléchargés ou reçus par WhatsApp, Telegram ou Bluetooth. Une analyse complète peut se faire la nuit, quand le téléphone est en charge.
+Nguba vérifie aussi chaque nouvelle application dès son arrivée, ainsi que les fichiers téléchargés ou reçus par WhatsApp, Telegram ou Bluetooth. Une analyse complète peut se faire la nuit, quand le téléphone est en charge. Les gros fichiers sont vérifiés aussi : ceux qui peuvent lancer quelque chose sont lus en entier (jusqu'à 8 Go), les vidéos ont un contrôle rapide du début et de la fin. **Dernière analyse** dit combien.
 
 ## Comprendre la note d'une application
 

@@ -1,6 +1,7 @@
 //! Analyse des volumes et mise à l'abri des menaces.
 
 use crate::pc::{find, Volume};
+use nguba_engine::big::Coverage;
 use nguba_engine::{Detection, Engine, ScanEvent};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -93,13 +94,15 @@ fn links(p: &Path) -> u64 {
 pub fn finding(v: &Volume, path: &Path, sha256: String, detections: Vec<Detection>, allowed: &dyn Fn(&str) -> bool, sure: bool) -> Finding {
     let rel = path.strip_prefix(&v.root).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let shown = v.windows_path(path);
+    // Une grosse archive ou image de disque contient aussi les données de l'utilisateur.
+    let holds_data = path.metadata().is_ok_and(|m| m.len() > nguba_engine::DEFAULT_MAX_FILE_SIZE) && nguba_engine::big::holds_other_files(path);
     let trust = if shown.is_none() {
         Trust::NoLetter
     } else if windows_component(&rel, links(path)) {
         Trust::System
     } else if allowed(&sha256) {
         Trust::Allowed
-    } else if !sure || detections.iter().all(Detection::is_community) {
+    } else if !sure || holds_data || detections.iter().all(Detection::is_community) {
         Trust::Doubt
     } else {
         Trust::Threat
@@ -110,7 +113,9 @@ pub fn finding(v: &Volume, path: &Path, sha256: String, detections: Vec<Detectio
 #[derive(Debug, Clone, Default)]
 pub struct Progress {
     pub scanned: u64,
-    pub skipped: u64,
+    /// Gros fichiers contrôlés rapidement, puis fichiers lus en partie.
+    pub quick_checks: u64,
+    pub partial_reads: u64,
     pub errors: u64,
     pub threats: usize,
     pub current: String,
@@ -132,13 +137,15 @@ pub fn volume(s: &Scanner, v: &Volume, targets: &[PathBuf], p: &mut Progress, mu
         match ev {
             ScanEvent::Scanned(r) => {
                 p.scanned += 1;
+                p.quick_checks += (r.coverage == Coverage::Quick) as u64;
+                p.partial_reads += (r.coverage == Coverage::Partial) as u64;
                 p.current = v.windows_path(&r.path).unwrap_or_else(|| r.path.to_string_lossy().into_owned());
                 if r.is_infected() && !out.iter().any(|f| f.path == r.path) {
                     p.threats += 1;
                     out.push(finding(v, &r.path, r.sha256, r.detections, s.allowed, true));
                 }
             }
-            ScanEvent::Skipped { .. } => p.skipped += 1,
+            ScanEvent::Skipped { .. } => {}
             ScanEvent::Error { .. } => p.errors += 1,
         }
         on_step(p);

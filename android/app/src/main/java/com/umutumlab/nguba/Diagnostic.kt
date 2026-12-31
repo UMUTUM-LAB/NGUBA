@@ -41,7 +41,7 @@ object Diagnostic {
         return try {
             // Assemblé au moment de l'essai : entier dans l'APK, il ferait passer Nguba pour un virus.
             f.writeText(listOf("X5O!P%@AP[4\\PZX54(P^)7CC)7}\$", "EICAR-STANDARD-", "ANTIVIRUS-TEST-FILE!\$", "H+H*").joinToString(""))
-            if (Noyau.lire(Noyau.analyserFichier(f.path)) != null) point("essai", "ok", "Un faux virus d'essai est bien reconnu")
+            if (Noyau.fichier(f.path) != null) point("essai", "ok", "Un faux virus d'essai est bien reconnu")
             else point("essai", "danger", "Le faux virus d'essai n'est pas reconnu", "Mettez à jour les listes de menaces, puis refaites ce diagnostic.", "maj")
         } catch (e: Exception) {
             point("essai", "attention", "L'essai de reconnaissance n'a pas pu être fait", "Il manque peut-être de la place sur le téléphone.")

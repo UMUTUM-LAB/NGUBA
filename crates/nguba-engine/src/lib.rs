@@ -6,6 +6,7 @@
 //!   plus être exécutés, et permet de les restaurer.
 
 pub mod allow;
+pub mod big;
 pub mod bundle;
 pub mod cache;
 pub mod elevout;
@@ -30,7 +31,8 @@ use thiserror::Error;
 pub const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 use walkdir::WalkDir;
 
-/// Taille maximale analysée par défaut (100 Mo). Les fichiers plus gros sont ignorés.
+/// Taille lue d'un bloc par défaut (100 Mo). Les fichiers plus gros sont lus par
+/// morceaux (voir [`big`]).
 pub const DEFAULT_MAX_FILE_SIZE: u64 = 100 * 1024 * 1024;
 
 #[derive(Debug, Error)]
@@ -66,11 +68,15 @@ pub struct Detection {
 pub struct FileReport {
     pub path: PathBuf,
     pub size: u64,
+    /// Vide si le fichier n'a pas été lu en entier et que rien n'a été détecté.
     pub sha256: String,
     pub detections: Vec<Detection>,
     /// Fichier inchangé depuis un verdict sain : pas relu (cache des verdicts).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cached: bool,
+    /// Un gros fichier n'est pas toujours lu en entier.
+    #[serde(skip_serializing_if = "big::Coverage::is_full")]
+    pub coverage: big::Coverage,
 }
 
 impl Detection {
@@ -97,8 +103,6 @@ impl FileReport {
 pub enum SkipReason {
     /// Lien, jonction, périphérique...
     NotAFile,
-    /// Plus gros que la taille maximale analysée.
-    TooBig,
     /// Contenu absent du disque (OneDrive, téléphone) : voir [`online`].
     OnlineOnly,
 }
@@ -108,7 +112,7 @@ pub enum SkipReason {
 pub enum ScanEvent {
     /// Fichier analysé (sain ou infecté).
     Scanned(FileReport),
-    /// Fichier ignoré volontairement (trop gros, en ligne seulement...).
+    /// Fichier ignoré volontairement (lien, en ligne seulement...).
     Skipped { path: PathBuf, why: SkipReason, reason: String },
     /// Fichier illisible (droits insuffisants, verrouillé...).
     Error { path: PathBuf, error: String },
@@ -120,6 +124,9 @@ pub struct Engine {
     rule_count: usize,
     rules_version: u64,
     max_file_size: u64,
+    pub(crate) big: big::Limits,
+    /// Un seul gros fichier à la fois : mémoire et disque sont ménagés.
+    one_big: std::sync::Mutex<()>,
     /// Empreinte du jeu de règles (sources compilées), clé du cache des verdicts.
     fingerprint: String,
     cache: Option<std::sync::Arc<cache::VerdictCache>>,
@@ -194,6 +201,8 @@ impl Engine {
                         rule_count,
                         rules_version: b.version,
                         max_file_size: DEFAULT_MAX_FILE_SIZE,
+            big: Default::default(),
+            one_big: Default::default(),
                         fingerprint: bundle_fingerprint(&b, &[]),
                         cache: None,
                         allow_dir: Some(data_dir.to_path_buf()),
@@ -275,6 +284,8 @@ impl Engine {
             rule_count,
             rules_version,
             max_file_size: DEFAULT_MAX_FILE_SIZE,
+            big: Default::default(),
+            one_big: Default::default(),
             fingerprint: bundle_fingerprint(b, &extra_sources),
             cache: None,
             allow_dir: None,
@@ -318,7 +329,7 @@ impl Engine {
         }
     }
 
-    /// Change la taille maximale des fichiers analysés.
+    /// Change la taille au-delà de laquelle un fichier est lu par morceaux.
     pub fn set_max_file_size(&mut self, bytes: u64) {
         self.max_file_size = bytes;
     }
@@ -361,6 +372,17 @@ impl Engine {
 
     /// Analyse un seul fichier.
     pub fn scan_file(&self, path: &Path) -> ScanEvent {
+        self.scan_file_cancellable(path, &AtomicBool::new(false))
+    }
+
+    /// Un gros fichier sera-t-il lu par morceaux ? Sa lecture peut durer.
+    pub fn is_big(&self, size: u64) -> bool {
+        size > self.max_file_size
+    }
+
+    /// Comme [`Engine::scan_file`] ; la lecture d'un gros fichier s'arrête dès que
+    /// `cancel` passe à `true` (le résultat est alors une erreur).
+    pub fn scan_file_cancellable(&self, path: &Path, cancel: &AtomicBool) -> ScanEvent {
         let meta = match fs::symlink_metadata(path) {
             Ok(m) => m,
             Err(e) => return ScanEvent::Error { path: path.into(), error: e.to_string() },
@@ -371,13 +393,6 @@ impl Engine {
         // Avant tout le reste : le lire le ferait télécharger.
         if online::is_online_only(&meta) {
             return ScanEvent::Skipped { path: path.into(), why: SkipReason::OnlineOnly, reason: "en ligne seulement, non téléchargé".into() };
-        }
-        if meta.len() > self.max_file_size {
-            return ScanEvent::Skipped {
-                path: path.into(),
-                why: SkipReason::TooBig,
-                reason: format!("trop gros ({} octets)", meta.len()),
-            };
         }
         // Identité relevée AVANT la lecture : si le fichier change pendant
         // qu'on le lit, l'entrée enregistrée ne correspondra plus.
@@ -390,35 +405,43 @@ impl Engine {
                     sha256: hex::encode(h),
                     detections: vec![],
                     cached: true,
+                    coverage: Default::default(),
                 });
             }
         }
-        let data = match fs::read(path) {
-            Ok(d) => d,
-            Err(e) => return ScanEvent::Error { path: path.into(), error: e.to_string() },
+        let stopped = || ScanEvent::Error { path: path.into(), error: "analyse arrêtée".into() };
+        let read = if self.is_big(meta.len()) {
+            let _one = self.one_big.lock().unwrap_or_else(|e| e.into_inner());
+            match big::scan(path, &self.big, cancel, |d| self.scan_bytes(d)) {
+                Ok(Some(o)) => Ok(o),
+                Ok(None) => return stopped(),
+                Err(e) => Err(e.to_string()),
+            }
+        } else {
+            fs::read(path).map_err(|e| e.to_string()).and_then(|data| {
+                Ok(big::Outcome {
+                    detections: self.scan_bytes(&data).map_err(|e| e.to_string())?,
+                    size: data.len() as u64,
+                    sha256: Some(Sha256::digest(&data).into()),
+                    coverage: Default::default(),
+                })
+            })
         };
-        match self.scan_bytes(&data) {
-            Ok(detections) => {
-                let digest: [u8; 32] = Sha256::digest(&data).into();
-                let sha256 = hex::encode(digest);
+        match read {
+            Ok(big::Outcome { size, sha256: digest, detections, coverage }) => {
+                let sha256 = digest.map(hex::encode).unwrap_or_default();
                 // Autorisé : pas signalé, mais jamais inscrit comme sain dans le
                 // cache, car l'autorisation peut être retirée.
-                let allowed = !detections.is_empty() && self.is_allowed(&sha256);
+                let allowed = !detections.is_empty() && !sha256.is_empty() && self.is_allowed(&sha256);
                 if let Some(c) = &self.cache {
-                    match ident {
-                        Some(id) if detections.is_empty() && id.size == data.len() as u64 => c.insert_clean(path, id, digest),
+                    match (ident, digest) {
+                        (Some(id), Some(h)) if detections.is_empty() && coverage.is_full() && id.size == size => c.insert_clean(path, id, h),
                         _ => c.forget(path),
                     }
                 }
-                ScanEvent::Scanned(FileReport {
-                    path: path.into(),
-                    size: data.len() as u64,
-                    sha256,
-                    detections: if allowed { vec![] } else { detections },
-                    cached: false,
-                })
+                ScanEvent::Scanned(FileReport { path: path.into(), size, sha256, detections: if allowed { vec![] } else { detections }, cached: false, coverage })
             }
-            Err(e) => ScanEvent::Error { path: path.into(), error: e.to_string() },
+            Err(error) => ScanEvent::Error { path: path.into(), error },
         }
     }
 
@@ -436,7 +459,12 @@ impl Engine {
             }
             match entry {
                 Ok(e) if e.file_type().is_dir() => {}
-                Ok(e) => on_event(self.scan_file(e.path())),
+                Ok(e) => {
+                    let ev = self.scan_file_cancellable(e.path(), cancel);
+                    if !cancel.load(Ordering::Relaxed) {
+                        on_event(ev);
+                    }
+                }
                 Err(err) => on_event(ScanEvent::Error {
                     path: err.path().map(Path::to_path_buf).unwrap_or_else(|| root.into()),
                     error: err.to_string(),
@@ -505,7 +533,11 @@ impl Engine {
                 s.spawn(move || loop {
                     let next = path_rx.lock().unwrap().recv();
                     let Ok(p) = next else { return };
-                    if cancel.load(Ordering::Relaxed) || ev_tx.send(self.scan_file(&p)).is_err() {
+                    if cancel.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let ev = self.scan_file_cancellable(&p, cancel);
+                    if cancel.load(Ordering::Relaxed) || ev_tx.send(ev).is_err() {
                         return;
                     }
                 });
@@ -739,11 +771,11 @@ mod tests {
     }
 
     #[test]
-    fn scans_directory_and_skips_big_files() {
+    fn scans_directory_and_reads_big_files() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("sous")).unwrap();
         fs::write(dir.path().join("a.txt"), b"sain").unwrap();
-        fs::write(dir.path().join("sous").join("b.bin"), vec![0u8; 2048]).unwrap();
+        fs::write(dir.path().join("sous").join("b.bin"), vec![0u8; 300_000]).unwrap();
         let mut engine = Engine::new().unwrap();
         engine.set_max_file_size(1024);
         let (mut scanned, mut skipped) = (0, 0);
@@ -755,6 +787,6 @@ mod tests {
             ScanEvent::Skipped { .. } => skipped += 1,
             ScanEvent::Error { path, error } => panic!("{path:?}: {error}"),
         });
-        assert_eq!((scanned, skipped), (1, 1));
+        assert_eq!((scanned, skipped), (2, 0));
     }
 }

@@ -16,6 +16,7 @@ mod intel;
 mod manual_scans;
 mod shield;
 use nguba_engine::quarantine::{Contents, Quarantine};
+use nguba_engine::big::Coverage;
 use nguba_engine::{Engine, ScanEvent, SkipReason};
 use nguba_monitor::config::{data_dir, Config};
 use serde::Serialize;
@@ -89,8 +90,10 @@ fn quarantine_failure(e: &std::io::Error) -> String {
 #[derive(Serialize)]
 struct ScanSummary {
     scanned: u64,
-    /// Plus gros que la taille maximale analysée.
-    skipped: u64,
+    /// Gros fichiers dont seuls le début et la fin ont été lus (vidéos...).
+    quick_checks: u64,
+    /// Fichiers trop longs pour être lus jusqu'au bout.
+    partial_reads: u64,
     /// En ligne seulement (OneDrive, téléphone) : non téléchargés.
     online: u64,
     errors: u64,
@@ -326,7 +329,7 @@ async fn scan(
         let start = Instant::now();
         let mut last_emit = Instant::now() - Duration::from_secs(1);
         let mut suspects = 0u64; // sans les fausses alertes probables
-        let mut sum = ScanSummary { scanned: 0, skipped: 0, online: 0, errors: 0, seconds: 0.0, cancelled: false, threats: vec![], cached: 0 };
+        let mut sum = ScanSummary { scanned: 0, quick_checks: 0, partial_reads: 0, online: 0, errors: 0, seconds: 0.0, cancelled: false, threats: vec![], cached: 0 };
         let roots: Vec<PathBuf> = targets.iter().map(PathBuf::from).filter(|p| p.exists()).collect();
         let excluded = vec![data_dir()];
         {
@@ -339,6 +342,8 @@ async fn scan(
                     ScanEvent::Scanned(r) => {
                         sum.scanned += 1;
                         sum.cached += r.cached as u64;
+                        sum.quick_checks += (r.coverage == Coverage::Quick) as u64;
+                        sum.partial_reads += (r.coverage == Coverage::Partial) as u64;
                         let current = r.path.display().to_string();
                         if r.is_infected() {
                             let held = nguba_monitor::hold_back(&r.path, &r.detections);
@@ -364,7 +369,6 @@ async fn scan(
                     }
                     ScanEvent::Skipped { path, why, .. } => {
                         match why {
-                            SkipReason::TooBig => sum.skipped += 1,
                             SkipReason::OnlineOnly => sum.online += 1,
                             SkipReason::NotAFile => {}
                         }

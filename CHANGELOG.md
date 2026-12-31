@@ -3,6 +3,21 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
+## 2.1.0 — 31/12/2026 — Les gros fichiers sont analysés aussi
+
+### PC et Android
+
+- **Plus de limite de taille** : les fichiers de plus de 100 Mo (32 Mo sur un téléphone 32 bits) étaient ignorés, et des virus se gonflent de vide pour en profiter. Les programmes, installateurs, scripts, archives et images de disque sont maintenant lus en entier, jusqu'à 8 Go. Les autres données le sont jusqu'à 1 Go.
+- **Vidéos, musique, photos** : contrôle rapide du début et de la fin. Le contenu est vérifié, pas seulement le nom : un programme renommé en film est lu comme un programme.
+- **Virus gonflés** : le vide est retiré avant l'analyse. Le programme retrouve sa forme d'origine, et le modèle d'apprentissage peut le juger.
+- **Résultat plus honnête** : Nguba compte les fichiers contrôlés rapidement et ceux lus en partie. Sur Android, un gros fichier ignoré passait sans rien dire pour un fichier sain.
+
+### PC
+
+- **Surveillance en direct** : un gros fichier est lu à part, sans arrêter la surveillance des rançongiciels. Une image de disque ou une base de données qui change sans arrêt n'est pas relue plus d'une fois par jour.
+- **Quarantaine** : un très gros fichier est isolé sans remplir la mémoire. L'original n'est supprimé qu'une fois la copie écrite.
+- **Grosses archives et images de disque suspectes** : signalées et laissées en place, car elles peuvent contenir vos données.
+
 ## 2.0.1 — 30/12/2026 — Arrêt brutal corrigé sur Android 11, analyse sans téléchargements sur PC
 
 ### Android

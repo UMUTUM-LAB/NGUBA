@@ -15,7 +15,7 @@ pub struct Config {
     pub auto_quarantine: bool,
     /// Délai (ms) sans modification avant d'analyser un fichier.
     pub settle_ms: u64,
-    /// Taille maximale analysée (Mo).
+    /// Au-delà (Mo), un fichier est lu par morceaux, dans un fil à part.
     pub max_file_size_mb: u64,
     /// Dossier de règles YARA supplémentaires.
     pub extra_rules_dir: Option<PathBuf>,

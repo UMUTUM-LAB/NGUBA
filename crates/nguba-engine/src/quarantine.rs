@@ -4,10 +4,11 @@
 //! chiffrement, c'est juste pour qu'il ne soit plus exécutable ni détecté à
 //! nouveau par erreur. Chaque élément = `<id>.bin` (contenu) + `<id>.json` (infos).
 
-use crate::{sha256_hex, Detection};
+use crate::Detection;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::fs;
-use std::io;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -58,6 +59,39 @@ fn xor(data: &mut [u8]) {
     }
 }
 
+/// Copie `from` dans `to` en brouillant (ou débrouillant) le contenu, sans
+/// jamais le tenir en entier en mémoire. Renvoie la taille, et l'empreinte du
+/// contenu en clair, c'est-à-dire de l'entrée si `clear_input`, sinon de la sortie.
+fn copy_xor(from: &mut impl Read, to: &mut impl Write, clear_input: bool) -> io::Result<(u64, String)> {
+    // Multiple de la clé : chaque morceau commence au début de la clé.
+    let mut buf = vec![0u8; XOR_KEY.len() << 16];
+    let (mut size, mut hash) = (0u64, Sha256::new());
+    loop {
+        let mut n = 0;
+        while n < buf.len() {
+            match from.read(&mut buf[n..]) {
+                Ok(0) => break,
+                Ok(k) => n += k,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let b = &mut buf[..n];
+        if clear_input {
+            hash.update(&*b);
+        }
+        xor(b);
+        if !clear_input {
+            hash.update(&*b);
+        }
+        to.write_all(b)?;
+        size += n as u64;
+        if n < XOR_KEY.len() << 16 {
+            return Ok((size, hex::encode(hash.finalize())));
+        }
+    }
+}
+
 impl Quarantine {
     /// Ouvre (et crée si besoin) le coffre dans `dir`.
     pub fn open(dir: impl Into<PathBuf>) -> io::Result<Self> {
@@ -95,33 +129,36 @@ impl Quarantine {
     /// clé de secours voit `C:\Users\x` sous `/mnt/0/Users/x` : la fiche doit
     /// porter le chemin que Windows saura restaurer.
     pub fn add_as(&self, path: &Path, original_path: PathBuf, detections: &[Detection]) -> io::Result<QuarantineEntry> {
-        // Lecture et suppression par le même handle vérifié.
-        let mut data = crate::safefs::take_verified(path)?;
-        let sha256 = sha256_hex(&data);
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
-        let id = format!("{}-{now}{nanos:09}", &sha256[..16]);
-        let entry = QuarantineEntry {
-            id: id.clone(),
-            original_path,
-            sha256,
-            size: data.len() as u64,
-            rules: detections.iter().map(|d| format!("{}:{}", d.namespace, d.rule)).collect(),
-            quarantined_at: now,
+        let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        let (now, nanos) = (since.as_secs(), since.subsec_nanos());
+        let tmp = self.dir.join(format!("{}-{now}{nanos:09}.tmp", std::process::id()));
+        let mut kept: Vec<PathBuf> = vec![tmp.clone()];
+        // Lecture et suppression par le même handle vérifié. L'original n'est
+        // supprimé qu'une fois la copie et sa fiche écrites sur le disque.
+        let stored = crate::safefs::take_with(path, |f| {
+            let mut copy = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+            let (size, sha256) = copy_xor(f, &mut copy, true)?;
+            copy.sync_all()?;
+            drop(copy);
+            let id = format!("{}-{now}{nanos:09}", &sha256[..16]);
+            let rules = detections.iter().map(|d| format!("{}:{}", d.namespace, d.rule)).collect();
+            let entry = QuarantineEntry { id: id.clone(), original_path, sha256, size, rules, quarantined_at: now };
+            let (bin, meta) = (self.dir.join(format!("{id}.bin")), self.dir.join(format!("{id}.json")));
+            kept.extend([bin.clone(), meta.clone()]);
+            fs::rename(&tmp, &bin)?;
+            fs::write(&meta, serde_json::to_vec_pretty(&entry).map_err(io::Error::other)?)?;
+            Ok((entry, meta))
+        });
+        let (entry, meta) = match stored {
+            Ok(x) => x,
+            Err(e) => {
+                // L'original est resté en place : pas de copie en double.
+                for p in kept {
+                    let _ = fs::remove_file(p);
+                }
+                return Err(e);
+            }
         };
-        xor(&mut data);
-        let bin = self.dir.join(format!("{id}.bin"));
-        let meta = self.dir.join(format!("{id}.json"));
-        let stored = fs::write(&bin, &data)
-            .and_then(|_| fs::write(&meta, serde_json::to_vec_pretty(&entry).map_err(io::Error::other)?));
-        if let Err(e) = stored {
-            // Impossible de garder la copie : on remet le fichier en place.
-            let _ = fs::remove_file(&bin);
-            let _ = fs::remove_file(&meta);
-            xor(&mut data);
-            let _ = crate::safefs::write_verified(path, &data, false);
-            return Err(e);
-        }
         // Sans ce droit, l'interface (non administrateur) ne pourrait pas
         // afficher ce que le service a isolé. Un échec n'annule rien :
         // l'élément est isolé et le service réessaie à son démarrage.
@@ -210,12 +247,13 @@ impl Quarantine {
                 format!("{} existe déjà", target.display()),
             ));
         }
-        let mut data = fs::read(&bin)?;
-        xor(&mut data);
-        if sha256_hex(&data) != entry.sha256 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "contenu altéré dans la quarantaine"));
-        }
-        crate::safefs::write_verified(&target, &data, false)?;
+        crate::safefs::write_with(&target, false, |out| {
+            let (_, sha256) = copy_xor(&mut fs::File::open(&bin)?, out, false)?;
+            if sha256 != entry.sha256 {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "contenu altéré dans la quarantaine"));
+            }
+            Ok(())
+        })?;
         fs::remove_file(&bin)?;
         fs::remove_file(&meta)?;
         Ok(target)
@@ -295,6 +333,27 @@ mod tests {
         assert!(q.list().unwrap().is_empty());
     }
 
+    /// Contenu plus long que le tampon de copie, et contenu abîmé.
+    #[test]
+    fn long_file_roundtrip_and_altered_copy() {
+        let work = tempfile::tempdir().unwrap();
+        let q = Quarantine::open(work.path().join("q")).unwrap();
+        let file = work.path().join("long.exe");
+        let data: Vec<u8> = (0..2_500_001u32).map(|i| (i / 3) as u8).collect();
+        fs::write(&file, &data).unwrap();
+        let entry = q.add(&file, &[]).unwrap();
+        assert_eq!((entry.size, &entry.sha256), (data.len() as u64, &crate::sha256_hex(&data)));
+        assert_eq!(fs::read_dir(q.dir()).unwrap().count(), 2, "pas de fichier de travail oublié");
+        q.restore(&entry.id, None).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), data);
+
+        let entry = q.add(&file, &[]).unwrap();
+        fs::write(q.dir().join(format!("{}.bin", entry.id)), b"autre").unwrap();
+        assert!(q.restore(&entry.id, None).is_err());
+        assert!(!file.exists());
+        assert_eq!(fs::read_dir(work.path()).unwrap().count(), 1, "rien d'écrit à côté");
+    }
+
     /// La clé de secours range un fichier vu sous un chemin et le note sous un autre.
     #[test]
     fn a_file_isolated_from_the_rescue_key_goes_back_to_its_windows_path() {
@@ -337,7 +396,7 @@ mod tests {
         let entry = QuarantineEntry {
             id: "faux-1".into(),
             original_path: system.join("version.dll"),
-            sha256: sha256_hex(&payload),
+            sha256: crate::sha256_hex(&payload),
             size: payload.len() as u64,
             rules: vec![],
             quarantined_at: 1,

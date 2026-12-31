@@ -79,6 +79,9 @@ object Noyau {
         return if (v == JSONObject.NULL) null else v
     }
 
+    /** Analyse un fichier ; `null` s'il est sain. */
+    fun fichier(chemin: String): JSONObject? = objet(analyserFichier(chemin)).optJSONObject("finding")
+
     fun objet(reponse: String) = lire(reponse) as JSONObject
     fun liste(reponse: String) = lire(reponse) as JSONArray
 }

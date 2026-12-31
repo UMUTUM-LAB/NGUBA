@@ -35,7 +35,7 @@ pub fn state_of(f: &Finding) -> &'static str {
 pub fn text(when: &str, s: &KeyScan, p: &Progress, disks: &[String], findings: &[Finding], notes: &[String]) -> String {
     let mut o = format!("NGUBA - Clé de secours {}\r\nAnalyse hors ligne du {when}\r\n\r\n", s.version);
     o += if s.complete { "Analyse terminée.\r\n" } else { "Analyse arrêtée avant la fin : le résultat est partiel.\r\n" };
-    o += &format!("Fichiers analysés : {}\r\nFichiers non analysés (trop gros) : {}\r\nFichiers illisibles : {}\r\n", s.scanned, p.skipped, s.errors);
+    o += &format!("Fichiers analysés : {}\r\nDont gros fichiers contrôlés rapidement (vidéos, données) : {}\r\nDont fichiers très longs lus en partie : {}\r\nFichiers illisibles : {}\r\n", s.scanned, p.quick_checks, p.partial_reads, s.errors);
     o += &format!("Éléments trouvés : {}\r\nMis en quarantaine : {}\r\n\r\nDisques :\r\n", findings.len(), s.quarantined);
     for d in disks {
         o += &format!("  {d}\r\n");

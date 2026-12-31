@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour ordinateur : mode d'emploi"
-subtitle: "Version 2.0.1 pour Windows"
+subtitle: "Version 2.1.0 pour Windows"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---
@@ -123,9 +123,16 @@ En bas de l'écran Analyse :
 - **Analyse planifiée** : choisissez rapide ou complète, chaque jour ou chaque semaine, le jour et l'heure. Si l'ordinateur est éteint à l'heure prévue, l'analyse est faite au démarrage suivant.
 - **Analyser les clés USB et disques branchés** : dès qu'un disque apparaît, il est entièrement vérifié, même si la fenêtre est fermée.
 
-Deux sortes de fichiers ne sont pas analysées, et le résultat les compte :
+Les gros fichiers (plus de 100 Mo) sont analysés aussi, car des virus se gonflent de vide pour passer inaperçus :
 
-- **les fichiers de plus de 100 Mo** (films, images de disque, gros installateurs) ;
+- **programmes, installateurs, scripts, archives et images de disque** : lus en entier, jusqu'à 8 Go ;
+- **vidéos, musique et photos** : contrôle rapide du début et de la fin, après avoir vérifié que ce n'est pas un programme déguisé ;
+- **autres données** : lues en entier jusqu'à 1 Go, contrôle rapide au-delà.
+
+Le résultat dit combien de fichiers ont eu un contrôle rapide ou ont été lus en partie. Comptez quelques secondes de plus par gros fichier, davantage sur un disque dur ancien. Une grosse archive ou image de disque suspecte est signalée mais laissée en place, car elle peut contenir vos données : c'est à vous de décider.
+
+Une seule sorte de fichiers n'est pas analysée, et le résultat la compte :
+
 - **les fichiers « en ligne seulement »** : OneDrive, ou téléphone affiché dans l'Explorateur. Leur contenu n'est pas sur l'ordinateur, et les lire les ferait télécharger. Dans les dossiers surveillés (Téléchargements, Bureau, Documents), ils sont vérifiés dès qu'ils sont téléchargés ; ailleurs, à la prochaine analyse complète.
 
 Cliquez sur **Enregistrer** (Windows demande l'autorisation administrateur).
