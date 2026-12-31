@@ -123,6 +123,7 @@ adb shell am start -W -n com.exemple.leurre/.Ouvrir
 attendre 60 reseau.json 'cp.spystealth.com' "serveur d'espion relevé par la protection réseau"
 sleep 2
 adb logcat -d -s leurre | grep reseau || true
+adb logcat -d -s nguba-dns | grep -v "^---" | tail -5 || true
 adb logcat -d -s leurre | grep -q "reseau normal=ok" || rate "ÉCHEC : la protection réseau coupe Internet ($(adb logcat -d -s leurre | grep -m1 normal=))"
 adb logcat -d -s leurre | grep -q "reseau espion=refus" || rate "ÉCHEC : le serveur d'espion n'est pas bloqué"
 lire reseau.json | grep -q '"kind":"arnaque"' || rate "ÉCHEC : le site d'arnaque n'est pas bloqué"
@@ -650,6 +651,32 @@ attendre 30 verrou.txt 'vieillir : .*"oubliPret":true' "un jour plus tard"
 nguba --es essai_verrou oublier
 attendre 30 verrou.txt 'oublier : .*"actif":false' "verrou enlevé après un code oublié"
 nguba --es vue accueil
+
+# 14 bis. Android 11 : réseau changé pendant le démarrage. Le défaut est provoqué, Nguba doit repartir dans un processus neuf.
+if [ "$API" = 30 ]; then
+  adb shell am force-stop $P
+  adb shell run-as $P touch files/essai-android11
+  compter() { grep -ac "nguba-android11.*: $1" "$JOURNAL" || true; }
+  AVANT=$(compter relance)
+  nguba --es vue reglages
+  for _ in $(seq 30); do [ "$(compter relance)" -gt "$AVANT" ] && break; sleep 1; done
+  sleep 8
+  grep -a "nguba-android11" "$JOURNAL" | tail -5
+  grep -aq "nguba-android11.*: essai-ok" "$JOURNAL" || rate "ÉCHEC : défaut d'Android 11 non reproduit"
+  [ "$(compter relance)" -gt "$AVANT" ] || rate "ÉCHEC : Nguba n'est pas repartie après le défaut d'Android 11"
+  ! brutal || rate "ÉCHEC : arrêt brutal au démarrage sur Android 11"
+  adb shell dumpsys activity activities | grep -E "mResumedActivity|ResumedActivity:" | grep -q "$P/.MainActivity" || rate "ÉCHEC : Nguba n'est pas à l'écran après la relance"
+  capture 14-android11
+  note "OK : défaut d'Android 11 reproduit, Nguba repart et s'affiche"
+  # Le cas réel : arrêts et ouvertures de suite, VPN local actif.
+  AVANT=$(compter relance)
+  for _ in $(seq 25); do adb shell am force-stop $P; nguba; sleep 2; done
+  sleep 8
+  grep -a "nguba-android11" "$JOURNAL" | tail -8
+  ! brutal || rate "ÉCHEC : arrêt brutal pendant les réouvertures sur Android 11"
+  adb shell dumpsys activity activities | grep -E "mResumedActivity|ResumedActivity:" | grep -q "$P/.MainActivity" || rate "ÉCHEC : Nguba n'est pas à l'écran après les réouvertures"
+  note "OK : 25 réouvertures de suite, défaut rencontré et évité $(($(compter relance) - AVANT)) fois"
+fi
 
 # 15. Mise à jour : fichier abîmé refusé, bon fichier contrôlé, installé par l'écran d'Android, données gardées.
 if [ -n "${6:-}" ]; then

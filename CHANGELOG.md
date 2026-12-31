@@ -3,7 +3,12 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## À venir
+## 2.0.1 — 30/12/2026 — Arrêt brutal corrigé sur Android 11, analyse sans téléchargements sur PC
+
+### Android
+
+- **Android 11** : Nguba pouvait s'arrêter brutalement à l'ouverture si le réseau changeait au même instant. C'est un défaut d'Android 11. Nguba le reconnaît maintenant au démarrage et repart aussitôt : l'ouverture prend alors une seconde de plus. Les autres versions d'Android ne sont pas concernées.
+- **Protection réseau** : une adresse de site restée sans réponse est redemandée une fois. Avant, un site pouvait ne pas s'ouvrir si le réseau manquait un court instant, par exemple juste après l'activation.
 
 ### PC
 

@@ -77,6 +77,8 @@ class GardeService : Service() {
         val n = Alertes.permanente(this)
         if (Build.VERSION.SDK_INT >= 34) startForeground(Alertes.GARDE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(Alertes.GARDE, n)
+        // Processus sans accès au réseau : il va s'arrêter, et Android relancera ce service.
+        if (Android11.abime) return START_STICKY
         active = true
         surveillerTelechargements()
         Reseau.surveiller()

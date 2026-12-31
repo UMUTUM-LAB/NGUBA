@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour ordinateur : mode d'emploi"
-subtitle: "Version 2.0.0 pour Windows"
+subtitle: "Version 2.0.1 pour Windows"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---

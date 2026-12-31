@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
+import android.util.Log
 import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.File
@@ -205,14 +206,20 @@ class GardeReseau : VpnService() {
         return -1
     }
 
-    private fun transmettre(paquet: ByteArray, q: JSONObject) {
+    private fun transmettre(paquet: ByteArray, q: JSONObject, essai: Int = 1) {
         val question = paquet.copyOfRange(q.getInt("start"), q.getInt("end"))
-        val reseau = Reseau.reseauReel() ?: return rendre(Noyau.dnsRefuser(paquet, REESSAYER))
+        // Le réseau manque un court instant quand le tunnel s'ouvre ou change : la question est reposée une fois.
+        fun echec(code: Int) {
+            Log.w("nguba-dns", "$essai $code")
+            if (essai > 1) return rendre(Noyau.dnsRefuser(paquet, REESSAYER))
+            principal.postDelayed({ runCatching { travaux?.execute { runCatching { transmettre(paquet, q, essai + 1) } } } }, PATIENCE)
+        }
+        val reseau = Reseau.reseauReel() ?: return echec(-1)
         if (Build.VERSION.SDK_INT >= 29) {
             // Le résolveur d'Android garde le DNS chiffré du réseau quand il existe.
             DnsResolver.getInstance().rawQuery(reseau, question, DnsResolver.FLAG_EMPTY, { it.run() }, null, object : DnsResolver.Callback<ByteArray> {
                 override fun onAnswer(reponse: ByteArray, code: Int) = rendre(Noyau.dnsRepondre(paquet, reponse) ?: Noyau.dnsRefuser(paquet, REESSAYER))
-                override fun onError(e: DnsResolver.DnsException) = rendre(Noyau.dnsRefuser(paquet, REESSAYER))
+                override fun onError(e: DnsResolver.DnsException) = echec(e.code)
             })
             return
         }
@@ -220,7 +227,7 @@ class GardeReseau : VpnService() {
             val r = runCatching { demander(reseau, s, question) }.getOrNull() ?: continue
             return rendre(Noyau.dnsRepondre(paquet, r))
         }
-        rendre(Noyau.dnsRefuser(paquet, REESSAYER))
+        echec(0)
     }
 
     private fun demander(reseau: android.net.Network, serveur: InetAddress, question: ByteArray): ByteArray? {
@@ -253,6 +260,8 @@ class GardeReseau : VpnService() {
         private const val TAILLE = 8192
         private const val FILS = 8
         private const val ATTENTE = 256
+        /** Attente avant de reposer une question restée sans réponse. */
+        private const val PATIENCE = 700L
         /** Codes de réponse DNS. */
         private const val REESSAYER = 2
         private const val NOM_INCONNU = 3

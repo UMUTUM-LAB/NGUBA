@@ -25,6 +25,7 @@ class NgubaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        if (Android11.relais(this) || !Android11.verifier(this, essai = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)) return
         Alertes.creerCanaux(this)
         Thread(chargement, "nguba-noyau").start()
         Coffre.vider()
