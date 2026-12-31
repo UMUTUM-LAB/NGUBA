@@ -1,5 +1,5 @@
 # APK signées ajoutées à chaque version publiée (.github/workflows/apk-release.yml).
-# source b3efb6d1bd2521e452e6c1c25c5e7420da90bd84/android/2.1.0
+# source : commit de cubic-defender-updates et dossier. certificat : celui de la clé de Nguba.
 source b3efb6d1bd2521e452e6c1c25c5e7420da90bd84/android/2.1.0
 certificat 203d72275074fa6c1be0a3a95d73443142112fb4361cf70ed493adab278d982e
 ecc9d704d71484939d0a483db8041a463ea56dd938a45f2a4ae65c6803c48353  Nguba-2.1.0-arm64.apk
