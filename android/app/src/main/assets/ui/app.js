@@ -268,7 +268,9 @@ VUES.analyse = async () => {
     h('section', { class: 'carte' }, h('h2', {}, `${d.complete ? 'Analyse complète' : 'Analyse rapide'}${d.arretee ? ', arrêtée avant la fin' : ''}`),
       h('p', {}, `${pluriel(d.applications, 'application')} et ${pluriel(d.fichiers, 'fichier')}, ${d.alertes ? pluriel(d.alertes, 'élément') + ' à vérifier' : 'rien à vérifier'}.`),
       h('p', { class: 'muet' }, `${quand(d.date)}, en ${s < 60 ? s + ' s' : Math.round(s / 60) + ' min'}.`),
-      d.inchanges > 0 && h('p', { class: 'muet' }, `${pluriel(d.inchanges, 'fichier inchangé', 'fichiers inchangés')} depuis la fois précédente, donc pas ${d.inchanges > 1 ? 'relus' : 'relu'}. Tout est relu après une mise à jour des listes de menaces, et au moins une fois par mois.`)),
+      d.inchanges > 0 && h('p', { class: 'muet' }, `${pluriel(d.inchanges, 'fichier inchangé', 'fichiers inchangés')} depuis la fois précédente, donc pas ${d.inchanges > 1 ? 'relus' : 'relu'}. Tout est relu après une mise à jour des listes de menaces, et au moins une fois par mois.`),
+      d.rapides > 0 && h('p', { class: 'muet' }, `${pluriel(d.rapides, 'gros fichier contrôlé', 'gros fichiers contrôlés')} rapidement, au début et à la fin : vidéos et autres données qui ne lancent rien.`),
+      d.partiels > 0 && h('p', { class: 'muet' }, `${pluriel(d.partiels, 'fichier très long lu', 'fichiers très longs lus')} en partie seulement.`)),
     h('button', { class: 'btn fort', disabled: !etat.noyau, clic: () => appel('rapportPdf').catch(echec) }, 'Enregistrer un rapport en PDF'),
     h('p', { class: 'muet' }, 'Le rapport reste sur votre téléphone. Il réunit l\'analyse, les alertes et les réglages à corriger, pour le montrer à une personne de confiance.'),
     h('section', { class: 'liste' },
@@ -1031,7 +1033,7 @@ VUES.verification = async r => [
   titre('Fichier vérifié'),
   !r ? h('div', { class: 'carte' }, h('p', {}, 'Analyse du fichier en cours.'))
     : r.erreur ? h('section', { class: 'carte avis' }, h('h2', {}, icone('alerte'), 'Fichier illisible'), h('p', {}, r.erreur))
-      : r.level === 'sain' ? vide('ok', r.name, 'Rien à signaler dans ce fichier.')
+      : r.level === 'sain' ? vide('ok', r.name, r.lecture === 'quick' ? 'Rien à signaler au début ni à la fin de ce gros fichier. Le milieu n\'a pas été lu.' : r.lecture === 'partial' ? 'Rien à signaler dans la partie lue. Ce fichier est trop long pour être lu en entier.' : 'Rien à signaler dans ce fichier.')
         : [carteFichier(r), h('p', { class: 'muet' }, 'N\'ouvrez pas ce fichier et supprimez-le.')],
 ];
 

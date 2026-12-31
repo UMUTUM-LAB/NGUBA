@@ -5,6 +5,7 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use nguba_engine::quarantine::Quarantine;
+use nguba_engine::big::Coverage;
 use nguba_engine::{Engine, ScanEvent};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -68,7 +69,7 @@ enum Command {
         /// Met automatiquement en quarantaine les fichiers détectés
         #[arg(long)]
         quarantine: bool,
-        /// Taille maximale d'un fichier analysé, en Mo
+        /// Au-delà de cette taille (Mo), un fichier est lu par morceaux ; les vidéos sont contrôlées rapidement
         #[arg(long, default_value_t = 100)]
         max_size_mb: u64,
         /// Sortie JSON (une ligne par fichier détecté + un résumé)
@@ -598,6 +599,9 @@ struct Summary {
     infected: u64,
     quarantined: u64,
     skipped: u64,
+    /// Gros fichiers contrôlés rapidement, puis fichiers lus en partie.
+    quick_checks: u64,
+    partial_reads: u64,
     errors: u64,
     seconds: f64,
     /// Fichiers sains inchangés, non relus grâce au cache des verdicts.
@@ -676,6 +680,8 @@ fn run() -> Result<ExitCode> {
                         s.scanned += 1;
                         s.bytes += report.size;
                         s.cached += report.cached as u64;
+                        s.quick_checks += (report.coverage == Coverage::Quick) as u64;
+                        s.partial_reads += (report.coverage == Coverage::Partial) as u64;
                         if !report.is_infected() {
                             if verbose && !json {
                                 println!("OK       {}", report.path.display());
@@ -746,6 +752,9 @@ fn run() -> Result<ExitCode> {
                     s.bytes as f64 / 1_048_576.0 / secs,
                     s.cached
                 );
+                if s.quick_checks + s.partial_reads > 0 {
+                    println!("Gros fichiers : {} contrôlés rapidement (début et fin), {} lus en partie", s.quick_checks, s.partial_reads);
+                }
             }
             Ok(if s.infected > 0 {
                 ExitCode::from(1)

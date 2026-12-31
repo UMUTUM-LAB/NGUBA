@@ -35,6 +35,7 @@ use indicators::Indicators;
 use sites::Sites;
 use nguba_engine::quarantine::{Quarantine, QuarantineEntry};
 use nguba_engine::cache::{self, VerdictCache};
+use nguba_engine::big::Coverage;
 use nguba_engine::{bundle, risk, Detection, Engine, ScanEvent};
 use serde::Serialize;
 use std::io;
@@ -99,8 +100,20 @@ pub struct FolderReport {
     /// Fichiers inchangés depuis une analyse saine : pas relus.
     pub unchanged: u32,
     pub errors: u32,
+    /// Gros fichiers dont seuls le début et la fin ont été lus (vidéos...).
+    pub quick: u32,
+    /// Fichiers trop longs pour être lus jusqu'au bout.
+    pub partial: u32,
     pub cancelled: bool,
     pub findings: Vec<FileFinding>,
+}
+
+/// Résultat pour un seul fichier.
+#[derive(Debug, Serialize)]
+pub struct FileCheck {
+    /// Absent si le fichier est sain.
+    pub finding: Option<FileFinding>,
+    pub coverage: Coverage,
 }
 
 fn fingerprint(e: &Engine, i: &Indicators) -> String {
@@ -190,38 +203,43 @@ impl Core {
         qr::check(text, &l.sites, &l.indicators)
     }
 
-    /// Analyse un fichier ; `None` s'il est sain.
-    pub fn scan_file(&self, path: &Path) -> io::Result<Option<FileFinding>> {
+    /// Analyse un fichier.
+    pub fn scan_file(&self, path: &Path) -> io::Result<FileCheck> {
+        self.check_file(path, &AtomicBool::new(false))
+    }
+
+    fn check_file(&self, path: &Path, cancel: &AtomicBool) -> io::Result<FileCheck> {
+        let done = |finding, coverage| Ok(FileCheck { finding, coverage });
         let l = self.get();
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let finding = |size, level, title: String, details, app| FileFinding { path: path.display().to_string(), name: name.clone(), size, level, title, details, app };
         if app::is_apk(path) {
             let r = app::analyze(&[path], &Context::default(), &l.engine, &l.indicators)?;
             if r.level == "sain" {
-                return Ok(None);
+                return done(None, Coverage::Full);
             }
             let title = r.threats.first().map(|t| t.name.clone()).unwrap_or_else(|| format!("Application {}", r.package));
             let details = r.threats.iter().map(|t| t.detail.clone()).chain(r.reasons.iter().filter(|x| x.points > 0).map(|x| x.text.clone())).collect();
-            return Ok(Some(finding(r.size, r.level, title, details, Some(r))));
+            return done(Some(finding(r.size, r.level, title, details, Some(r))), Coverage::Full);
         }
-        match l.engine.scan_file(path) {
+        match l.engine.scan_file_cancellable(path, cancel) {
             ScanEvent::Error { error, .. } => Err(io::Error::other(error)),
-            ScanEvent::Skipped { .. } => Ok(None),
+            ScanEvent::Skipped { .. } => done(None, Coverage::Full),
             ScanEvent::Scanned(r) if r.is_infected() => {
                 let details = r.detections.iter().map(|d| d.description.clone().unwrap_or_else(|| "signature connue".into())).collect();
-                Ok(Some(finding(r.size, "malveillant", r.detections[0].rule.clone(), details, None)))
+                done(Some(finding(r.size, "malveillant", r.detections[0].rule.clone(), details, None)), r.coverage)
             }
             ScanEvent::Scanned(r) if l.indicators.hash(&r.sha256).is_some() => {
                 let k = l.indicators.hash(&r.sha256).expect("vérifié");
-                Ok(Some(finding(r.size, "malveillant", k.name.clone(), vec![format!("fichier identique à un échantillon connu {}", k.du())], None)))
+                done(Some(finding(r.size, "malveillant", k.name.clone(), vec![format!("fichier identique à un échantillon connu {}", k.du())], None)), r.coverage)
             }
             // Programme Windows : sans danger pour le téléphone, mais pas pour
             // l'ordinateur où il sera copié.
-            ScanEvent::Scanned(r) => Ok(risk::assess_file(path).filter(|x| x.level == "eleve").map(|x| {
+            ScanEvent::Scanned(r) => done(risk::assess_file(path).filter(|x| x.level == "eleve").map(|x| {
                 let mut details = vec!["Programme Windows : sans effet sur ce téléphone, dangereux sur un ordinateur.".to_string()];
                 details.extend(x.reasons.into_iter().filter(|r| r.points > 0).map(|r| r.text));
                 finding(r.size, "suspect", "Programme Windows suspect".into(), details, None)
-            })),
+            }), r.coverage),
         }
     }
 
@@ -253,14 +271,23 @@ impl Core {
                     continue;
                 }
                 let _one = (e.metadata().map_or(0, |m| m.len()) > HEAVY).then(|| heavy.lock().unwrap_or_else(|e| e.into_inner()));
-                match self.scan_file(e.path()) {
-                    Ok(None) => {
-                        if let Some(id) = id {
+                let check = self.check_file(e.path(), &self.cancel);
+                if self.cancel.load(Relaxed) {
+                    break;
+                }
+                if let Ok(c) = &check {
+                    own.quick += (c.coverage == Coverage::Quick) as u32;
+                    own.partial += (c.coverage == Coverage::Partial) as u32;
+                }
+                match check {
+                    // Retenu comme sain seulement s'il a été lu en entier.
+                    Ok(FileCheck { finding: None, coverage }) => {
+                        if let Some(id) = id.filter(|_| coverage.is_full()) {
                             l.seen.insert_clean(e.path(), id, [0; 32]);
                         }
                     }
                     // « À surveiller » ne vaut pas une alerte pour un simple fichier.
-                    Ok(f) => own.findings.extend(f.filter(|f| f.level != "attention")),
+                    Ok(c) => own.findings.extend(c.finding.filter(|f| f.level != "attention")),
                     Err(_) => own.errors += 1,
                 }
             }
@@ -268,6 +295,8 @@ impl Core {
             o.files += own.files;
             o.unchanged += own.unchanged;
             o.errors += own.errors;
+            o.quick += own.quick;
+            o.partial += own.partial;
             o.findings.append(&mut own.findings);
         };
         std::thread::scope(|s| {
@@ -348,6 +377,32 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un programme gonflé est lu, un film est contrôlé rapidement et n'est
+    /// jamais retenu comme entièrement lu.
+    #[test]
+    fn big_files_are_not_silently_clean() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().canonicalize().unwrap();
+        let files = dir.join("Download");
+        std::fs::create_dir(&files).unwrap();
+        let put = |name: &str, start: &[u8]| {
+            let f = std::fs::File::create(files.join(name)).unwrap();
+            std::io::Write::write_all(&mut &f, start).unwrap();
+            f.set_len(MAX_FILE + 1).unwrap();
+        };
+        put("facture.com", &[&b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-"[..], b"ANTIVIRUS-TEST-FILE!$H+H*"].concat());
+        put("film.mp4", b"\0\0\0\x20ftypisom");
+        put("donnees.bin", b"rien");
+        let core = Core::open(&dir.join("data")).unwrap();
+        for unchanged in [0, 1] {
+            let r = core.scan_folders(std::slice::from_ref(&files), 2);
+            assert_eq!((r.files, r.errors, r.quick, r.partial, r.unchanged), (3, 0, 1, 0, unchanged));
+            assert_eq!(r.findings.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["facture.com"]);
+        }
+        let c = core.scan_file(&files.join("film.mp4")).unwrap();
+        assert_eq!((c.finding.is_none(), c.coverage), (true, Coverage::Quick));
+    }
 
     #[test]
     fn folder_scan_quarantine_and_restore() {

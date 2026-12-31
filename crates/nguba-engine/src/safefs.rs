@@ -181,11 +181,20 @@ pub fn read_verified(path: &Path) -> io::Result<Vec<u8>> {
 /// Lit puis supprime un fichier (mise en quarantaine, mise de côté), en
 /// supprimant exactement l'objet vérifié.
 pub fn take_verified(path: &Path) -> io::Result<Vec<u8>> {
+    take_with(path, |f| {
+        let mut buf = Vec::new();
+        f.read_to_end(&mut buf)?;
+        Ok(buf)
+    })
+}
+
+/// Comme [`take_verified`], pour un fichier trop gros pour la mémoire : `read`
+/// reçoit le fichier ouvert et vérifié, supprimé seulement si `read` réussit.
+pub fn take_with<T>(path: &Path, read: impl FnOnce(&mut File) -> io::Result<T>) -> io::Result<T> {
     let mut f = open_checked(path, true)?;
-    let mut buf = Vec::new();
-    f.read_to_end(&mut buf)?;
+    let out = read(&mut f)?;
     delete_handle(&f, path)?;
-    Ok(buf)
+    Ok(out)
 }
 
 /// Droits d'une fiche de quarantaine : SYSTEM, administrateurs et créateur
@@ -409,6 +418,12 @@ fn tmp_name(dest: &Path) -> std::ffi::OsString {
 /// Écrit `data` dans `dest` (remplace le fichier s'il existe) sans suivre de
 /// lien. `overwrite = false` refuse d'écraser un fichier existant.
 pub fn write_verified(dest: &Path, data: &[u8], overwrite: bool) -> io::Result<()> {
+    write_with(dest, overwrite, |f| f.write_all(data))
+}
+
+/// Comme [`write_verified`], pour un contenu trop gros pour la mémoire : `write`
+/// remplit le fichier temporaire. S'il échoue, `dest` n'est pas touché.
+pub fn write_with(dest: &Path, overwrite: bool, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     let dest = absolute(dest)?;
     let parent = dest.parent().ok_or_else(|| refused("pas de dossier parent".into()))?.to_path_buf();
     create_dirs_no_links(&parent)?;
@@ -439,7 +454,7 @@ pub fn write_verified(dest: &Path, data: &[u8], overwrite: bool) -> io::Result<(
     let mut f = o.open(&tmp)?;
     let res = (|| {
         verify_handle(&f, &tmp)?;
-        f.write_all(data)?;
+        write(&mut f)?;
         f.sync_all()?;
         drop(f);
         if overwrite {

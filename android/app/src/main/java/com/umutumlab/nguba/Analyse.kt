@@ -102,6 +102,8 @@ object Analyse {
 
         var fichiers = 0
         var inchanges = 0
+        var rapides = 0
+        var partiels = 0
         if (!arret && accesFichiers()) {
             etape = "Fichiers"
             fichiersEnCours = true
@@ -110,6 +112,8 @@ object Analyse {
             fichiersEnCours = false
             fichiers = r.getInt("files")
             inchanges = r.getInt("unchanged")
+            rapides = r.getInt("quick")
+            partiels = r.getInt("partial")
             arret = arret || r.getBoolean("cancelled")
             // Une analyse complète et terminée remplace les anciens résultats.
             Memoire.noterFichiers(r.getJSONArray("findings"), complete && !arret)
@@ -118,6 +122,7 @@ object Analyse {
         Memoire.derniereAnalyse = JSONObject()
             .put("date", System.currentTimeMillis()).put("complete", complete).put("arretee", arret)
             .put("applications", fait.get()).put("inchanges", inchanges).put("fichiers", fichiers).put("alertes", alertes)
+            .put("rapides", rapides).put("partiels", partiels)
             .put("duree", System.currentTimeMillis() - debut).toString()
         val genre = if (complete) "complète" else "rapide"
         Memoire.journal(
@@ -262,7 +267,7 @@ object Analyse {
         val gardes = JSONArray()
         for (i in 0 until anciens.length()) {
             val r = try {
-                Noyau.lire(Noyau.analyserFichier(anciens.getJSONObject(i).getString("path"))) as JSONObject?
+                Noyau.fichier(anciens.getJSONObject(i).getString("path"))
             } catch (e: Exception) {
                 anciens.getJSONObject(i)
             }
@@ -280,7 +285,7 @@ object Analyse {
                 NgubaApp.noyau()
                 if (!f.isFile) return@execute
                 if (f.name.endsWith(".apk", true) && apkArrivee(f)) return@execute
-                val r = Noyau.lire(Noyau.analyserFichier(f.path)) as JSONObject? ?: return@execute
+                val r = Noyau.fichier(f.path) ?: return@execute
                 // « À surveiller » : l'application sera jugée en entier si elle est installée.
                 if (r.getString("level") == "attention") return@execute
                 Memoire.noterFichiers(JSONArray().put(r), false)
@@ -360,9 +365,10 @@ object Analyse {
                 Memoire.journal(if (apk.getString("level") == "sain") "ok" else "attention", "Fichier vérifié : $nom", if (apk.getString("level") == "sain") "Rien à signaler" else resume(apk))
                 return apk
             }
-            val r = Noyau.lire(Noyau.analyserFichier(copie.path)) as JSONObject?
+            val lu = Noyau.objet(Noyau.analyserFichier(copie.path))
+            val r = lu.optJSONObject("finding")
             Memoire.journal(if (r == null) "ok" else "attention", "Fichier vérifié : $nom", r?.getJSONArray("details")?.optString(0) ?: "Rien à signaler")
-            return (r ?: JSONObject().put("level", "sain").put("title", "").put("details", JSONArray())).put("name", nom).put("size", taille).put("path", "")
+            return (r ?: JSONObject().put("level", "sain").put("title", "").put("details", JSONArray())).put("name", nom).put("size", taille).put("path", "").put("lecture", lu.getString("coverage"))
         } finally {
             copie.delete()
         }

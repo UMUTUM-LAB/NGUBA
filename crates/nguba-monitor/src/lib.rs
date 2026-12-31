@@ -72,6 +72,10 @@ pub enum MonitorEvent {
         errors: u64,
         seconds: f64,
         cancelled: bool,
+        /// Gros fichiers dont seuls le début et la fin ont été lus (vidéos...).
+        quick_checks: u64,
+        /// Fichiers trop longs pour être lus jusqu'au bout.
+        partial_reads: u64,
     },
     UpdateFailed { time: u64, error: String },
     /// Un programme accède à Internet pour la première fois.
@@ -264,6 +268,34 @@ pub struct Held {
     pub text: String,
 }
 
+/// Isole un fichier détecté (ou le laisse en place, voir [`hold_back`]) et
+/// renvoie l'alerte à publier.
+fn isolate(r: nguba_engine::FileReport, vault: Option<&Quarantine>) -> MonitorEvent {
+    let held = hold_back(&r.path, &r.detections);
+    let (quarantine_id, quarantine_error) = match vault {
+        Some(_) if held.is_some() => (None, held.as_ref().map(|h| h.text.clone())),
+        Some(v) => match v.add(&r.path, &r.detections) {
+            Ok(e) => (Some(e.id), None),
+            Err(e) => (None, Some(e.to_string())),
+        },
+        None => (None, None),
+    };
+    MonitorEvent::Threat {
+        time: now_secs(),
+        path: r.path,
+        sha256: r.sha256,
+        detections: r.detections,
+        quarantine_id,
+        quarantine_error,
+        held: held.map(|h| h.kind),
+    }
+}
+
+/// Une image de disque de machine virtuelle ou une base de données change sans
+/// arrêt : la surveillance ne la relit pas plus d'une fois par jour. Ce qui en
+/// sort est analysé en arrivant sur le disque, et les programmes sont toujours relus.
+const REREAD: Duration = Duration::from_secs(24 * 3600);
+
 /// Raison de ne PAS mettre en quarantaine d'office un fichier détecté : il porte
 /// la signature valide d'un éditeur et n'est accusé que par des règles
 /// communautaires, dont NGUBA ne garantit pas la qualité, ou par une règle
@@ -275,6 +307,14 @@ pub fn hold_back(path: &Path, detections: &[Detection]) -> Option<Held> {
 }
 
 fn hold_back_signed(sign: &dyn Fn(&Path) -> nguba_privacy::signature::Signature, path: &Path, detections: &[Detection]) -> Option<Held> {
+    // Une archive ou une image de disque de plusieurs centaines de Mo contient
+    // aussi les fichiers de l'utilisateur : à lui de décider.
+    if !detections.is_empty() && std::fs::metadata(path).is_ok_and(|m| m.len() > nguba_engine::DEFAULT_MAX_FILE_SIZE) && nguba_engine::big::holds_other_files(path) {
+        return Some(Held {
+            kind: HeldKind::Review,
+            text: "à vérifier : gros fichier laissé en place, car il peut aussi contenir vos données. N'ouvrez pas ce qu'il contient ; « Que faire ? » permet de le mettre en quarantaine".into(),
+        });
+    }
     // Une seule règle précise de NGUBA suffit pour une quarantaine normale.
     if detections.is_empty() || !detections.iter().all(|d| d.is_community() || d.is_tool()) {
         return None;
@@ -296,7 +336,14 @@ fn hold_back_signed(sign: &dyn Fn(&Path) -> nguba_privacy::signature::Signature,
 pub fn assess_risky(path: &Path, alert: u32) -> Option<nguba_engine::risk::RiskReport> {
     let mut r = nguba_engine::risk::assess_file(path)?;
     // Contrôle de signature seulement si besoin : il est lent.
-    r.review = r.review && !nguba_privacy::signature::check_cached(path).is_trusted();
+    if r.review || r.padding > 0 {
+        let trusted = nguba_privacy::signature::check_cached(path).is_trusted();
+        // La signature d'un fichier gonflé n'entre pas dans son score : Windows tranche.
+        if trusted && r.padding > 0 {
+            return None;
+        }
+        r.review &= !trusted;
+    }
     (r.score >= alert || r.review).then_some(r)
 }
 
@@ -408,7 +455,7 @@ impl Monitor {
         on_event(MonitorEvent::Started { paths: watched, rules: engine.rule_count() });
 
         let settle = options.settle;
-        let vault = options.quarantine;
+        let vault = options.quarantine.map(Arc::new);
         let docs = options.vault.clone();
         let doc_folders: Vec<PathBuf> = docs
             .as_ref()
@@ -419,7 +466,7 @@ impl Monitor {
         // Messages des threads auxiliaires (première sauvegarde du coffre).
         let (side_tx, side_rx) = mpsc::channel::<MonitorEvent>();
         if let Some(v) = docs.clone() {
-            let (folders, stop3) = (doc_folders.clone(), stop.clone());
+            let (folders, stop3, side_tx) = (doc_folders.clone(), stop.clone(), side_tx.clone());
             let _ = std::thread::Builder::new().name("nguba-vault".into()).spawn(move || {
                 let t0 = Instant::now();
                 baseline(&v, &folders, &stop3);
@@ -436,6 +483,39 @@ impl Monitor {
             });
         }
 
+        // Lire un gros fichier peut durer : un autre fil s'en charge, pour que la
+        // surveillance des comportements (rançongiciel) ne s'arrête jamais.
+        type Stamp = Option<(u64, std::time::SystemTime)>;
+        type Risky = Option<nguba_engine::risk::RiskReport>;
+        let (big_tx, big_rx) = mpsc::channel::<(PathBuf, Stamp, u32)>();
+        let (done_tx, done_rx) = mpsc::channel::<(PathBuf, Option<ScanEvent>, Stamp, u32, Risky)>();
+        let score = move |path: &Path, ev: &ScanEvent| match (risk, ev) {
+            (Some((alert, _)), ScanEvent::Scanned(r)) if !r.is_infected() && is_exe_name(path) => assess_risky(path, alert),
+            _ => None,
+        };
+        {
+            let (engine, stop, vault, alerts) = (engine.clone(), stop.clone(), vault.clone(), side_tx.clone());
+            std::thread::Builder::new().name("nguba-gros".into()).spawn(move || {
+                for (path, stamp, tries) in big_rx {
+                    let ev = engine.scan_file_cancellable(&path, &stop);
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let risky = score(&path, &ev);
+                    let ev = match ev {
+                        ScanEvent::Scanned(r) if r.is_infected() => {
+                            let _ = alerts.send(isolate(r, vault.as_deref()));
+                            None
+                        }
+                        ev => Some(ev),
+                    };
+                    if done_tx.send((path, ev, stamp, tries, risky)).is_err() {
+                        return;
+                    }
+                }
+            })?;
+        }
+
         let worker = std::thread::Builder::new()
             .name("nguba-monitor".into())
             .spawn(move || {
@@ -449,6 +529,9 @@ impl Monitor {
                 // Fichiers déjà analysés sains : (taille, date de modification).
                 // Un fichier inchangé n'est pas ré-analysé (évite les rafales sur Temp).
                 let mut clean: HashMap<PathBuf, (u64, std::time::SystemTime)> = HashMap::new();
+                // Gros fichiers en cours de lecture, et date de la dernière lecture.
+                let mut reading: std::collections::HashSet<PathBuf> = Default::default();
+                let mut read_at: HashMap<PathBuf, Instant> = HashMap::new();
                 // Opérations récentes (5 min) pour pouvoir défaire une attaque.
                 let mut recent: std::collections::VecDeque<(u64, Option<u32>, FileOp, PathBuf)> = Default::default();
                 while !stop2.load(Ordering::Relaxed) {
@@ -580,8 +663,17 @@ impl Monitor {
                         .filter(|(_, (t, _))| t.elapsed() >= settle)
                         .map(|(p, _)| p.clone())
                         .collect();
+                    let mut results: Vec<(ScanEvent, Stamp, u32, Risky)> = Vec::new();
+                    for (path, ev, stamp, tries, risky) in done_rx.try_iter() {
+                        reading.remove(&path);
+                        if !matches!(ev, Some(ScanEvent::Error { .. })) || tries >= 10 {
+                            read_at.retain(|_, t| t.elapsed() < REREAD);
+                            read_at.insert(path, Instant::now());
+                        }
+                        results.extend(ev.map(|ev| (ev, stamp, tries, risky)));
+                    }
                     for path in ready {
-                        let (_, tries) = pending.remove(&path).unwrap();
+                        let (since, tries) = pending.remove(&path).unwrap();
                         let Ok(meta) = std::fs::metadata(&path) else { continue };
                         if !meta.is_file() {
                             continue; // supprimé entre-temps, ou dossier
@@ -595,26 +687,27 @@ impl Monitor {
                         if stamp.is_some() && clean.get(&path) == stamp.as_ref() {
                             continue;
                         }
-                        match engine.scan_file(&path) {
+                        if engine.is_big(meta.len()) {
+                            // Un gros fichier met longtemps à arriver : on attend plus
+                            // longtemps qu'il soit complet, et on ne le lit pas deux fois à la fois.
+                            if reading.contains(&path) {
+                                pending.insert(path, (Instant::now(), tries));
+                            } else if since.elapsed() < settle * 10 {
+                                pending.insert(path, (since, tries));
+                            } else if read_at.get(&path).is_none_or(|t| t.elapsed() > REREAD) || !nguba_engine::big::holds_other_files(&path) {
+                                reading.insert(path.clone());
+                                let _ = big_tx.send((path, stamp, tries));
+                            }
+                            continue;
+                        }
+                        let ev = engine.scan_file(&path);
+                        let risky = score(&path, &ev);
+                        results.push((ev, stamp, tries, risky));
+                    }
+                    for (event, stamp, tries, risky) in results {
+                        match event {
                             ScanEvent::Scanned(r) if r.is_infected() => {
-                                let held = hold_back(&r.path, &r.detections);
-                                let (qid, qerr) = match &vault {
-                                    Some(_) if held.is_some() => (None, held.as_ref().map(|h| h.text.clone())),
-                                    Some(v) => match v.add(&r.path, &r.detections) {
-                                        Ok(e) => (Some(e.id), None),
-                                        Err(e) => (None, Some(e.to_string())),
-                                    },
-                                    None => (None, None),
-                                };
-                                on_event(MonitorEvent::Threat {
-                                    time: now_secs(),
-                                    path: r.path,
-                                    sha256: r.sha256,
-                                    detections: r.detections,
-                                    quarantine_id: qid,
-                                    quarantine_error: qerr,
-                                    held: held.map(|h| h.kind),
-                                });
+                                on_event(isolate(r, vault.as_deref()));
                             }
                             ScanEvent::Scanned(r) => {
                                 let path = r.path;
@@ -627,25 +720,23 @@ impl Monitor {
                                 }
                                 // Score de risque d'un nouvel exécutable.
                                 if let Some((alert, quar)) = risk {
-                                    if is_exe_name(&path) {
-                                        if let Some(rr) = assess_risky(&path, alert) {
-                                            if !engine.is_allowed(&rr.sha256) {
-                                                // Une bibliothèque sert souvent à un programme sain : signalée, jamais enlevée d'office.
-                                                let qid = if quar > 0 && rr.score >= quar && !is_library(&path) {
-                                                    vault.as_ref().and_then(|q| {
-                                                        let det = Detection {
-                                                            rule: "Heuristique.ScoreDeRisque".into(),
-                                                            namespace: "risk".into(),
-                                                            description: Some(format!("score {} / 100", rr.score)),
-                                                            author: None,
-                                                        };
-                                                        q.add(&path, &[det]).ok().map(|e| e.id)
-                                                    })
-                                                } else {
-                                                    None
-                                                };
-                                                on_event(risky_event(path.clone(), &rr, alert, qid));
-                                            }
+                                    if let Some(rr) = risky {
+                                        if !engine.is_allowed(&rr.sha256) {
+                                            // Une bibliothèque sert souvent à un programme sain : signalée, jamais enlevée d'office.
+                                            let qid = if quar > 0 && rr.score >= quar && !is_library(&path) {
+                                                vault.as_ref().and_then(|q| {
+                                                    let det = Detection {
+                                                        rule: "Heuristique.ScoreDeRisque".into(),
+                                                        namespace: "risk".into(),
+                                                        description: Some(format!("score {} / 100", rr.score)),
+                                                        author: None,
+                                                    };
+                                                    q.add(&path, &[det]).ok().map(|e| e.id)
+                                                })
+                                            } else {
+                                                None
+                                            };
+                                            on_event(risky_event(path.clone(), &rr, alert, qid));
                                         }
                                     }
                                 }
@@ -656,7 +747,7 @@ impl Monitor {
                                     clean.insert(path, st);
                                 }
                             }
-                            ScanEvent::Skipped { .. } => {
+                            ScanEvent::Skipped { path, .. } => {
                                 if let Some(st) = stamp {
                                     if clean.len() > 50_000 {
                                         clean.clear();
@@ -774,6 +865,46 @@ mod tests {
         let a = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-";
         let b = "ANTIVIRUS-TEST-FILE!$H+H*";
         format!("{a}{b}").into_bytes()
+    }
+
+    /// Un gros programme infecté est isolé sans bloquer la surveillance ; une
+    /// grosse archive, qui peut contenir des données, reste en place.
+    #[test]
+    fn big_files_are_read_in_real_time() {
+        let work = tempfile::tempdir().unwrap();
+        let q = Quarantine::open(work.path().join("q")).unwrap();
+        let watched = work.path().join("w");
+        fs::create_dir(&watched).unwrap();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let ev2 = events.clone();
+        let opts = MonitorOptions::new(vec![watched.clone()], Duration::from_millis(50), Some(q));
+        let mon = Monitor::start(Arc::new(Engine::new().unwrap()), opts, move |e| ev2.lock().unwrap().push(e)).unwrap();
+        let (bad, zip, small) = (watched.join("facture.com"), watched.join("tout.zip"), watched.join("petit.com"));
+        for p in [&bad, &zip] {
+            let f = fs::File::create(p).unwrap();
+            std::io::Write::write_all(&mut &f, &eicar()).unwrap();
+            f.set_len(nguba_engine::DEFAULT_MAX_FILE_SIZE + 1).unwrap();
+        }
+        fs::write(&small, eicar()).unwrap();
+        let threats = || events.lock().unwrap().iter().filter(|e| matches!(e, MonitorEvent::Threat { .. })).count();
+        for _ in 0..600 {
+            if threats() == 3 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        mon.stop();
+        let events = events.lock().unwrap();
+        let of = |p: &Path| {
+            let found = events.iter().find_map(|e| match e {
+                MonitorEvent::Threat { path, quarantine_id, held, .. } if path == p => Some((quarantine_id.is_some(), *held)),
+                _ => None,
+            });
+            found.unwrap_or_else(|| panic!("{p:?} : {events:?}"))
+        };
+        assert_eq!((of(&small), of(&bad)), ((true, None), (true, None)));
+        assert_eq!(of(&zip), (false, Some(HeldKind::Review)));
+        assert!(!bad.exists() && zip.exists());
     }
 
     /// Une bibliothèque reçoit aussi un score, mais n'est jamais enlevée d'office.

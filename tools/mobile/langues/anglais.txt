@@ -4272,3 +4272,21 @@ F Sirène déclenchée depuis Nguba
 A Siren started from Nguba
 F Analyse complète
 A Full scan
+F {1} rapidement, au début et à la fin : vidéos et autres données qui ne lancent rien.
+A {1} quickly checked, at the start and the end: videos and other data that cannot run anything.
+F gros fichier contrôlé
+A large file
+F gros fichiers contrôlés
+A large files
+F {1} en partie seulement.
+A {1} only partly read.
+F fichier très long lu
+A very long file
+F fichiers très longs lus
+A very long files
+F Rien à signaler au début ni à la fin de ce gros fichier. Le milieu n'a pas été lu.
+A Nothing to report at the start or the end of this large file. The middle was not read.
+F Rien à signaler dans la partie lue. Ce fichier est trop long pour être lu en entier.
+A Nothing to report in the part that was read. This file is too long to be read in full.
+F fichier gonflé avec {1} Mo de vide, souvent pour échapper aux antivirus
+A file inflated with {1} MB of empty data, often to slip past antivirus software

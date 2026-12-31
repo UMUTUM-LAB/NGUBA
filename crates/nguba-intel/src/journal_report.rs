@@ -160,6 +160,12 @@ fn scan_section(scans: &[&Value]) -> String {
         if number(e, "errors") > 0 {
             let _ = write!(result, ", {} fichier(s) illisible(s)", thousands(number(e, "errors")));
         }
+        if number(e, "quick_checks") > 0 {
+            let _ = write!(result, ", {} gros fichier(s) contrôlé(s) rapidement", thousands(number(e, "quick_checks")));
+        }
+        if number(e, "partial_reads") > 0 {
+            let _ = write!(result, ", {} lu(s) en partie", thousands(number(e, "partial_reads")));
+        }
         let _ = write!(
             b,
             "<tr><td class=\"small\">{}</td><td><b>{}</b><div class=\"small muted\">{}</div><div class=\"small mono\">{}</div></td><td>{}</td><td>{}</td><td class=\"small\">{}</td><td class=\"small\">{result}{}</td></tr>",
