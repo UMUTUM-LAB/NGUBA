@@ -149,10 +149,12 @@ class MotsActivity : Activity() {
         val cible = JSONObject().put("host", site).put("package", paquet).put("cert", Mots.signature(paquet))
         // Dans une page interne, un compte n'est proposé d'office que s'il est aussi prévu pour cette adresse.
         val adresse = if (pageInterne.isEmpty()) null else Noyau.liste(Noyau.motsPour(JSONObject().put("host", pageInterne).toString())).objets().map { it.getString("id") }.toSet()
-        val prevus = if (fiable) Noyau.liste(Noyau.motsPour(cible.toString())).objets().filter { adresse == null || it.getString("id") in adresse } else emptyList()
+        val (prevus, aVerifier) = (if (fiable) Noyau.liste(Noyau.motsPour(cible.toString())).objets() else emptyList()).partition { adresse == null || it.getString("id") in adresse }
         prevus.forEach { c -> compte(c) { remplir(c.getString("id")) } }
-        if (prevus.isEmpty()) texte(if (tous.isEmpty()) "Vous n'avez encore enregistré aucun compte." else "Aucun compte n'est encore lié à ${if (site.isEmpty()) "cette application" else "ce site"}.")
-        val ids = prevus.map { it.getString("id") }.toSet()
+        // Bonne application, signature reconnue, mais adresse inconnue : en tête aussi, avec une confirmation.
+        aVerifier.forEach { c -> compte(c) { verifier(c, signee = true) } }
+        if (prevus.isEmpty() && aVerifier.isEmpty()) texte(if (tous.isEmpty()) "Vous n'avez encore enregistré aucun compte." else "Aucun compte n'est encore lié à ${if (site.isEmpty()) "cette application" else "ce site"}.")
+        val ids = (prevus + aVerifier).map { it.getString("id") }.toSet()
         val autres = tous.filter { it.getString("id") !in ids }
         if (intent.id(MOT_DE_PASSE) != null) bouton("Nouveau compte, avec un mot de passe solide", fort = prevus.isEmpty() && intent.getBooleanExtra(NOUVEAU, false)) { nouveau() }
         if (autres.isEmpty()) return
@@ -162,7 +164,7 @@ class MotsActivity : Activity() {
         fun montrer() {
             liste.removeAllViews()
             val q = cherche.text.toString().trim().lowercase()
-            if (q.isEmpty() && prevus.isNotEmpty()) return
+            if (q.isEmpty() && ids.isNotEmpty()) return
             autres.filter { c -> listOf("title", "user", "site").any { q in c.getString(it).lowercase() } }.take(30).forEach { c -> compte(c, liste) { verifier(c) } }
         }
         cherche.addTextChangedListener(object : TextWatcher {
@@ -174,12 +176,12 @@ class MotsActivity : Activity() {
     }
 
     /** Compte choisi à la main : c'est là qu'un faux site se remarque. */
-    private fun verifier(c: JSONObject) {
+    private fun verifier(c: JSONObject, signee: Boolean = false) {
         val id = c.getString("id")
         val prevu = c.getString("site")
         val apps = c.getJSONArray("apps").objets()
         val ailleurs = site.isNotEmpty() && prevu.isNotEmpty()
-        val copie = apps.any { it.getString("package") == paquet }
+        val copie = !signee && apps.any { it.getString("package") == paquet }
         val message = when {
             copie -> "Attention : cette application porte le même nom que celle que vous utilisiez, mais pas la même signature. C'est peut-être une copie."
             pageInterne.isNotEmpty() -> "Cette application montre une page de « $pageInterne ». Un faux site imite souvent le vrai : comparez bien cette adresse avec celle que vous connaissez."

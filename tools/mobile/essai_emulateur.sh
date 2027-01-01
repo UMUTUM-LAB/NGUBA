@@ -471,11 +471,15 @@ if proposition $((L / 2)) $((${HAUT:-0} + 190 * D / 160)) $((${HAUT:-0} + 220 * 
   toucher "Banque&#10;eric" || true
   sleep 2; toucher "Remplir" || true
   sleep 4
-  note "Page Web remplie : $(adb logcat -d -s leurre | grep 'page ' | tail -1 | grep -o 'page .*')"
+  PAGE=$(adb logcat -d -s leurre | grep 'page ' | tail -1 | grep -o 'page .*' || true)
+  note "Page Web remplie : $PAGE"
+  [ "$PAGE" = "page eric/Essai-Rempli-9" ] || { ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : page interne non remplie après confirmation"; }
 else note "Page Web : proposition non ouverte par l'essai"; fi
 # Écran éteint pendant le choix : les mots de passe se referment, et l'écran les redemande au lieu de s'arrêter.
-adb shell am start -W -n com.exemple.leurre/.Connexion; sleep 3
-CHAMP=$(milieu 'content-desc="champ-mot"')
+# Écran repris de zéro : sinon Android remet devant la page Web d'avant.
+adb shell am start -W -f 0x10008000 -n com.exemple.leurre/.Connexion; sleep 3
+CHAMP=$(milieu 'content-desc="champ-mot"' || true)
+[ -n "$CHAMP" ] || rate "ÉCHEC : écran de connexion du leurre introuvable"
 # shellcheck disable=SC2086
 if proposition $CHAMP 7d-veille; then
   [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
