@@ -33,7 +33,7 @@ class Remplissage : AutofillService() {
         val vue = presentation(this)
         val ids = listOfNotNull(f.identifiant?.id, f.motDePasse?.id)
         val i = Intent(this, MotsActivity::class.java).putExtra(MotsActivity.MODE, MotsActivity.REMPLIR)
-            .putExtra(MotsActivity.HOTE, f.hote).putExtra(MotsActivity.PAQUET, f.paquet).putExtra(MotsActivity.NOUVEAU, f.nouveau)
+            .putExtra(MotsActivity.HOTE, f.hote).putExtra(MotsActivity.CLAIR, f.clair).putExtra(MotsActivity.PAQUET, f.paquet).putExtra(MotsActivity.NOUVEAU, f.nouveau)
             .putExtra(MotsActivity.IDENTIFIANT, f.identifiant?.id).putExtra(MotsActivity.MOT_DE_PASSE, f.motDePasse?.id)
         @Suppress("DEPRECATION")
         val d = Dataset.Builder(vue).apply { ids.forEach { setValue(it, null, vue) } }.setAuthentication(geste(this, i).intentSender).build()
@@ -83,8 +83,8 @@ class Remplissage : AutofillService() {
 }
 
 /** Champs de connexion trouvés dans l'écran d'une autre application. */
-class Formulaire private constructor(val paquet: String, val identifiant: Champ?, val motDePasse: Champ?, val hote: String, val nouveau: Boolean) {
-    class Champ(val id: AutofillId, val genre: Genre, val hote: String, val actif: Boolean, val valeur: String)
+class Formulaire private constructor(val paquet: String, val identifiant: Champ?, val motDePasse: Champ?, val hote: String, val nouveau: Boolean, val clair: Boolean) {
+    class Champ(val id: AutofillId, val genre: Genre, val hote: String, val actif: Boolean, val valeur: String, val clair: Boolean)
     enum class Genre { IDENTIFIANT, MOT_DE_PASSE, NOUVEAU, TEXTE }
 
     val vide get() = identifiant == null && motDePasse == null
@@ -97,7 +97,7 @@ class Formulaire private constructor(val paquet: String, val identifiant: Champ?
         fun lire(ecrans: List<AssistStructure>): Formulaire {
             val paquet = ecrans.last().activityComponent.packageName
             val l = mutableListOf<Champ>()
-            for (s in ecrans.filter { it.activityComponent.packageName == paquet }) for (w in 0 until s.windowNodeCount) parcourir(s.getWindowNodeAt(w).rootViewNode, "", l)
+            for (s in ecrans.filter { it.activityComponent.packageName == paquet }) for (w in 0 until s.windowNodeCount) parcourir(s.getWindowNodeAt(w).rootViewNode, "", false, l)
             // Un cadre d'un autre site, glissé dans la page, ne se mélange pas au reste.
             val mots = l.filter { it.genre == Genre.MOT_DE_PASSE || it.genre == Genre.NOUVEAU }
             val repere = l.lastOrNull { it.actif } ?: mots.lastOrNull() ?: l.lastOrNull()
@@ -107,16 +107,18 @@ class Formulaire private constructor(val paquet: String, val identifiant: Champ?
             val sur = ici.lastOrNull { it.genre == Genre.IDENTIFIANT }
             // Sans indice, c'est le champ de texte juste avant le mot de passe.
             val identifiant = sur ?: mot?.let { m -> ici.takeWhile { it !== m }.lastOrNull { it.genre == Genre.TEXTE } }
-            return Formulaire(paquet, identifiant, mot, hote, mot?.genre == Genre.NOUVEAU)
+            return Formulaire(paquet, identifiant, mot, hote, mot?.genre == Genre.NOUVEAU, ici.any { it.clair })
         }
 
-        private fun parcourir(n: AssistStructure.ViewNode, dessus: String, l: MutableList<Champ>) {
+        private fun parcourir(n: AssistStructure.ViewNode, dessus: String, clairDessus: Boolean, l: MutableList<Champ>) {
             val hote = n.webDomain?.takeIf { it.isNotEmpty() } ?: dessus
+            // « http » : la page voyage sans chiffrement. Android ne le dit que depuis la version 9.
+            val clair = (if (Build.VERSION.SDK_INT >= 28) n.webScheme?.let { it.equals("http", true) } else null) ?: clairDessus
             val id = n.autofillId
             if (id != null && n.visibility == View.VISIBLE && n.autofillType == View.AUTOFILL_TYPE_TEXT) genre(n)?.let { g ->
-                l.add(Champ(id, g, hote, n.isFocused, n.autofillValue?.takeIf { it.isText }?.textValue?.toString() ?: ""))
+                l.add(Champ(id, g, hote, n.isFocused, n.autofillValue?.takeIf { it.isText }?.textValue?.toString() ?: "", clair))
             }
-            for (i in 0 until n.childCount) parcourir(n.getChildAt(i), hote, l)
+            for (i in 0 until n.childCount) parcourir(n.getChildAt(i), hote, clair, l)
         }
 
         private fun genre(n: AssistStructure.ViewNode): Genre? {

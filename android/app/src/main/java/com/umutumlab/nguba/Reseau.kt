@@ -27,6 +27,8 @@ object Reseau {
     /** Serveurs gardés par application, et durée de conservation. */
     private const val SERVEURS_MAX = 200
     private const val GARDE_JOURS = 7
+    /** Serveurs différents signalés pour une même application en six heures. */
+    private const val ALERTES_MAX = 8
 
     private val ctx: Context get() = NgubaApp.instance
     private val cm: ConnectivityManager get() = ctx.getSystemService(ConnectivityManager::class.java)
@@ -89,9 +91,10 @@ object Reseau {
             s.bloque = motif.isNotEmpty()
             s.pub = q.getBoolean("ad")
             s.famille = famille
-            if (l.size > SERVEURS_MAX) l.entries.filter { it.value.famille == null }.minByOrNull { it.value.date }?.let { l.remove(it.key) }
+            // Une application qui invente des noms sans fin sous un serveur connu ne doit pas remplir la mémoire.
+            if (l.size > SERVEURS_MAX) l.entries.filter { it.key != nom }.let { x -> x.filter { it.value.famille == null }.ifEmpty { x } }.minByOrNull { it.value.date }?.let { l.remove(it.key) }
             modifie = true
-            if (famille != null || maintenant - ecritLe > 60_000) enregistrer()
+            if (maintenant - ecritLe > if (famille != null) 5_000 else 60_000) enregistrer()
         }
         if (famille != null && !q.optBoolean("autorise")) signaler(paquet, nom, motif.isNotEmpty(), famille)
     }
@@ -133,6 +136,9 @@ object Reseau {
         synchronized(prevenus) {
             val cle = "$paquet $serveur"
             if (maintenant - (prevenus[cle] ?: 0) < 6 * HEURE) return
+            // Ni l'alerter sans fin : au-delà, les contacts sont bloqués et comptés, sans nouvelle notification.
+            prevenus.values.removeAll { maintenant - it >= 6 * HEURE }
+            if (prevenus.keys.count { it.startsWith("$paquet ") } >= ALERTES_MAX) return
             prevenus[cle] = maintenant
         }
         val faits = JSONObject().put("app", paquet?.let(Comportements::acteur) ?: JSONObject.NULL)

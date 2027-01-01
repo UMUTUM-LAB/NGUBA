@@ -328,7 +328,7 @@ object Analyse {
      * Rapport avant installation. L'APK est d'abord copiée : c'est cette copie, et pas un fichier
      * modifié entre-temps, que le bouton « Installer » remettra à Android.
      */
-    @Synchronized fun rapportApk(source: java.io.InputStream): JSONObject {
+    fun rapportApk(source: java.io.InputStream): JSONObject = synchronized(rapportEnCours) {
         val copie = ModuleJoint.verifiee(ctx)
         source.use { e -> copie.outputStream().use { e.copyTo(it) } }
         NgubaApp.noyau()
@@ -340,8 +340,11 @@ object Analyse {
             r.put("installee", JSONObject().put("version", p.versionName ?: "").put("nom", nom(p))
                 .put("autreSignature", signataires != null && signataires.length() > 0 && (0 until signataires.length()).none { signataires.getString(it) in nouveaux }))
         }
-        return r
+        r
     }
+
+    /** Un verrou à part : sans lui, toucher « Analyser » ou « Urgence » pendant ce rapport figerait l'écran. */
+    private val rapportEnCours = Any()
 
     fun isoler(chemin: String, motif: String): JSONObject {
         val r = Noyau.objet(Noyau.quarantaineAjouter(chemin, motif))

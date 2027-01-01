@@ -23,6 +23,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -39,6 +40,8 @@ class MainActivity : Activity() {
     private lateinit var cadre: FrameLayout
     private val appels = Executors.newFixedThreadPool(3)
     private var prete = false
+    /** L'affichage a été arrêté par Android : l'écran se refait. */
+    private var eteinte = false
     private var zoom = 100
     /** Taille du texte à l'écran, en %. */
     @Volatile private var echelle = 100
@@ -65,6 +68,15 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             // L'interface ne navigue jamais ailleurs que dans l'application.
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
+
+            // Téléphone à court de mémoire : Android arrête l'affichage. Sans cette réponse, il arrêterait aussi la surveillance.
+            override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
+                eteinte = true
+                cadre.removeView(v)
+                v.destroy()
+                if (!isFinishing && !isDestroyed) recreate()
+                return true
+            }
         }
         web.addJavascriptInterface(Pont(), "Pont")
         cadre = FrameLayout(this)
@@ -153,6 +165,8 @@ class MainActivity : Activity() {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             if (i.getBooleanExtra("essai_analyse", false)) Analyse.lancer(true)
             if (i.getBooleanExtra("essai_reseau", false)) activerReseau()
+            // Fait tomber l'affichage, comme un téléphone à court de mémoire.
+            if (i.getBooleanExtra("essai_affichage", false)) web.loadUrl("chrome://crash")
             if (i.getBooleanExtra("essai_urgence", false)) demanderVpn("refus") { Urgence.commencer(this) }
             if (i.getBooleanExtra("essai_urgence_fin", false)) Urgence.finir(this)
             if (i.getBooleanExtra("essai_maximale", false)) demanderVpn("refus") { Maximale.activer(this) }
@@ -313,13 +327,13 @@ class MainActivity : Activity() {
         }
         if (code == RAPPORT && resultat == RESULT_OK) data?.data?.let { u ->
             appels.execute {
-                val r = runCatching { (contentResolver.openOutputStream(u) ?: error("fichier non accessible")).use { Rapport().ecrire(it) } }
+                val r = runCatching { ecrireDans(u).use { Rapport().ecrire(it) } }
                 envoyer("bulle", r.fold({ "Rapport enregistré" }, { "Rapport non enregistré : ${it.message}" }))
             }
         }
         if (code == TEXTE && resultat == RESULT_OK) data?.data?.let { u ->
             appels.execute {
-                val r = runCatching { (contentResolver.openOutputStream(u) ?: error("fichier non accessible")).use { it.write(aEnregistrer.toByteArray()) } }
+                val r = runCatching { ecrireDans(u).use { it.write(aEnregistrer.toByteArray()) } }
                 envoyer("bulle", r.fold({ "Rapport enregistré" }, { "Rapport non enregistré : ${it.message}" }))
             }
         }
@@ -413,9 +427,12 @@ class MainActivity : Activity() {
         runCatching { startActivityForResult(i, ARCHIVER) }.onFailure { choix = false; envoyer("bulle", "Aucun gestionnaire de fichiers") }
     }
 
+    /** Vide d'abord le fichier : depuis Android 10, la fin d'un ancien fichier plus long resterait après le nouveau. */
+    private fun ecrireDans(u: Uri) = runCatching { contentResolver.openOutputStream(u, "wt") }.getOrNull() ?: contentResolver.openOutputStream(u) ?: error("fichier non accessible")
+
     /** Écrit l'archive à l'endroit choisi, puis la relit quand c'est possible. */
     private fun archiver(u: Uri): String {
-        val n = (contentResolver.openOutputStream(u) ?: error("fichier non accessible")).use { Sauvegarde.ecrire(it) }
+        val n = ecrireDans(u).use { Sauvegarde.ecrire(it) }
         val relus = runCatching { contentResolver.openInputStream(u)?.let(Sauvegarde::compter) }.getOrNull()
         if (relus != null && relus != n) error("la relecture ne trouve que $relus fichiers sur $n, recommencez")
         Memoire.derniereSauvegarde = System.currentTimeMillis()
@@ -457,7 +474,7 @@ class MainActivity : Activity() {
     }
 
     private fun js(fonction: String, vararg args: String) {
-        if (!isDestroyed) web.evaluateJavascript("$fonction(${args.joinToString(",") { JSONObject.quote(it) }})", null)
+        if (!isDestroyed && !eteinte) web.evaluateJavascript("$fonction(${args.joinToString(",") { JSONObject.quote(it) }})", null)
     }
 
     private fun couleurs() {
@@ -488,6 +505,9 @@ class MainActivity : Activity() {
             appels.execute {
                 val r = try {
                     JSONObject().put("ok", executer(nom, JSONObject(args)) ?: JSONObject.NULL)
+                } catch (e: OutOfMemoryError) {
+                    // Un très grand document sur un petit téléphone : le dire, plutôt que s'arrêter.
+                    JSONObject().put("erreur", "Le téléphone n'a pas assez de mémoire pour cela")
                 } catch (e: Exception) {
                     JSONObject().put("erreur", e.message ?: e.javaClass.simpleName)
                 }

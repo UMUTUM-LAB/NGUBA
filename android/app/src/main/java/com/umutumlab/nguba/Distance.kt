@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import org.json.JSONObject
 
 /**
@@ -27,6 +28,7 @@ object Distance {
     private val h = Handler(Looper.getMainLooper())
     private val reponses = ArrayDeque<Long>()
     private var lien: ServiceConnection? = null
+    private var veille: PowerManager.WakeLock? = null
     private val delier = Runnable { fini() }
 
     fun installe() = Analyse.nous(MODULE)
@@ -81,6 +83,8 @@ object Distance {
             override fun onServiceDisconnected(n: ComponentName) {}
         }
         lien = c
+        // Le téléphone ne se rendort pas avant la réponse.
+        veille = ctx.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nguba:position").apply { setReferenceCounted(false); acquire(95_000) }
         // Relié à Nguba, le module garde le droit de chercher la position écran éteint.
         val i = Intent().setClassName(MODULE, "$MODULE.PositionService").putExtra("de", de).putExtra("langue", Langue.active)
         if (!runCatching { ctx.bindService(i, c, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT) }.getOrDefault(false)) {
@@ -95,6 +99,8 @@ object Distance {
         h.removeCallbacks(delier)
         lien?.let { runCatching { ctx.unbindService(it) } }
         lien = null
+        veille?.let { if (it.isHeld) it.release() }
+        veille = null
         if (envoyee != null) Memoire.journal(if (envoyee) "attention" else "danger", if (envoyee) "Position envoyée par SMS" else "Position non envoyée", detail)
     }
 }

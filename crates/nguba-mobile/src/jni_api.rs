@@ -11,7 +11,7 @@ use jni::JNIEnv;
 use serde::Serialize;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 static CORE: OnceLock<Core> = OnceLock::new();
 /// Coffre ouvert ; `None` : fermé, sa clé n'est plus en mémoire.
@@ -231,8 +231,13 @@ export!(Java_com_umutumlab_nguba_Noyau_qrVerifier(env, content: JString<'l>) {
     Ok(core()?.check_qr(&t))
 });
 
+/// Une panique pendant une opération ne doit ni bloquer la suite, ni laisser la clé en mémoire à la fermeture.
+fn open_state<T>(m: &'static Mutex<Option<T>>) -> MutexGuard<'static, Option<T>> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn vault<T>(f: impl FnOnce(&Vault) -> std::io::Result<T>) -> Res<T> {
-    f(VAULT.lock().map_err(err)?.as_ref().ok_or("Le coffre est fermé")?).map_err(err)
+    f(open_state(&VAULT).as_ref().ok_or("Le coffre est fermé")?).map_err(err)
 }
 
 export!(Java_com_umutumlab_nguba_Noyau_coffreExiste(env, dir: JString<'l>) {
@@ -242,12 +247,12 @@ export!(Java_com_umutumlab_nguba_Noyau_coffreExiste(env, dir: JString<'l>) {
 export!(Java_com_umutumlab_nguba_Noyau_coffreOuvrir(env, dir: JString<'l>, password: JString<'l>, create: jboolean) {
     let (d, p) = (text(env, &dir)?, zeroize::Zeroizing::new(text(env, &password)?));
     let v = if create != 0 { Vault::create(Path::new(&d), &p) } else { Vault::open(Path::new(&d), &p) }.map_err(err)?;
-    *VAULT.lock().map_err(err)? = Some(v);
+    *open_state(&VAULT) = Some(v);
     Ok(true)
 });
 
 export!(Java_com_umutumlab_nguba_Noyau_coffreFermer(_env) {
-    *VAULT.lock().map_err(err)? = None;
+    *open_state(&VAULT) = None;
     Ok(true)
 });
 
@@ -269,7 +274,7 @@ export!(Java_com_umutumlab_nguba_Noyau_coffreSupprimer(env, id: JString<'l>) {
 });
 
 fn book<T>(f: impl FnOnce(&mut Book) -> std::io::Result<T>) -> Res<T> {
-    f(BOOK.lock().map_err(err)?.as_mut().ok_or("Les mots de passe sont fermés")?).map_err(err)
+    f(open_state(&BOOK).as_mut().ok_or("Les mots de passe sont fermés")?).map_err(err)
 }
 
 /// Texte secret : effacé de la mémoire après usage.
@@ -284,20 +289,20 @@ export!(Java_com_umutumlab_nguba_Noyau_motsExiste(env, path: JString<'l>) {
 export!(Java_com_umutumlab_nguba_Noyau_motsOuvrir(env, path: JString<'l>, password: JString<'l>, create: jboolean) {
     let (f, p) = (text(env, &path)?, hidden(env, &password)?);
     let b = if create != 0 { Book::create(Path::new(&f), &p) } else { Book::open(Path::new(&f), &p) }.map_err(err)?;
-    *BOOK.lock().map_err(err)? = Some(b);
+    *open_state(&BOOK) = Some(b);
     Ok(true)
 });
 
 export!(Java_com_umutumlab_nguba_Noyau_motsOuvrirCle(env, path: JString<'l>, key: JString<'l>) {
     let (f, k) = (text(env, &path)?, hidden(env, &key)?);
-    *BOOK.lock().map_err(err)? = Some(Book::open_key(Path::new(&f), &k).map_err(err)?);
+    *open_state(&BOOK) = Some(Book::open_key(Path::new(&f), &k).map_err(err)?);
     Ok(true)
 });
 
 export!(Java_com_umutumlab_nguba_Noyau_motsCle(_env) { book(|b| Ok(b.key().to_string())) });
 
 export!(Java_com_umutumlab_nguba_Noyau_motsFermer(_env) {
-    *BOOK.lock().map_err(err)? = None;
+    *open_state(&BOOK) = None;
     Ok(true)
 });
 

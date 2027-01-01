@@ -38,6 +38,8 @@ class MotsActivity : Activity() {
 
     /** Adresse de la page, seulement si elle vient d'un navigateur. Une application, elle, est reconnue à sa signature. */
     private val site get() = if (Navigateurs.connu(paquet)) hote else ""
+    /** Page montrée par une application qui n'est pas un navigateur connu : elle peut mener n'importe où, et son adresse n'est pas sûre. */
+    private val pageInterne get() = if (site.isEmpty()) hote else ""
     private val lieu get() = site.ifEmpty { Mots.nomDe(paquet) }
 
     override fun onCreate(etat: Bundle?) {
@@ -63,6 +65,9 @@ class MotsActivity : Activity() {
     override fun onStart() {
         super.onStart()
         Mots.ecran(true)
+        // Écran éteint entre-temps : tout s'est refermé, et la liste affichée ne répondrait plus.
+        if (!montre || Mots.ouvert) return
+        if (intent.getStringExtra(MODE) == ENREGISTRER && Remplissage.attente == null) finish() else { montre = false; verrou() }
     }
 
     override fun onStop() {
@@ -110,7 +115,18 @@ class MotsActivity : Activity() {
         }
     }
 
-    private fun suite() = if (intent.getStringExtra(MODE) == ENREGISTRER) enregistrer() else choisir()
+    /** La liste des comptes est à l'écran. */
+    private var montre = false
+
+    private fun suite() {
+        montre = true
+        essayer { if (intent.getStringExtra(MODE) == ENREGISTRER) enregistrer() else choisir() }
+    }
+
+    /** Les mots de passe peuvent se refermer à tout instant : le dire, sans que l'écran s'arrête. */
+    private fun essayer(action: () -> Unit) {
+        runCatching(action).onFailure { dire(it.message ?: "Opération impossible") }
+    }
 
     /* ---------- remplir ---------- */
 
@@ -125,11 +141,15 @@ class MotsActivity : Activity() {
         }
         val fiable = site.isEmpty() || Navigateurs.fiable(paquet)
         if (!fiable) avis("Nguba ne peut pas vérifier ce navigateur, installé hors d'un magasin reconnu. Regardez bien l'adresse avant de remplir.")
+        if (intent.getBooleanExtra(CLAIR, false)) avis("Cette page n'est pas chiffrée : sur un Wi-Fi partagé, quelqu'un peut lire ou modifier ce que vous y écrivez.")
+        if (pageInterne.isNotEmpty()) avis("Cette application montre une page de « $pageInterne ». Un lien reçu peut mener à un faux site : regardez bien cette adresse avant de remplir.")
         val niveau = Memoire.rapport(paquet)?.optJSONObject("rapport")?.optString("level").orEmpty()
         if (niveau in setOf("suspect", "malveillant") && paquet !in Memoire.confiance) avis("Nguba juge cette application ${Analyse.mot(niveau)}. N'y écrivez aucun mot de passe avant de l'avoir vérifiée.")
         val tous = Noyau.liste(Noyau.motsListe()).objets()
         val cible = JSONObject().put("host", site).put("package", paquet).put("cert", Mots.signature(paquet))
-        val prevus = if (fiable) Noyau.liste(Noyau.motsPour(cible.toString())).objets() else emptyList()
+        // Dans une page interne, un compte n'est proposé d'office que s'il est aussi prévu pour cette adresse.
+        val adresse = if (pageInterne.isEmpty()) null else Noyau.liste(Noyau.motsPour(JSONObject().put("host", pageInterne).toString())).objets().map { it.getString("id") }.toSet()
+        val prevus = if (fiable) Noyau.liste(Noyau.motsPour(cible.toString())).objets().filter { adresse == null || it.getString("id") in adresse } else emptyList()
         prevus.forEach { c -> compte(c) { remplir(c.getString("id")) } }
         if (prevus.isEmpty()) texte(if (tous.isEmpty()) "Vous n'avez encore enregistré aucun compte." else "Aucun compte n'est encore lié à ${if (site.isEmpty()) "cette application" else "ce site"}.")
         val ids = prevus.map { it.getString("id") }.toSet()
@@ -162,15 +182,16 @@ class MotsActivity : Activity() {
         val copie = apps.any { it.getString("package") == paquet }
         val message = when {
             copie -> "Attention : cette application porte le même nom que celle que vous utilisiez, mais pas la même signature. C'est peut-être une copie."
+            pageInterne.isNotEmpty() -> "Cette application montre une page de « $pageInterne ». Un faux site imite souvent le vrai : comparez bien cette adresse avec celle que vous connaissez."
             ailleurs -> "Ce compte est prévu pour $prevu. Vous êtes sur $site. Un faux site imite souvent le vrai : comparez bien les deux adresses."
             else -> "Ce compte n'a jamais servi ici ($lieu). Nguba le retiendra pour la prochaine fois."
         }
-        AlertDialog.Builder(this).setTitle(if (copie || ailleurs) Langue.dire("Est-ce le bon endroit ?") else c.getString("title")).setMessage(Langue.dire(message))
+        AlertDialog.Builder(this).setTitle(if (copie || ailleurs || pageInterne.isNotEmpty()) Langue.dire("Est-ce le bon endroit ?") else c.getString("title")).setMessage(Langue.dire(message))
             .setNegativeButton(Langue.dire("Annuler"), null)
             .setPositiveButton(Langue.dire(if (copie || ailleurs) "Remplir quand même" else "Remplir")) { _, _ ->
                 if (copie || ailleurs) return@setPositiveButton remplir(id)
                 travail({
-                    if (site.isEmpty()) Mots.lier(id, paquet) else Mots.ecrire(Mots.lire(id).put("site", site))
+                    if (site.isEmpty()) { if (!Navigateurs.connu(paquet)) Mots.lier(id, paquet) } else Mots.ecrire(Mots.lire(id).put("site", site))
                 }) { erreur -> if (erreur == null) remplir(id) else dire(erreur) }
             }.show()
     }
@@ -197,7 +218,7 @@ class MotsActivity : Activity() {
         travail({ id = Mots.ecrire(e) }) { erreur -> if (erreur == null) fin(id) else dire(erreur) }
     }
 
-    private fun remplir(id: String) {
+    private fun remplir(id: String) = essayer {
         val e = Mots.lire(id)
         val vue = Remplissage.presentation(this)
         @Suppress("DEPRECATION")
@@ -305,6 +326,7 @@ class MotsActivity : Activity() {
         const val REMPLIR = "remplir"
         const val ENREGISTRER = "enregistrer"
         const val HOTE = "hote"
+        const val CLAIR = "clair"
         const val PAQUET = "paquet"
         const val NOUVEAU = "nouveau"
         const val IDENTIFIANT = "identifiant"

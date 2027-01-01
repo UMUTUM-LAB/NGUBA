@@ -24,7 +24,8 @@
         android:label="Nguba SMS"
         android:theme="@style/Nguba">
 
-        <activity android:name=".SmsActivity" android:exported="true">
+        <!-- Aucune autre application ne peut glisser son écran dans la même pile que celui-ci. -->
+        <activity android:name=".SmsActivity" android:exported="true" android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -154,10 +154,11 @@ object Coffre {
     @Synchronized fun sortir(id: String, nom: String): String {
         if (!Analyse.accesFichiers()) throw IOException("Autorisez d'abord l'accès aux fichiers dans Réglages")
         val propre = nom.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trimStart('.').ifEmpty { "document" }
-        val base = propre.substringBeforeLast('.')
-        val fin = propre.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        val fin = propre.substringAfterLast('.', "").take(20).let { if (it.isEmpty()) "" else ".$it" }
+        // Android refuse un nom de plus de 255 octets.
+        val base = propre.substringBeforeLast('.').let { if (propre.toByteArray().size > 220) it.take(50) else it }
         val d = Analyse.dossierTelechargements().apply { mkdirs() }
-        val cible = generateSequence(0) { it + 1 }.map { File(d, if (it == 0) propre else "$base ($it)$fin") }.first { !it.exists() }
+        val cible = generateSequence(0) { it + 1 }.map { File(d, if (it == 0) "$base$fin" else "$base ($it)$fin") }.first { !it.exists() }
         Noyau.lire(Noyau.coffreExtraire(id, cible.path))
         return "Copie dans Téléchargements : ${cible.name}"
     }
@@ -180,23 +181,26 @@ object Coffre {
 
     @Synchronized fun reprendre() {
         if (dossiers().isNotEmpty()) throw IOException("Un coffre existe déjà")
-        places().filter { existe(sauvegarde(it)) }.forEach { copier(sauvegarde(it), it) }
+        places().filter { existe(sauvegarde(it)) }.forEach { copier(sauvegarde(it), it, remplacer = false) }
     }
 
     /** Coffre venu d'une archive : complète le même coffre, ou prend une place libre. */
     @Synchronized fun integrer(venu: File): Int {
         if (!existe(venu)) return 0
         val cible = dossiers().firstOrNull { memeCoffre(venu, it) } ?: places().firstOrNull { !existe(it) } ?: throw IOException("Cinq coffres au plus : libérez une place d'abord")
-        return copier(venu, cible)
+        return copier(venu, cible, remplacer = false)
     }
 
-    /** Ajoute ce qui manque, sans jamais rien effacer. */
-    private fun copier(de: File, vers: File): Int {
+    /**
+     * Ajoute ce qui manque, sans jamais rien effacer. [remplacer] : refait une copie incomplète ; jamais vers le coffre
+     * lui-même, où un fichier coupé venu d'une sauvegarde prendrait la place du bon.
+     */
+    private fun copier(de: File, vers: File, remplacer: Boolean = true): Int {
         if (!vers.isDirectory && !vers.mkdirs()) throw IOException("dossier impossible à créer")
         var n = 0
         for (f in de.listFiles() ?: throw IOException("dossier illisible")) {
             val c = File(vers, f.name)
-            if (f.extension != "nguba" && f.name != CLE || c.length() == f.length()) continue
+            if (f.extension != "nguba" && f.name != CLE || c.length() == f.length() || !remplacer && c.exists()) continue
             val t = File(vers, f.name + ".tmp")
             f.copyTo(t, overwrite = true)
             if (!t.renameTo(c)) throw IOException("copie impossible")

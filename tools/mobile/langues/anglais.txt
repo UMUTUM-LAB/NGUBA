@@ -4292,3 +4292,13 @@ F fichier gonflé avec {1} Mo de vide, souvent pour échapper aux antivirus
 A file inflated with {1} MB of empty data, often to slip past antivirus software
 F Pas assez de place sur le téléphone pour reprendre cette sauvegarde
 A Not enough space on the phone to restore this backup
+F Le téléphone n'a pas assez de mémoire pour cela
+A The phone does not have enough memory for this
+F Cette page n'est pas chiffrée : sur un Wi-Fi partagé, quelqu'un peut lire ou modifier ce que vous y écrivez.
+A This page is not encrypted: on a shared Wi-Fi, someone can read or change what you type there.
+F Cette application montre une page de « {1} ». Un lien reçu peut mener à un faux site : regardez bien cette adresse avant de remplir.
+A This app is showing a page from "{1}". A link you received can lead to a fake site: check this address carefully before filling in.
+F Cette application montre une page de « {1} ». Un faux site imite souvent le vrai : comparez bien cette adresse avec celle que vous connaissez.
+A This app is showing a page from "{1}". A fake site often imitates the real one: compare this address carefully with the one you know.
+F Un coffre n'a pas été repris : {1}
+A One vault was not restored: {1}

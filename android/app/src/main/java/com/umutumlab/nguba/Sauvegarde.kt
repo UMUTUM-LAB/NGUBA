@@ -80,8 +80,12 @@ Pour les reprendre : dans Nguba, « Sauvegarde », « Reprendre une sauvegarde �
             if (dossiers.isEmpty()) throw IOException("Ce fichier n'est pas une sauvegarde de Nguba")
             val dit = mutableListOf<String>()
             val coffres = dossiers.filter { it.name.startsWith("coffre") }
-            val n = coffres.sumOf(Coffre::integrer)
-            if (coffres.isNotEmpty()) dit += if (n == 0) "Coffre : tout était déjà là" else "Coffre : $n fichier(s) repris"
+            // Un coffre qui ne peut pas être repris n'empêche pas de reprendre les autres, ni les mots de passe.
+            val essais = coffres.map { c -> runCatching { Coffre.integrer(c) } }
+            val n = essais.sumOf { it.getOrDefault(0) }
+            val echec = essais.firstNotNullOfOrNull { it.exceptionOrNull() }
+            if (coffres.isNotEmpty() && (echec == null || n > 0)) dit += if (n == 0) "Coffre : tout était déjà là" else "Coffre : $n fichier(s) repris"
+            if (echec != null) dit += "Un coffre n'a pas été repris : ${echec.message ?: "fichier illisible"}"
             dossiers.firstOrNull { it.name == "mots" }?.let { dit += mots(File(it, Mots.fichier.name)) }
             Memoire.journal("ok", "Sauvegarde reprise", dit.joinToString(". "))
             return dit.joinToString(". ")
