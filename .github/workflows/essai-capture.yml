@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [debug, release]
+        mode: [tout, sans-advapi, sans-delai]
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
@@ -19,9 +19,14 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          if ("${{ matrix.mode }}" -eq "release") { cargo build --release -p nguba-cli } else { cargo build -p nguba-cli }
+          $env:CARGO_PROFILE_RELEASE_STRIP = "none"; $env:CARGO_PROFILE_RELEASE_DEBUG = "line-tables-only"
+          $c = Get-Content .cargo\config.toml -Raw
+          if ("${{ matrix.mode }}" -eq "sans-advapi") { $c = $c -replace '(?m)^.*DELAYLOAD:advapi32.*\r?\n', '' }
+          if ("${{ matrix.mode }}" -eq "sans-delai") { $c = $c -replace '(?m)^ .*DELAYLOAD:.*\r?\n', '' }
+          Set-Content .cargo\config.toml $c -NoNewline; (Select-String DELAYLOAD .cargo\config.toml).Count
+          cargo build --release --workspace
           if ($LASTEXITCODE) { throw "construction" }
-          $cli = "$PWD\target\${{ matrix.mode }}\nguba.exe"
+          $cli = "$PWD\target\release\nguba.exe"
           $env:LOCALAPPDATA = "$env:RUNNER_TEMP\netdata"
           & $cli net scope add 127.0.0.1 --label "CI"; & $cli net scope add-local
           $scope = "$env:LOCALAPPDATA\Nguba\net-scope.json"; $audit = "$env:LOCALAPPDATA\Nguba\net-audit.jsonl"; $out = "$env:RUNNER_TEMP\captures"
@@ -38,4 +43,7 @@ jobs:
           $r = & $cli net capture --seconds 5 --json --scope-file $scope --audit-file $audit --out-dir $out --live-file $live 2>&1
           Write-Host "DIRECT code=$LASTEXITCODE apercu=$(Test-Path $live)"; Lire $r
           Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error", "Windows Error Reporting" } -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Message }
+          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+          Write-Host "cdb : $(Test-Path $cdb)"
+          if ((Test-Path $cdb) -and -not (Test-Path $live)) { & $cdb -g -G -c ".ecxr;kn 40;q" $cli net capture --seconds 5 --json --scope-file $scope --audit-file $audit --out-dir $out --live-file $live | Select-Object -Last 90 | ForEach-Object { Write-Host "$_" } }
           exit 0
