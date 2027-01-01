@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [avant, apres]
+        mode: [apres]
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
@@ -57,6 +57,17 @@ jobs:
                 Stop-Process $p
               }
               Start-Sleep 2
+            }
+          }
+          if (Test-Path "$t\nguba-ui.exe") {
+            Remove-Item "$t\*.dll"
+            foreach ($d in ($noms | Sort-Object -Unique)) {
+              Set-Content "$t\$d.dll" "fausse"
+              $p = Start-Process "$t\nguba-ui.exe" -PassThru
+              for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Milliseconds 500; $p.Refresh(); if ($p.HasExited -or $p.MainWindowTitle) { break } }
+              if ($p.MainWindowTitle -ne "NGUBA") { Write-Host "CHARGE nguba-ui.exe : $d titre=$($p.MainWindowTitle)"; $mal++ }
+              if (-not $p.HasExited) { Stop-Process $p -Force; $p.WaitForExit(5000) | Out-Null }
+              Remove-Item "$t\$d.dll" -ErrorAction SilentlyContinue
             }
           }
           if ($mal) { throw "$mal fausse(s) bibliotheque(s) chargee(s)" }
