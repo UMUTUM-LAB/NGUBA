@@ -808,8 +808,6 @@ jobs:
           # Aperçu en direct pendant la capture (session ETW du fournisseur PktMon).
           if (-not (Test-Path $live)) {
             Start-Sleep 3; Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error" } -MaxEvents 2 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Message }
-            $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
-            if (Test-Path $cdb) { & $cdb -g -G -c ".ecxr;kn 40;lm;q" $cli net capture --seconds 5 --json --scope-file $scope --audit-file $audit --out-dir $out --live-file $live | Select-Object -Last 120 | ForEach-Object { Write-Host "$_".Substring(0, [Math]::Min(200, "$_".Length)) } }
             Write-Host "Tâche : $($job.State) $($job.ChildJobs[0].JobStateInfo.Reason)"; Receive-Job $job -Wait | Select-Object -Last 5 | ForEach-Object { Write-Host ("$_".Substring(0, [Math]::Min(600, "$_".Length))) }; throw "aucun instantané en direct pendant la capture" }
           $mid = Get-Content $live -Raw | ConvertFrom-Json
           Write-Host "En direct à $($mid.elapsed) s : live=$($mid.live), $($mid.packets) paquets, $($mid.recent.Count) récents"
