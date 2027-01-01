@@ -21,7 +21,7 @@ const DRIVE_POLL: Duration = Duration::from_secs(3);
 /// Fréquence de relecture de la configuration et de l'échéance planifiée.
 const SCHEDULE_POLL: Duration = Duration::from_secs(30);
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 struct State {
     /// Dernière analyse planifiée (secondes Unix).
     last_run: u64,
@@ -136,7 +136,6 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
         if let Some(t) = planned.take_if(|t| t.is_finished()) {
             let _ = t.join();
             state.last_run = now_secs();
-            save_state(&state);
         }
         // Analyse planifiée.
         if planned.is_none() && last_check.elapsed() >= SCHEDULE_POLL {
@@ -152,7 +151,13 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
                 };
                 // Priorité aux autres programmes : 2 fils seulement pour une analyse planifiée.
                 let (cfg, sink, stop) = (cfg.clone(), sink.clone(), stop.clone());
-                planned = Some(std::thread::spawn(move || scan(&cfg, kind.as_str(), "analyse planifiée", &t, 2, &sink, &stop)));
+                let mut done = state.clone();
+                planned = Some(std::thread::spawn(move || {
+                    scan(&cfg, kind.as_str(), "analyse planifiée", &t, 2, &sink, &stop);
+                    // Tout de suite : un arrêt juste après ne doit pas la faire recommencer.
+                    done.last_run = now_secs();
+                    save_state(&done);
+                }));
             } else if !before {
                 save_state(&state);
             }
@@ -163,8 +168,6 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
     }
     if let Some(t) = planned {
         let _ = t.join();
-        state.last_run = now_secs();
-        save_state(&state);
     }
 }
 
