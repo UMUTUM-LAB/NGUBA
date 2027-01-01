@@ -795,9 +795,9 @@ jobs:
           $audit = "$env:LOCALAPPDATA\Nguba\net-audit.jsonl"
           $out = "$env:RUNNER_TEMP\captures"
           $live = "$env:RUNNER_TEMP\capture-live.json"
-          $job = Start-Job -ScriptBlock { param($cli, $scope, $audit, $out, $live) & $cli net capture --seconds 20 --json --scope-file $scope --audit-file $audit --out-dir $out --live-file $live 2>&1 } -ArgumentList $cli, $scope, $audit, $out, $live
+          $job = Start-Job -ScriptBlock { param($cli, $scope, $audit, $out, $live) & $cli net capture --seconds 20 --json --scope-file $scope --audit-file $audit --out-dir $out --live-file $live 2>&1; "code de sortie : $LASTEXITCODE" } -ArgumentList $cli, $scope, $audit, $out, $live
           # La tâche PowerShell met parfois longtemps à démarrer : l'aperçu, écrit dès la première seconde, dit que la capture tourne.
-          for ($i = 0; $i -lt 120 -and -not (Test-Path $live) -and $job.State -ne "Completed"; $i++) { Start-Sleep -Milliseconds 250 }
+          for ($i = 0; $i -lt 120 -and -not (Test-Path $live) -and $job.State -in "NotStarted", "Running"; $i++) { Start-Sleep -Milliseconds 250 }
           Write-Host "Aperçu présent après $($i / 4) s"
           Start-Sleep 2
           Clear-DnsClientCache
@@ -806,7 +806,7 @@ jobs:
           try { Invoke-WebRequest http://example.com -UseBasicParsing | Out-Null } catch {}
           Start-Sleep 3
           # Aperçu en direct pendant la capture (session ETW du fournisseur PktMon).
-          if (-not (Test-Path $live)) { Receive-Job $job -Wait | Select-Object -Last 5 | ForEach-Object { Write-Host ("$_".Substring(0, [Math]::Min(600, "$_".Length))) }; throw "aucun instantané en direct pendant la capture" }
+          if (-not (Test-Path $live)) { Write-Host "Tâche : $($job.State) $($job.ChildJobs[0].JobStateInfo.Reason)"; Receive-Job $job -Wait | Select-Object -Last 5 | ForEach-Object { Write-Host ("$_".Substring(0, [Math]::Min(600, "$_".Length))) }; throw "aucun instantané en direct pendant la capture" }
           $mid = Get-Content $live -Raw | ConvertFrom-Json
           Write-Host "En direct à $($mid.elapsed) s : live=$($mid.live), $($mid.packets) paquets, $($mid.recent.Count) récents"
           $mid.recent | Select-Object -Last 5 | ForEach-Object { Write-Host "  $($_.proto) $($_.src):$($_.sport) -> $($_.dst):$($_.dport) $($_.info)" }
