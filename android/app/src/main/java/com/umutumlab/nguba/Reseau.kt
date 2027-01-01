@@ -94,7 +94,10 @@ object Reseau {
             // Une application qui invente des noms sans fin sous un serveur connu ne doit pas remplir la mémoire.
             if (l.size > SERVEURS_MAX) l.entries.filter { it.key != nom }.let { x -> x.filter { it.value.famille == null }.ifEmpty { x } }.minByOrNull { it.value.date }?.let { l.remove(it.key) }
             modifie = true
-            if (maintenant - ecritLe > if (famille != null) 5_000 else 60_000) enregistrer()
+            // Un nouveau serveur d'espion est écrit tout de suite : Android peut arrêter Nguba à tout moment. Pas au-delà
+            // des premiers, sinon une application ferait écrire sans fin.
+            val premier = famille != null && s.fois == 1 && l.values.count { it.famille != null } <= ALERTES_MAX
+            if (premier || maintenant - ecritLe > if (famille != null) 5_000 else 60_000) enregistrer()
         }
         if (famille != null && !q.optBoolean("autorise")) signaler(paquet, nom, motif.isNotEmpty(), famille)
     }
