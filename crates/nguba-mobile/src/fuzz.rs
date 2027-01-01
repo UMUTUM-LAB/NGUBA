@@ -62,7 +62,8 @@ fn damaged_packets() {
     for _ in 0..60_000 {
         let p = r.damage(&good);
         if let Some(q) = network::query(&p, &known, &sites, &ads) {
-            assert!(q.end <= p.len() && q.start <= q.end, "la question sort du paquet");
+            // La question ne sort jamais du paquet.
+            assert!(q.end <= p.len() && q.start <= q.end);
         }
         network::refuse(&p, 3);
         network::reset(&p);
