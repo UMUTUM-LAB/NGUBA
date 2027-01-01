@@ -6,6 +6,9 @@
 const BASE: usize = 0x1000;
 /// Au-delà, la liste est considérée comme abîmée.
 const MAX_ITEMS: usize = 100_000;
+/// Plus grande valeur lue : des milliers de valeurs pointant toutes vers la même
+/// énorme donnée rempliraient la mémoire.
+const MAX_DATA: u32 = 1 << 20;
 
 pub struct Hive {
     d: Vec<u8>,
@@ -77,19 +80,22 @@ impl Hive {
         let mut out = Vec::new();
         if self.u32(k.0 + 0x14).is_some_and(|n| n > 0) {
             if let Some(list) = self.u32(k.0 + 0x1C) {
-                self.collect(list, 0, &mut out);
+                self.collect(list, 0, &mut 0, &mut out);
             }
         }
         out
     }
 
-    fn collect(&self, list: u32, depth: u8, out: &mut Vec<Key>) -> Option<()> {
+    fn collect(&self, list: u32, depth: u8, seen: &mut usize, out: &mut Vec<Key>) -> Option<()> {
         let c = self.cell(list)?;
         let n = self.u16(c + 2)?;
         let kind = self.get(c, 2)?.to_vec();
         let step = if kind == b"lf" || kind == b"lh" { 8 } else { 4 };
         for i in 0..n {
-            if out.len() >= MAX_ITEMS {
+            // Compte aussi les entrées abîmées, sinon des listes croisées
+            // tourneraient des milliards de fois sans rien trouver.
+            *seen += 1;
+            if *seen > MAX_ITEMS {
                 break;
             }
             let off = self.u32(c + 4 + i * step)?;
@@ -97,7 +103,7 @@ impl Hive {
                 b"lf" | b"lh" | b"li" => out.extend(self.key_at(off)),
                 // Liste de listes : un seul niveau existe.
                 b"ri" if depth == 0 => {
-                    self.collect(off, 1, out);
+                    self.collect(off, 1, seen, out);
                 }
                 _ => return None,
             }
@@ -119,6 +125,9 @@ impl Hive {
         let name = self.name(c + 0x14, self.u16(c + 2)?, self.u16(c + 0x10)? & 1 != 0)?;
         let len = self.u32(c + 4)?;
         // Bit de poids fort : la donnée (4 octets au plus) est à la place du décalage.
+        if len & 0x8000_0000 == 0 && len > MAX_DATA {
+            return None;
+        }
         let data = if len & 0x8000_0000 != 0 {
             self.get(c + 8, (len & 0x7FFF_FFFF).min(4) as usize)?
         } else {

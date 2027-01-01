@@ -69,11 +69,7 @@ fn base(p: &str) -> &str {
     p.rsplit(['\\', '/']).next().unwrap_or(p)
 }
 
-fn under_windows(path: &str) -> bool {
-    let l = path.replace('/', "\\").to_lowercase();
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()).to_lowercase();
-    l.starts_with(&format!("{root}\\")) || l.starts_with(r"c:\windows\")
-}
+use nguba_behavior::place::is_windows_component as under_windows;
 
 /// Raison de ne pas toucher à ce fichier, même si l'utilisateur le demande.
 fn refusal(path: &str, sig: &Signature) -> Option<String> {

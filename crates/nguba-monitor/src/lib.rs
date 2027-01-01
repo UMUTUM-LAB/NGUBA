@@ -367,6 +367,11 @@ pub fn ensure_canaries(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for name in CANARY_NAMES {
         let p = dir.join(name);
+        // Abîmé par une ancienne attaque : remis en état, sinon le moindre
+        // changement d'attribut (sauvegarde...) passerait pour un chiffrement.
+        if std::fs::read(&p).is_ok_and(|d| d != canary_data(name)) {
+            let _ = nguba_engine::safefs::remove_verified(&p);
+        }
         if !p.exists() && write_hidden(&p, &canary_data(name)).is_err() {
             continue;
         }
@@ -412,6 +417,77 @@ pub fn norm(p: &Path) -> PathBuf {
     }))
 }
 
+/// Identité d'un fichier : un programme peut remettre la taille et la date d'un
+/// fichier qu'il a remplacé, pas son identité complète (voir `nguba_engine::cache`).
+type Stamp = Option<nguba_engine::cache::Identity>;
+type Risky = Option<nguba_engine::risk::RiskReport>;
+
+/// Fichier à lire par un fil d'analyse.
+struct Job {
+    path: PathBuf,
+    stamp: Stamp,
+    tries: u32,
+    big: bool,
+}
+
+/// Résultat rendu à la surveillance (`None` : menace, déjà traitée).
+struct Done {
+    job: Job,
+    event: Option<ScanEvent>,
+    risky: Risky,
+}
+
+/// Fichiers ordinaires confiés d'avance au fil d'analyse. Les autres attendent
+/// dans `pending`, où un programme passe devant un document.
+const QUEUE: usize = 8;
+/// Fichiers retrouvés dans un dossier : au plus par parcours, et en attente d'analyse.
+const WALK_MAX: usize = 200_000;
+const PENDING_MAX: usize = 20_000;
+/// Délai entre deux parcours complets quand Windows perd des événements.
+const WALK_PAUSE: Duration = Duration::from_secs(30);
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Le fichier est-il arrivé ou a-t-il changé depuis `since` ?
+fn changed_since(path: &Path, meta: &std::fs::Metadata, since: SystemTime) -> bool {
+    if meta.modified().is_ok_and(|t| t >= since) || meta.created().is_ok_and(|t| t >= since) {
+        return true;
+    }
+    // Ces deux dates se falsifient ; la troisième coûte une ouverture, gardée pour les programmes.
+    let secs = since.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let limit = if cfg!(windows) { (secs as i64 + 11_644_473_600) * 10_000_000 } else { secs as i64 * 1_000_000_000 };
+    is_exe_name(path) && nguba_engine::cache::identity(path).is_some_and(|i| i.changed >= limit)
+}
+
+/// Parcourt des dossiers (jamais à travers un lien) et envoie leurs fichiers.
+fn walk(dirs: Vec<PathBuf>, since: Option<SystemTime>, stop: &AtomicBool, out: &mpsc::SyncSender<PathBuf>) {
+    let mut stack = dirs;
+    let mut sent = 0;
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            if stop.load(Ordering::Relaxed) || sent >= WALK_MAX {
+                return;
+            }
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                stack.push(e.path());
+            } else if ft.is_file() {
+                let p = e.path();
+                if since.is_some_and(|t| !e.metadata().is_ok_and(|m| changed_since(&p, &m, t))) {
+                    continue;
+                }
+                sent += 1;
+                if out.send(p).is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
 /// Moniteur en cours d'exécution. `stop()` (ou la destruction) l'arrête proprement.
 pub struct Monitor {
     stop: Arc<AtomicBool>,
@@ -438,7 +514,7 @@ impl Monitor {
         let mut analyzer = Analyzer::new();
         if options.behavior && options.canaries {
             for p in &options.paths {
-                if p.is_dir() {
+                if p.is_dir() && !nguba_engine::places::is_synced(p) {
                     for c in ensure_canaries(p) {
                         analyzer.add_canary(c);
                     }
@@ -457,16 +533,16 @@ impl Monitor {
                 Err(e) => on_event(MonitorEvent::WatchFailed { path: p.clone(), error: e.to_string() }),
             }
         }
-        on_event(MonitorEvent::Started { paths: watched, rules: engine.rule_count() });
+        on_event(MonitorEvent::Started { paths: watched.clone(), rules: engine.rule_count() });
 
         let settle = options.settle;
         let vault = options.quarantine.map(Arc::new);
         let docs = options.vault.clone();
         let doc_folders: Vec<PathBuf> = docs
             .as_ref()
-            .map(|v| v.lock().unwrap().cfg.effective_folders().iter().map(|p| norm(p)).collect())
+            .map(|v| lock(v).cfg.effective_folders().iter().map(|p| norm(p)).collect())
             .unwrap_or_default();
-        let auto_restore = docs.as_ref().is_some_and(|v| v.lock().unwrap().cfg.auto_restore);
+        let auto_restore = docs.as_ref().is_some_and(|v| lock(v).cfg.auto_restore);
         let risk = options.risk;
         // Messages des threads auxiliaires (première sauvegarde du coffre).
         let (side_tx, side_rx) = mpsc::channel::<MonitorEvent>();
@@ -476,7 +552,7 @@ impl Monitor {
                 let t0 = Instant::now();
                 baseline(&v, &folders, &stop3);
                 if !stop3.load(Ordering::Relaxed) {
-                    let st = v.lock().unwrap().stats();
+                    let st = lock(&v).stats();
                     let _ = side_tx.send(MonitorEvent::VaultReady {
                         time: now_secs(),
                         files: st.files,
@@ -488,35 +564,57 @@ impl Monitor {
             });
         }
 
-        // Lire un gros fichier peut durer : un autre fil s'en charge, pour que la
+        // Lire un fichier peut durer (fichier énorme, ou piégé pour occuper une
+        // règle 20 secondes) : d'autres fils s'en chargent, pour que la
         // surveillance des comportements (rançongiciel) ne s'arrête jamais.
-        type Stamp = Option<(u64, std::time::SystemTime)>;
-        type Risky = Option<nguba_engine::risk::RiskReport>;
-        let (big_tx, big_rx) = mpsc::channel::<(PathBuf, Stamp, u32)>();
-        let (done_tx, done_rx) = mpsc::channel::<(PathBuf, Option<ScanEvent>, Stamp, u32, Risky)>();
-        let score = move |path: &Path, ev: &ScanEvent| match (risk, ev) {
-            (Some((alert, _)), ScanEvent::Scanned(r)) if !r.is_infected() && is_exe_name(path) => assess_risky(path, alert),
-            _ => None,
-        };
-        {
-            let (engine, stop, vault, alerts) = (engine.clone(), stop.clone(), vault.clone(), side_tx.clone());
-            std::thread::Builder::new().name("nguba-gros".into()).spawn(move || {
-                for (path, stamp, tries) in big_rx {
-                    let ev = engine.scan_file_cancellable(&path, &stop);
+        let (small_tx, small_rx) = mpsc::channel::<Job>();
+        let (big_tx, big_rx) = mpsc::channel::<Job>();
+        let (done_tx, done_rx) = mpsc::channel::<Done>();
+        let mut scanners = Vec::new();
+        for (name, jobs) in [("nguba-scan", small_rx), ("nguba-gros", big_rx)] {
+            let (engine, stop, vault, alerts, done_tx) = (engine.clone(), stop.clone(), vault.clone(), side_tx.clone(), done_tx.clone());
+            let (docs, doc_folders) = (docs.clone(), doc_folders.clone());
+            scanners.push(std::thread::Builder::new().name(name.into()).spawn(move || {
+                for job in jobs {
                     if stop.load(Ordering::Relaxed) {
                         return;
                     }
-                    let risky = score(&path, &ev);
-                    let ev = match ev {
+                    let event = engine.scan_file_cancellable(&job.path, &stop);
+                    let (event, risky) = match event {
                         ScanEvent::Scanned(r) if r.is_infected() => {
                             let _ = alerts.send(isolate(r, vault.as_deref()));
-                            None
+                            (None, None)
                         }
-                        ev => Some(ev),
+                        ScanEvent::Scanned(r) => {
+                            // Coffre : nouvelle version saine d'un document protégé.
+                            if let Some(v) = &docs {
+                                let mut v = lock(v);
+                                if v.should_protect(&r.path, &doc_folders) {
+                                    let _ = v.backup(&r.path);
+                                }
+                            }
+                            let risky = risk.filter(|_| is_exe_name(&r.path)).and_then(|(alert, _)| assess_risky(&r.path, alert));
+                            (Some(ScanEvent::Scanned(r)), risky)
+                        }
+                        ev => (Some(ev), None),
                     };
-                    if done_tx.send((path, ev, stamp, tries, risky)).is_err() {
+                    if done_tx.send(Done { job, event, risky }).is_err() {
                         return;
                     }
+                }
+            })?);
+        }
+        drop(done_tx);
+
+        // Fichiers que Windows n'a pas signalés un par un : dossier déplacé d'un
+        // coup dans un dossier surveillé, ou événements perdus dans une rafale.
+        let (walk_tx, walk_rx) = mpsc::channel::<(Vec<PathBuf>, Option<SystemTime>)>();
+        let (found_tx, found_rx) = mpsc::sync_channel::<PathBuf>(1000);
+        {
+            let stop = stop.clone();
+            std::thread::Builder::new().name("nguba-walk".into()).spawn(move || {
+                for (dirs, since) in walk_rx {
+                    walk(dirs, since, &stop, &found_tx);
                 }
             })?;
         }
@@ -531,20 +629,31 @@ impl Monitor {
                 let mut deferred: std::collections::VecDeque<(Instant, FileOp, PathBuf, Option<nguba_behavior::Probe>)> = Default::default();
                 let delay = if attributor.is_some() { ATTRIBUTION_DELAY } else { Duration::ZERO };
                 let mut last_prune = Instant::now();
-                // Fichiers déjà analysés sains : (taille, date de modification).
+                // Fichiers déjà analysés sains.
                 // Un fichier inchangé n'est pas ré-analysé (évite les rafales sur Temp).
-                let mut clean: HashMap<PathBuf, (u64, std::time::SystemTime)> = HashMap::new();
-                // Gros fichiers en cours de lecture, et date de la dernière lecture.
+                let mut clean: HashMap<PathBuf, nguba_engine::cache::Identity> = HashMap::new();
+                // Fichiers confiés aux fils d'analyse, et date de la dernière lecture des gros.
                 let mut reading: std::collections::HashSet<PathBuf> = Default::default();
+                let mut queued = 0usize;
+                let mut last_pick = Instant::now();
+                // Événements perdus par Windows : à rattraper, depuis le dernier parcours.
+                let mut lost = false;
+                let mut walked: (Option<Instant>, SystemTime) = (None, SystemTime::now());
                 let mut read_at: HashMap<PathBuf, Instant> = HashMap::new();
                 // Opérations récentes (5 min) pour pouvoir défaire une attaque.
                 let mut recent: std::collections::VecDeque<(u64, Option<u32>, FileOp, PathBuf)> = Default::default();
                 while !stop2.load(Ordering::Relaxed) {
+                    // Sans fil d'analyse, plus aucun fichier n'est lu : on s'arrête, et le
+                    // service relance une surveillance neuve (voir `is_dead`).
+                    if scanners.iter().any(JoinHandle::is_finished) {
+                        break;
+                    }
                     while let Ok(ev) = side_rx.try_recv() {
                         on_event(ev);
                     }
                     match rx.recv_timeout(Duration::from_millis(100)) {
                         Ok(Ok(ev)) => {
+                            lost |= ev.need_rescan();
                             if behavior {
                                 let ops: Vec<(FileOp, PathBuf)> = match ev.kind {
                                     EventKind::Create(_) => ev.paths.iter().map(|p| (FileOp::Create, p.clone())).collect(),
@@ -586,8 +695,13 @@ impl Monitor {
                                 }
                             }
                             if matches!(ev.kind, EventKind::Create(_) | EventKind::Modify(_)) {
+                                let arrival = matches!(ev.kind, EventKind::Create(_));
                                 for p in ev.paths {
                                     if ignored.as_ref().is_some_and(|q| is_inside(&p, q)) {
+                                        continue;
+                                    }
+                                    if arrival && std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
+                                        let _ = walk_tx.send((vec![p], None));
                                         continue;
                                     }
                                     pending.insert(p, (Instant::now(), 0));
@@ -646,7 +760,7 @@ impl Monitor {
                             }
                             on_event(MonitorEvent::Behavior { time: now_secs(), verdict, actions });
                             if let (Some((image, since, touched)), Some(v)) = (undo, &docs) {
-                                let rep = vault::undo_attack(&v.lock().unwrap(), &touched, since);
+                                let rep = vault::undo_attack(&lock(v), &touched, since);
                                 for p in &rep.restored {
                                     clean.remove(p);
                                 }
@@ -663,21 +777,41 @@ impl Monitor {
                         }
                     }
 
-                    let ready: Vec<PathBuf> = pending
-                        .iter()
-                        .filter(|(_, (t, _))| t.elapsed() >= settle)
-                        .map(|(p, _)| p.clone())
-                        .collect();
-                    let mut results: Vec<(ScanEvent, Stamp, u32, Risky)> = Vec::new();
-                    for (path, ev, stamp, tries, risky) in done_rx.try_iter() {
-                        reading.remove(&path);
-                        if !matches!(ev, Some(ScanEvent::Error { .. })) || tries >= 10 {
-                            read_at.retain(|_, t| t.elapsed() < REREAD);
-                            read_at.insert(path, Instant::now());
-                        }
-                        results.extend(ev.map(|ev| (ev, stamp, tries, risky)));
+                    if lost && walked.0.is_none_or(|t| t.elapsed() > WALK_PAUSE) {
+                        let since = walked.1.checked_sub(WALK_PAUSE).unwrap_or(UNIX_EPOCH);
+                        let _ = walk_tx.send((watched.clone(), Some(since)));
+                        walked = (Some(Instant::now()), SystemTime::now());
+                        lost = false;
                     }
-                    for path in ready {
+                    while pending.len() < PENDING_MAX {
+                        let Ok(p) = found_rx.try_recv() else { break };
+                        if !ignored.as_ref().is_some_and(|q| is_inside(&p, q)) {
+                            pending.entry(p).or_insert_with(|| (Instant::now(), 0));
+                        }
+                    }
+
+                    let mut results: Vec<(ScanEvent, Stamp, u32, Risky)> = Vec::new();
+                    for Done { job, event, risky } in done_rx.try_iter() {
+                        reading.remove(&job.path);
+                        if !job.big {
+                            queued -= 1;
+                        } else if !matches!(event, Some(ScanEvent::Error { .. })) || job.tries >= 10 {
+                            read_at.retain(|_, t| t.elapsed() < REREAD);
+                            read_at.insert(job.path, Instant::now());
+                        }
+                        results.extend(event.map(|ev| (ev, job.stamp, job.tries, risky)));
+                    }
+                    // Pas à chaque événement : en pleine rafale, le tri coûterait trop cher.
+                    let mut ready: Vec<(bool, Instant, PathBuf)> = Vec::new();
+                    if queued < QUEUE && last_pick.elapsed() >= Duration::from_millis(50) {
+                        last_pick = Instant::now();
+                        ready.extend(pending.iter().filter(|(_, (t, _))| t.elapsed() >= settle).map(|(p, (t, _))| (!is_exe_name(p), *t, p.clone())));
+                        ready.sort_unstable();
+                    }
+                    for (_, _, path) in ready {
+                        if queued >= QUEUE {
+                            break;
+                        }
                         let (since, tries) = pending.remove(&path).unwrap();
                         let Ok(meta) = std::fs::metadata(&path) else { continue };
                         if !meta.is_file() {
@@ -688,41 +822,36 @@ impl Monitor {
                             clean.remove(&path);
                             continue;
                         }
-                        let stamp = meta.modified().ok().map(|m| (meta.len(), m));
+                        let stamp = nguba_engine::cache::identity(&path);
                         if stamp.is_some() && clean.get(&path) == stamp.as_ref() {
                             continue;
                         }
-                        if engine.is_big(meta.len()) {
-                            // Un gros fichier met longtemps à arriver : on attend plus
-                            // longtemps qu'il soit complet, et on ne le lit pas deux fois à la fois.
-                            if reading.contains(&path) {
-                                pending.insert(path, (Instant::now(), tries));
-                            } else if since.elapsed() < settle * 10 {
-                                pending.insert(path, (since, tries));
-                            } else if read_at.get(&path).is_none_or(|t| t.elapsed() > REREAD) || !nguba_engine::big::holds_other_files(&path) {
-                                reading.insert(path.clone());
-                                let _ = big_tx.send((path, stamp, tries));
-                            }
+                        if reading.contains(&path) {
+                            // Changé pendant sa lecture : à relire ensuite.
+                            pending.insert(path, (Instant::now(), tries));
                             continue;
                         }
-                        let ev = engine.scan_file(&path);
-                        let risky = score(&path, &ev);
-                        results.push((ev, stamp, tries, risky));
+                        let big = engine.is_big(meta.len());
+                        if big {
+                            // Un gros fichier met longtemps à arriver : on attend plus
+                            // longtemps qu'il soit complet.
+                            if since.elapsed() < settle * 10 {
+                                pending.insert(path, (since, tries));
+                                continue;
+                            }
+                            if read_at.get(&path).is_some_and(|t| t.elapsed() <= REREAD) && nguba_engine::big::holds_other_files(&path) {
+                                continue;
+                            }
+                        } else {
+                            queued += 1;
+                        }
+                        reading.insert(path.clone());
+                        let _ = if big { &big_tx } else { &small_tx }.send(Job { path, stamp, tries, big });
                     }
                     for (event, stamp, tries, risky) in results {
                         match event {
-                            ScanEvent::Scanned(r) if r.is_infected() => {
-                                on_event(isolate(r, vault.as_deref()));
-                            }
                             ScanEvent::Scanned(r) => {
                                 let path = r.path;
-                                // Coffre : nouvelle version saine d'un document protégé.
-                                if let Some(v) = &docs {
-                                    let mut v = v.lock().unwrap();
-                                    if v.should_protect(&path, &doc_folders) {
-                                        let _ = v.backup(&path);
-                                    }
-                                }
                                 // Score de risque d'un nouvel exécutable.
                                 if let Some((alert, quar)) = risk {
                                     if let Some(rr) = risky {
@@ -771,11 +900,24 @@ impl Monitor {
                         }
                     }
                 }
+                // Une menace isolée au dernier moment doit quand même être inscrite au journal.
+                drop((small_tx, big_tx));
+                for t in scanners {
+                    let _ = t.join();
+                }
+                while let Ok(ev) = side_rx.try_recv() {
+                    on_event(ev);
+                }
                 on_event(MonitorEvent::Stopped);
             })
             .expect("impossible de créer le thread de surveillance");
 
         Ok(Self { stop, worker: Some(worker) })
+    }
+
+    /// La surveillance s'est-elle arrêtée sans qu'on le lui demande ?
+    pub fn is_dead(&self) -> bool {
+        self.worker.as_ref().is_none_or(JoinHandle::is_finished)
     }
 
     /// Arrête la surveillance et attend la fin du thread.
@@ -839,7 +981,7 @@ fn baseline(v: &Mutex<vault::Vault>, folders: &[PathBuf], stop: &AtomicBool) {
             }
             let size = meta.map_or(0, |m| m.len());
             {
-                let mut g = v.lock().unwrap();
+                let mut g = lock(v);
                 if !g.should_protect(&p, folders) {
                     continue;
                 }

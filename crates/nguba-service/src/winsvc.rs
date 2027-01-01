@@ -249,24 +249,49 @@ fn service_exe() -> Result<PathBuf> {
     }
     // Le service peut encore tourner depuis l'ancienne copie : on l'arrête d'abord.
     crate::selfprotect::plan_stop(&nguba_monitor::config::data_dir(), "installation d'une nouvelle version du service");
+    let mut stopped = None;
     if let Ok(m) = manager(ServiceManagerAccess::CONNECT) {
-        if let Ok(svc) = m.open_service(SERVICE_NAME, ServiceAccess::STOP | ServiceAccess::QUERY_STATUS) {
+        if let Ok(svc) = m.open_service(SERVICE_NAME, ServiceAccess::START | ServiceAccess::STOP | ServiceAccess::QUERY_STATUS) {
             settle(&svc);
             if svc.query_status().map(|s| s.current_state != ServiceState::Stopped).unwrap_or(false) {
                 let _ = svc.stop();
                 let _ = wait_for(&svc, ServiceState::Stopped);
+                stopped = Some(svc);
             }
         }
     }
-    let mut last = None;
+    let done = std::fs::read(&exe).and_then(|bytes| replace_program(&target, &bytes));
+    if let (Err(_), Some(svc)) = (&done, stopped) {
+        let _ = svc.start(&[] as &[&OsStr]); // l'ancienne version vaut mieux que rien
+    }
+    done.with_context(|| format!("copie du service vers {} impossible", target.display()))?;
+    Ok(target)
+}
+
+/// Remplace un programme sans jamais laisser un fichier incomplet : une coupure
+/// de courant pendant la copie laisserait l'ordinateur sans protection.
+fn replace_program(target: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    let (new, old) = (target.with_extension("exe.new"), target.with_extension("exe.old"));
+    let mut f = std::fs::File::create(&new)?;
+    std::io::Write::write_all(&mut f, bytes)?;
+    f.sync_all()?;
+    drop(f);
+    let mut last = Ok(());
     for _ in 0..20 {
-        match std::fs::copy(&exe, &target) {
-            Ok(_) => return Ok(target),
-            Err(e) => last = Some(e),
+        let _ = std::fs::remove_file(&old);
+        if target.exists() {
+            last = std::fs::rename(target, &old);
+        }
+        if last.is_ok() {
+            last = std::fs::rename(&new, target);
+            if last.is_ok() {
+                return last;
+            }
+            let _ = std::fs::rename(&old, target);
         }
         std::thread::sleep(Duration::from_millis(250));
     }
-    Err(anyhow::anyhow!("copie du service vers {} impossible : {}", target.display(), last.map(|e| e.to_string()).unwrap_or_default()))
+    last
 }
 
 pub fn install() -> Result<()> {
@@ -458,7 +483,7 @@ pub fn app_update(staged: &std::path::Path, install_dir: &std::path::Path) -> Re
     // plus récente que celle-ci exigée (CD-05).
     let v = nguba_update::app::verify_staged(staged, nguba_engine::bundle::PUBLIC_KEY_HEX, env!("CARGO_PKG_VERSION")).map_err(anyhow::Error::msg)?;
     let m = manager(ServiceManagerAccess::CONNECT)?;
-    let svc = m.open_service(SERVICE_NAME, ServiceAccess::STOP | ServiceAccess::QUERY_STATUS).ok();
+    let svc = m.open_service(SERVICE_NAME, ServiceAccess::START | ServiceAccess::STOP | ServiceAccess::QUERY_STATUS).ok();
     if let Some(s) = &svc {
         settle(s);
     }
@@ -468,7 +493,16 @@ pub fn app_update(staged: &std::path::Path, install_dir: &std::path::Path) -> Re
         let _ = s.stop();
         wait_for(s, ServiceState::Stopped)?;
     }
-    let done = nguba_update::app::install_files(&v, install_dir).map_err(anyhow::Error::msg)?;
+    let done = match nguba_update::app::install_files(&v, install_dir) {
+        Ok(d) => d,
+        Err(e) => {
+            // Rien n'a changé : la protection d'avant doit reprendre.
+            if let (Some(s), true) = (&svc, was_running) {
+                let _ = s.start(&[] as &[&OsStr]);
+            }
+            anyhow::bail!("{e}");
+        }
+    };
     println!("Version {} installée : {}.", v.release.version, done.join(", "));
     if was_running {
         // Le programme du service n'est jamais lancé depuis le dossier de
@@ -483,18 +517,10 @@ pub fn app_update(staged: &std::path::Path, install_dir: &std::path::Path) -> Re
                     if let Some(d) = secure.parent() {
                         std::fs::create_dir_all(d)?;
                     }
-                    let mut last = None;
-                    for _ in 0..20 {
-                        match std::fs::write(&secure, bytes) {
-                            Ok(()) => {
-                                last = None;
-                                break;
-                            }
-                            Err(e) => last = Some(e),
+                    if let Err(e) = replace_program(&secure, bytes) {
+                        if let Some(s) = &svc {
+                            let _ = s.start(&[] as &[&OsStr]);
                         }
-                        std::thread::sleep(Duration::from_millis(250));
-                    }
-                    if let Some(e) = last {
                         anyhow::bail!("copie du service vers {} impossible : {e}", secure.display());
                     }
                 }

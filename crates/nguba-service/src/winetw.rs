@@ -7,6 +7,7 @@
 //! Create), puis on associe chaque écriture/renommage/suppression à un chemin.
 //! La surveillance des dossiers interroge ensuite cette table.
 
+use nguba_behavior::place::{is_windows_component, runs_foreign_code};
 use nguba_monitor::{Attributor, Responder};
 use ferrisetw::parser::{Parser, Pointer};
 use ferrisetw::provider::Provider;
@@ -206,16 +207,17 @@ impl EtwAttribution {
     }
 }
 
-pub use nguba_privacy::processes::{kill, process_image};
+pub use nguba_privacy::processes::{kill_image, process_image};
 
 fn is_protected(pid: u32, image: Option<&Path>) -> bool {
     if pid <= 4 || pid == std::process::id() {
         return true;
     }
     let Some(img) = image else { return true }; // inconnu : on ne tue pas à l'aveugle
-    let lower = img.to_string_lossy().to_lowercase();
-    let windir = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()).to_lowercase();
-    lower.starts_with(&windir) || lower.ends_with("\\explorer.exe")
+    // PowerShell ou rundll32 n'agissent que pour un autre : un script qui chiffre
+    // les documents doit être arrêté comme n'importe quel programme.
+    let img = img.to_string_lossy();
+    is_windows_component(&img) && !runs_foreign_code(&img)
 }
 
 /// Réaction à un blocage : arrêt du processus, puis quarantaine de son exécutable.
@@ -236,9 +238,13 @@ pub fn responder(quarantine: Option<nguba_engine::quarantine::Quarantine>) -> Re
             actions.push(nguba_monitor::ALLOWED_ACTION.into());
             return actions;
         }
-        match kill(pid) {
+        let name = image.as_ref().map(|i| i.to_string_lossy().into_owned()).unwrap_or_default();
+        match kill_image(pid, &name) {
             Ok(()) => actions.push(nguba_monitor::killed_action(pid)),
             Err(e) => actions.push(format!("arrêt du processus {pid} impossible : {e}")),
+        }
+        if is_windows_component(&name) {
+            return actions; // l'interpréteur de Windows reste en place, seul son travail est arrêté
         }
         if let (Some(q), Some(img)) = (&q, &image) {
             let det = nguba_engine::Detection {

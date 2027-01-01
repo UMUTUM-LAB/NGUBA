@@ -82,7 +82,17 @@ pub fn start(mut stt: Transcriber, embedder: Option<Arc<Embedder>>, mic: String,
                 }
             };
             let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(256);
-            let err_cb = |e: cpal::Error| eprintln!("micro : {e}");
+            // Micro débranché ou pris par un autre programme : sans cela, l'assistant
+            // semblerait écouter alors qu'il n'entend plus rien.
+            let lost = Arc::new(AtomicBool::new(false));
+            let lost2 = lost.clone();
+            let err_cb = move |e: cpal::Error| {
+                use cpal::ErrorKind::{DeviceNotAvailable, PermissionDenied, StreamInvalidated};
+                eprintln!("micro : {e}");
+                if matches!(e.kind(), DeviceNotAvailable | StreamInvalidated | PermissionDenied) {
+                    lost2.store(true, Ordering::Relaxed);
+                }
+            };
             let stream_cfg: cpal::StreamConfig = cfg.into();
             let rate = stream_cfg.sample_rate;
             let channels = stream_cfg.channels;
@@ -109,6 +119,11 @@ pub fn start(mut stt: Transcriber, embedder: Option<Arc<Embedder>>, mic: String,
             let mut last_level = std::time::Instant::now();
             let mut was_speaking = false;
             while !stop2.load(Ordering::Relaxed) {
+                if lost.load(Ordering::Relaxed) {
+                    on_event(Event::Level(0.0));
+                    on_event(Event::Error("Le micro s'est arrêté (débranché ou utilisé par un autre programme). Rebranchez-le, puis désactivez et réactivez l'assistant.".into()));
+                    break;
+                }
                 let Ok(chunk) = rx.recv_timeout(Duration::from_millis(200)) else { continue };
                 let mono = rs.process(&chunk);
                 for utt in vad.push(&mono) {
@@ -145,6 +160,11 @@ pub fn start(mut stt: Transcriber, embedder: Option<Arc<Embedder>>, mic: String,
     match ready_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(())) => Ok(Listener { stop, thread: Some(thread) }),
         Ok(Err(e)) => Err(e),
-        Err(_) => Err("Le micro ne répond pas.".into()),
+        Err(_) => {
+            // Un micro lent pourrait s'ouvrir plus tard : il doit se refermer seul,
+            // plus personne ne tient cette écoute.
+            stop.store(true, Ordering::Relaxed);
+            Err("Le micro ne répond pas.".into())
+        }
     }
 }

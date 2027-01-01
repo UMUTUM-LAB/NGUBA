@@ -90,7 +90,7 @@ fn check_path(program: &str) -> Result<(), String> {
 #[cfg(windows)]
 fn netsh(args: &[String]) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
-    let mut c = std::process::Command::new("netsh");
+    let mut c = std::process::Command::new(nguba_engine::trustenv::system_tool("netsh.exe"));
     c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     for a in args {
         c.raw_arg(a);

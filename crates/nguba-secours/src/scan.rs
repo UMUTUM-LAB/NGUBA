@@ -59,6 +59,8 @@ pub fn targeted(v: &Volume) -> Vec<PathBuf> {
     if let Some(users) = find(&v.root, "Users") {
         for u in std::fs::read_dir(users).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())) {
             out.extend(["AppData", "Desktop", "Downloads", "Documents"].iter().filter_map(|d| find(&u.path(), d)));
+            // Bureau et Documents déplacés par OneDrive.
+            out.extend(std::fs::read_dir(u.path()).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && nguba_engine::places::is_synced(Path::new(&e.file_name()))).map(|e| e.path()));
             // Programmes posés directement dans le dossier de l'utilisateur.
             out.extend(files_in(&u.path()));
         }
@@ -165,14 +167,14 @@ pub fn hidden(volumes: &[Volume], libraries: &[(String, String)], known: &[Findi
             if known.iter().any(|f| f.path == p) {
                 continue;
             }
-            let Ok(data) = std::fs::read(&p) else { continue };
+            let Ok(sha256) = nguba_engine::sha256_file(&p) else { continue };
             let d = Detection {
                 rule: "hidden_library".into(),
                 namespace: "nguba/demarrage".into(),
                 description: Some(format!("Nom tiré au sort, lancé en cachette par rundll32 ({origin})")),
                 author: None,
             };
-            out.push(finding(v, &p, nguba_engine::sha256_hex(&data), vec![d], allowed, false));
+            out.push(finding(v, &p, sha256, vec![d], allowed, false));
         }
     }
     out

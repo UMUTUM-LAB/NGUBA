@@ -76,7 +76,8 @@ pub fn start(app: AppHandle) {
             crate::lower_thread_priority();
             std::thread::sleep(Duration::from_secs(20));
             loop {
-                let (_, changes) = check_agents();
+                // Un fichier de réglages piégé ne doit pas arrêter cette surveillance.
+                let changes = crate::survive(check_agents).map(|(_, c)| c).unwrap_or_default();
                 let grave: Vec<_> = changes.iter().filter(|c| c.severity != "info").collect();
                 if let Some(c) = grave.first() {
                     let s = crate::background::UiSettings::load(&crate::background::settings_path());
@@ -287,7 +288,7 @@ fn open_report(name: &str, html: &str) -> Result<String, String> {
     let out = dir.join(name);
     std::fs::write(&out, html).map_err(|e| e.to_string())?;
     #[cfg(windows)]
-    let _ = std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(&out).spawn();
+    let _ = std::process::Command::new(nguba_engine::trustenv::system_tool("rundll32.exe")).arg("url.dll,FileProtocolHandler").arg(&out).spawn();
     Ok(out.display().to_string())
 }
 

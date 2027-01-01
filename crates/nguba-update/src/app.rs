@@ -177,24 +177,38 @@ pub fn verify_staged(dir: &Path, public_key_hex: &str, current: &str) -> Result<
 
 /// Installe les programmes vérifiés dans `install_dir`, à partir des octets
 /// en mémoire. Un programme en cours d'exécution (l'interface) est d'abord
-/// renommé en `.old` : Windows le permet.
+/// renommé en `.old` : Windows le permet. Si un seul programme ne peut pas être
+/// remplacé, tous reviennent à l'ancienne version : jamais de mélange.
 pub fn install_files(v: &Verified, install_dir: &Path) -> Result<Vec<String>, String> {
-    let mut done = Vec::new();
+    let mut done: Vec<String> = Vec::new();
     for (name, bytes) in &v.files {
-        let dst = install_dir.join(name);
-        let old = install_dir.join(format!("{name}.old"));
-        nguba_engine::safefs::check_no_links(&dst).map_err(|e| e.to_string())?;
-        let _ = std::fs::remove_file(&old);
-        if std::fs::symlink_metadata(&dst).is_ok() {
-            std::fs::rename(&dst, &old).map_err(|e| format!("{} : {e}", dst.display()))?;
-        }
-        if let Err(e) = nguba_engine::safefs::write_verified(&dst, bytes, false) {
-            let _ = std::fs::rename(&old, &dst); // retour arrière
-            return Err(format!("{} : {e}", dst.display()));
+        if let Err(e) = install_one(install_dir, name, bytes) {
+            for n in &done {
+                let (dst, old) = (install_dir.join(n), install_dir.join(format!("{n}.old")));
+                if std::fs::symlink_metadata(&old).is_ok() {
+                    let _ = std::fs::remove_file(&dst);
+                    let _ = std::fs::rename(&old, &dst);
+                }
+            }
+            return Err(e);
         }
         done.push(name.clone());
     }
     Ok(done)
+}
+
+fn install_one(install_dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+    let dst = install_dir.join(name);
+    let old = install_dir.join(format!("{name}.old"));
+    nguba_engine::safefs::check_no_links(&dst).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&old);
+    if std::fs::symlink_metadata(&dst).is_ok() {
+        std::fs::rename(&dst, &old).map_err(|e| format!("{} : {e}", dst.display()))?;
+    }
+    nguba_engine::safefs::write_verified(&dst, bytes, false).map_err(|e| {
+        let _ = std::fs::rename(&old, &dst); // retour arrière
+        format!("{} : {e}", dst.display())
+    })
 }
 
 #[cfg(test)]

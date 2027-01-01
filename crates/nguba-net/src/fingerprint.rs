@@ -534,8 +534,9 @@ fn der_times(der: &[u8]) -> Vec<String> {
     while i + 2 < der.len() && out.len() < 2 {
         let (tag, len) = (der[i], der[i + 1] as usize);
         if (tag == 0x17 && len == 13 || tag == 0x18 && len == 15) && i + 2 + len <= der.len() {
-            let s = String::from_utf8_lossy(&der[i + 2..i + 2 + len]).to_string();
-            if s.ends_with('Z') && s[..len - 1].chars().all(|c| c.is_ascii_digit()) {
+            let raw = &der[i + 2..i + 2 + len];
+            if raw[len - 1] == b'Z' && raw[..len - 1].iter().all(u8::is_ascii_digit) {
+                let s = String::from_utf8_lossy(raw);
                 let (y, rest) = if tag == 0x17 {
                     let yy: u32 = s[..2].parse().unwrap_or(0);
                     (if yy >= 50 { 1900 + yy } else { 2000 + yy }, &s[2..])
@@ -668,6 +669,16 @@ fn probe_redis(ip: IpAddr, port: u16, timeout: Duration, info: &mut ServiceInfo)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hostile_certificate_dates_do_not_crash() {
+        let mut der = vec![0x17, 13];
+        der.extend([0xff; 12]);
+        der.push(b'Z');
+        assert!(der_times(&der).is_empty());
+        let good = [&[0x17, 13][..], b"270101000000Z", &[0]].concat();
+        assert_eq!(der_times(&good), ["2027-01-01"]);
+    }
 
     fn b(s: &str) -> ServiceInfo {
         let mut i = ServiceInfo::default();

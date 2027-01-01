@@ -41,7 +41,10 @@ impl UiSettings {
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d)?;
         }
-        std::fs::write(path, serde_json::to_vec_pretty(self).unwrap_or_default())
+        // Jamais de fichier à moitié écrit : il serait lu comme « réglages d'origine ».
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self).unwrap_or_default())?;
+        std::fs::rename(&tmp, path)
     }
 }
 
@@ -85,7 +88,7 @@ pub fn toast_for(ev: &Value, s: &UiSettings) -> Option<(String, String)> {
             }
         }
         // Un simple redémarrage de l'ordinateur (prévu) ne mérite pas de notification.
-        "self_protection" if matches!(st("kind"), "recovered" | "service_killed" | "service_crashed" | "pc_unexpected") => {
+        "self_protection" if matches!(st("kind"), "recovered" | "service_killed" | "service_crashed" | "pc_unexpected" | "monitor_restarted" | "config_reset" | "taken_back") => {
             let title = ev.get("title").and_then(Value::as_str).unwrap_or("Tentative d'arrêt de la protection").to_string();
             let body = ev.get("detail").and_then(Value::as_str).unwrap_or("La protection a été arrêtée anormalement puis relancée automatiquement.");
             Some((title, body.chars().take(220).collect()))
@@ -125,29 +128,62 @@ pub fn toast_for(ev: &Value, s: &UiSettings) -> Option<(String, String)> {
             let n = ev.get("restored").and_then(Value::as_u64).unwrap_or(0);
             (n > 0).then(|| ("Fichiers récupérés".into(), format!("{n} fichier(s) touché(s) par le rançongiciel ont été remis dans leur état d'origine.")))
         }
+        "decoy_touched" => Some((st("title").into(), "Un programme fouille vos fichiers à la recherche de mots de passe. Ouvrez Bouclier IA pour voir quoi faire.".into())),
+        "logon_attack" if st("severity") != "moyenne" => Some((st("title").into(), format!("Des mots de passe sont essayés en rafale depuis {}. Ouvrez Bouclier IA pour vérifier.", st("source")))),
         "scan_finished" => {
             let n = ev.get("threats").and_then(Value::as_u64).unwrap_or(0);
-            (n > 0).then(|| ("Analyse automatique terminée".into(), format!("{n} menace(s) trouvée(s) et traitée(s).")))
+            (n > 0).then(|| ("Analyse automatique terminée".into(), format!("{n} menace(s) trouvée(s). Ouvrez le journal pour voir ce qui a été fait.")))
         }
         _ => None,
     }
 }
 
+/// Notifications affichées d'un coup : une attaque peut écrire des centaines de
+/// lignes, et Windows les montrerait toutes, une par une, pendant des heures.
+pub fn toasts(events: &[Value], s: &UiSettings) -> Vec<(String, String)> {
+    const MAX: usize = 3;
+    let mut all: Vec<_> = events.iter().filter_map(|e| toast_for(e, s)).collect();
+    all.dedup();
+    if all.len() > MAX + 1 {
+        let more = all.len() - MAX;
+        all.truncate(MAX);
+        all.push((format!("{more} autres alertes"), "Ouvrez le journal de NGUBA pour les voir.".into()));
+    }
+    all
+}
+
 /// Lit la suite d'un fichier journal à partir de `offset` (gère la rotation).
 pub fn read_new_lines(path: &Path, offset: &mut u64) -> Vec<Value> {
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let mut out = Vec::new();
+    if len < *offset {
+        // Journal renouvelé : la fin de l'ancien n'a pas encore été lue.
+        out = read_from(&path.with_extension("old.jsonl"), offset);
+        *offset = 0;
+    }
+    out.extend(read_from(path, offset));
+    out
+}
+
+fn read_from(path: &Path, offset: &mut u64) -> Vec<Value> {
     use std::io::{Read, Seek, SeekFrom};
+    const MAX: u64 = 4 * 1024 * 1024;
     let Ok(mut f) = std::fs::File::open(path) else { return Vec::new() };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     if len < *offset {
-        *offset = 0; // journal renouvelé
+        return Vec::new();
     }
     if len == *offset || f.seek(SeekFrom::Start(*offset)).is_err() {
         return Vec::new();
     }
     let mut buf = Vec::new();
-    let _ = f.take((len - *offset).min(4 * 1024 * 1024)).read_to_end(&mut buf);
+    let _ = f.take((len - *offset).min(MAX)).read_to_end(&mut buf);
     // On ne consomme que des lignes complètes.
-    let end = buf.iter().rposition(|&b| b == b'\n').map(|i| i + 1).unwrap_or(0);
+    let end = match buf.iter().rposition(|&b| b == b'\n') {
+        Some(i) => i + 1,
+        None if buf.len() as u64 == MAX => buf.len(), // ligne démesurée : sautée, sinon on resterait bloqué dessus
+        None => 0,
+    };
     *offset += end as u64;
     String::from_utf8_lossy(&buf[..end]).lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
 }
@@ -235,7 +271,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn toasts() {
+    fn toast_texts() {
         let s = UiSettings::default();
         let t = toast_for(&json!({"event":"threat","path":"C:\\Users\\a\\Downloads\\x.exe","detections":[{"rule":"EICAR"}],"quarantine_id":"1"}), &s).unwrap();
         assert_eq!(t.0, "Menace mise en quarantaine");
@@ -270,7 +306,19 @@ mod tests {
         assert!(read_new_lines(&p, &mut off).is_empty());
         std::fs::write(&p, "{\"event\":\"a\"}\n{\"event\":\"b\"}\n{\"event\":\"c\"}\n").unwrap();
         assert_eq!(read_new_lines(&p, &mut off)[0]["event"], "c");
-        std::fs::write(&p, "{\"event\":\"z\"}\n").unwrap(); // rotation
-        assert_eq!(read_new_lines(&p, &mut off)[0]["event"], "z");
+        // Rotation : « d », écrit juste avant, ne doit pas être perdu.
+        std::fs::write(p.with_extension("old.jsonl"), "{\"event\":\"a\"}\n{\"event\":\"b\"}\n{\"event\":\"c\"}\n{\"event\":\"d\"}\n").unwrap();
+        std::fs::write(&p, "{\"event\":\"z\"}\n").unwrap();
+        let v = read_new_lines(&p, &mut off);
+        assert_eq!(v.iter().map(|e| e["event"].as_str().unwrap()).collect::<Vec<_>>(), ["d", "z"]);
+    }
+
+    #[test]
+    fn many_alerts_make_few_toasts() {
+        let ev = |i: usize| json!({"event":"threat","path":format!("C:\\x{i}.exe"),"detections":[{"rule":"R"}]});
+        let evs: Vec<_> = (0..200).map(ev).collect();
+        let t = toasts(&evs, &UiSettings::default());
+        assert_eq!((t.len(), t[3].0.as_str()), (4, "197 autres alertes"));
+        assert_eq!(toasts(&evs[..4], &UiSettings::default()).len(), 4);
     }
 }

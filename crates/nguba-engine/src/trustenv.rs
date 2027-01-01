@@ -28,6 +28,15 @@ pub const DANGEROUS: &[&str] = &[
     "__COMPAT_LAYER",
 ];
 
+/// Chemin complet d'un outil de Windows. Avec son seul nom, Windows le cherche
+/// d'abord à côté de Nguba : avec la version portable, un faux `netsh.exe`
+/// téléchargé dans le même dossier aurait été lancé en administrateur.
+pub fn system_tool(name: &str) -> std::path::PathBuf {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    let root = std::path::PathBuf::from(root);
+    if name == "explorer.exe" { root.join(name) } else { root.join("System32").join(name) }
+}
+
 /// À appeler en première ligne de `main`, avant tout autre fil.
 #[cfg(not(windows))]
 pub fn apply() {}

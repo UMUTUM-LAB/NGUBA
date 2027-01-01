@@ -565,7 +565,8 @@ jobs:
           if ((AsUser "$ps `"$temoin`" `"$prive`"").code -ne 0) { throw "attaque 2 non reproduite sur un dossier vide" }
           if (-not (Test-Path "$temoin\secret.txt")) { throw "le témoin ne mène pas au dossier protégé" }
           # Ce que faisait l'ancienne version à chaque démarrage : poser des droits à travers la jonction.
-          icacls $temoin /grant "*S-1-5-32-545:(W)" | Out-Null
+          # Set-Acl passe par la même fonction de Windows que l'ancienne version (SetNamedSecurityInfo).
+          $a2 = [Security.AccessControl.DirectorySecurity]::new(); $a2.SetSecurityDescriptorSddlForm("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1201bf;;;BU)"); Set-Acl $temoin $a2
           if ((Get-Acl $prive).Sddl -eq $avant) { Write-Host "::warning::droits non transmis par la jonction du témoin" } else { Write-Host "Attaque confirmée sur le témoin : droits du dossier protégé ouverts" }
           cmd /c rmdir $temoin
           $acl = Get-Acl $prive; $acl.SetSecurityDescriptorSddlForm($avant); Set-Acl $prive $acl; $avant = (Get-Acl $prive).Sddl
@@ -606,6 +607,54 @@ jobs:
           if (Test-Path $garde) { Move-Item $garde $data }
           Remove-LocalUser "nguba-intrus"
           Write-Host "Intrusions depuis un compte sans droits : toutes refusées"
+          exit 0
+
+      - name: Points relus (démarrage caché, faux outils à côté, réglages abîmés, OneDrive)
+        shell: pwsh
+        run: |
+          $cli = "$PWD\target\release\nguba.exe"; $svc = "$PWD\target\release\nguba-service.exe"
+          $data = "$env:ProgramData\Nguba"
+
+          # 1. Une valeur énorme ne cache pas les programmes de démarrage suivants.
+          $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+          New-ItemProperty $run -Name NgubaEnorme -Value ("C:\x.exe " + "a" * 20000) -Force | Out-Null
+          New-ItemProperty $run -Name NgubaCachee -Value "$env:SystemRoot\System32\notepad.exe /nguba" -Force | Out-Null
+          $noms = (& $cli privacy startup --json | ConvertFrom-Json).id
+          foreach ($n in "NgubaEnorme", "NgubaCachee") {
+            if ($noms -notcontains "run|user|Run|$n") { throw "programme de démarrage invisible : $n" }
+            Remove-ItemProperty $run -Name $n
+          }
+
+          # 2. Version portable : ni les outils ni les bibliothèques posés à côté ne sont utilisés.
+          $tel = "$env:RUNNER_TEMP\telechargements"; New-Item -ItemType Directory -Force $tel | Out-Null
+          Copy-Item $cli, $svc $tel
+          foreach ($o in "schtasks", "netsh") { Copy-Item "$env:SystemRoot\System32\whoami.exe" "$tel\$o.exe" }
+          foreach ($d in "bcrypt", "version", "crypt32", "wintrust", "iphlpapi", "userenv", "secur32", "netapi32", "dbghelp", "wevtapi", "tdh", "dnsapi", "bcryptprimitives", "cryptbase") { Set-Content "$tel\$d.dll" "fausse" }
+          & "$tel\nguba-service.exe" status; if ($LASTEXITCODE -lt 0) { throw "le service a chargé une fausse bibliothèque (code $LASTEXITCODE)" }
+          $taches = @((& "$tel\nguba.exe" privacy startup --json | ConvertFrom-Json) | Where-Object { $_.source -like "*task*" }).Count
+          if ($LASTEXITCODE) { throw "nguba.exe a chargé une fausse bibliothèque (code $LASTEXITCODE)" }
+          $vraies = @((& $cli privacy startup --json | ConvertFrom-Json) | Where-Object { $_.source -like "*task*" }).Count
+          Write-Host "Tâches planifiées : $taches vues à côté du faux schtasks, $vraies normalement"
+          if (-not $vraies -or $taches -ne $vraies) { throw "le faux schtasks.exe a été lancé" }
+
+          # 3. Réglages illisibles : la protection démarre quand même, avec les réglages d'origine.
+          # 4. Bureau déplacé par OneDrive : surveillé aussi.
+          New-Item -ItemType Directory -Force $data, "$env:USERPROFILE\OneDrive\Bureau" | Out-Null
+          $garde = if (Test-Path "$data\config.json") { Get-Content "$data\config.json" -Raw }
+          Set-Content "$data\config.json" '{ "auto_quarantine": tru' -Encoding utf8
+          & $svc install; & $svc start; if ($LASTEXITCODE) { throw "la protection ne démarre pas avec des réglages abîmés" }
+          Start-Sleep 3
+          if (-not (Test-Path "$data\config.illisible.json")) { throw "réglages abîmés perdus" }
+          if (-not (Select-String '"kind":"config_reset"' "$data\events.jsonl")) { throw "remise à zéro des réglages non signalée" }
+          $v = "$env:USERPROFILE\OneDrive\Bureau\eicar.com"
+          [IO.File]::WriteAllText($v, ('X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-' + 'STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'))
+          for ($i = 0; $i -lt 60 -and (Test-Path $v); $i++) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $v) { throw "Bureau OneDrive non surveillé" }
+          if (Get-ChildItem "$env:USERPROFILE\OneDrive\Bureau" -Force) { throw "fichier témoin déposé dans OneDrive" }
+          & $svc stop; & $svc uninstall
+          Remove-Item "$env:USERPROFILE\OneDrive\Bureau", "$data\config.illisible.json", $tel -Recurse -Force
+          if ($garde) { Set-Content "$data\config.json" $garde -Encoding utf8 } else { Remove-Item "$data\config.json" -ErrorAction SilentlyContinue }
+          Write-Host "Points relus OK"
           exit 0
 
       - name: Test de lancement de l'interface (jamais figée)

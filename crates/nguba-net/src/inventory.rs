@@ -56,6 +56,16 @@ impl Inventory {
         std::fs::rename(tmp, path)
     }
 
+    /// Un appareil malveillant peut s'inventer une adresse par seconde : on oublie
+    /// les plus anciens que l'utilisateur n'a ni nommés ni validés.
+    fn trim(&mut self) {
+        const MAX: usize = 1000;
+        if self.devices.len() > MAX {
+            self.devices.sort_by_key(|d| std::cmp::Reverse((d.trusted || d.label.is_some(), d.last_seen)));
+            self.devices.truncate(MAX);
+        }
+    }
+
     /// Intègre des observations ; renvoie les appareils jamais vus. La toute
     /// première observation sert de référence (aucun appareil n'est « nouveau »).
     pub fn observe(&mut self, seen: &[Seen], now: u64) -> Vec<Device> {
@@ -83,6 +93,7 @@ impl Inventory {
                 }
             }
         }
+        self.trim();
         new
     }
 

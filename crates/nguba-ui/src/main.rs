@@ -40,7 +40,7 @@ struct AppState {
 
 impl AppState {
     fn engine(&self) -> Option<Arc<Engine>> {
-        self.engine.lock().unwrap().clone()
+        self.engine.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 }
 
@@ -142,24 +142,19 @@ fn read_events(kinds: &[&str], limit: usize) -> Vec<serde_json::Value> {
 
 /// Comme [`read_events`], en remontant de `tail` octets dans le journal.
 fn read_events_tail(kinds: &[&str], limit: usize, tail: u64) -> Vec<serde_json::Value> {
-    use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut f) = fs::File::open(data_dir().join("events.jsonl")) else {
-        return Vec::new();
-    };
-    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-    let start = len.saturating_sub(tail);
-    if f.seek(SeekFrom::Start(start)).is_err() {
-        return Vec::new();
-    }
-    let mut buf = Vec::new();
-    let _ = f.take(tail).read_to_end(&mut buf);
-    let text = String::from_utf8_lossy(&buf);
-    let mut lines = text.lines();
-    if start > 0 {
-        lines.next(); // première ligne probablement coupée
+    let log = data_dir().join("events.jsonl");
+    let mut lines = tail_lines(&log, tail);
+    // Le service range le journal quand il dépasse 5 Mo : sans l'ancien, les
+    // alertes disparaîtraient de l'écran à ce moment.
+    let size = fs::metadata(&log).map(|m| m.len()).unwrap_or(0);
+    if size < tail {
+        let mut old = tail_lines(&log.with_extension("old.jsonl"), tail - size);
+        old.append(&mut lines);
+        lines = old;
     }
     let needles: Vec<String> = kinds.iter().map(|k| format!("\"{k}\"")).collect();
     let mut v: Vec<serde_json::Value> = lines
+        .iter()
         .filter(|l| needles.iter().any(|n| l.contains(n.as_str())))
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
         .filter(|e| e.get("event").and_then(|x| x.as_str()).is_some_and(|k| kinds.contains(&k)))
@@ -167,6 +162,26 @@ fn read_events_tail(kinds: &[&str], limit: usize, tail: u64) -> Vec<serde_json::
     v.reverse();
     v.truncate(limit);
     v
+}
+
+/// Lignes entières des `tail` derniers octets d'un fichier (vide s'il manque).
+fn tail_lines(path: &std::path::Path, tail: u64) -> Vec<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = fs::File::open(path) else { return Vec::new() };
+    let start = f.metadata().map(|m| m.len()).unwrap_or(0).saturating_sub(tail);
+    if f.seek(SeekFrom::Start(start)).is_err() {
+        return Vec::new();
+    }
+    let mut buf = Vec::new();
+    let _ = f.take(tail).read_to_end(&mut buf);
+    // La première ligne est probablement coupée.
+    String::from_utf8_lossy(&buf).lines().skip((start > 0) as usize).map(str::to_string).collect()
+}
+
+/// Exécute `f` ; `None` si elle s'est arrêtée sur une erreur imprévue. Pour les
+/// surveillances de fond : une donnée inattendue ne doit pas les éteindre sans bruit.
+fn survive<T>(f: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
 }
 
 /// Exécute `f` hors du fil principal : la fenêtre ne gèle jamais.
@@ -177,7 +192,7 @@ async fn background<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -
 #[tauri::command]
 async fn get_status(state: State<'_, AppState>) -> Result<Status, String> {
     let engine = state.engine();
-    let engine_error = state.engine_error.lock().unwrap().clone();
+    let engine_error = state.engine_error.lock().unwrap_or_else(|e| e.into_inner()).clone();
     background(move || {
         let cfg = read_config();
         let quarantine_count = Quarantine::open(quarantine_dir())
@@ -314,7 +329,7 @@ async fn scan(
         return Err("Aucun dossier à analyser.".into());
     }
     let Some(engine) = state.engine() else {
-        return Err(match state.engine_error.lock().unwrap().clone() {
+        return Err(match state.engine_error.lock().unwrap_or_else(|e| e.into_inner()).clone() {
             Some(e) => format!("Les règles de détection n'ont pas pu être chargées : {e}"),
             None => "Les règles sont encore en cours de chargement, réessayez dans quelques secondes.".into(),
         });
@@ -493,7 +508,7 @@ async fn update_rules(state: State<'_, AppState>) -> Result<String, String> {
         .await
         .map_err(|e| e.to_string())??;
     if let Ok(Ok(e)) = background(load_engine).await {
-        *state.engine.lock().unwrap() = Some(Arc::new(e));
+        *state.engine.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(e));
     }
     Ok(out)
 }
@@ -591,7 +606,7 @@ async fn open_bases_folder(which: String) -> Result<(), String> {
             _ => return Err("dossier refusé".to_string()),
         };
         let target = if dir.exists() { dir } else { data_dir() };
-        std::process::Command::new("explorer").arg(&target).spawn().map(|_| ()).map_err(|e| e.to_string())
+        std::process::Command::new(nguba_engine::trustenv::system_tool("explorer.exe")).arg(&target).spawn().map(|_| ()).map_err(|e| e.to_string())
     })
     .await?
 }
@@ -608,7 +623,7 @@ async fn set_community_rules(state: State<'_, AppState>, enabled: bool) -> Resul
         out = tauri::async_runtime::spawn_blocking(|| elevate::run_tool("nguba.exe", &["update"])).await.map_err(|e| e.to_string())??;
     }
     if let Ok(Ok(e)) = background(load_engine).await {
-        *state.engine.lock().unwrap() = Some(Arc::new(e));
+        *state.engine.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(e));
     }
     Ok(out)
 }
@@ -677,7 +692,7 @@ async fn net_scope_remove(target: String) -> Result<bool, String> {
 fn net_emitter(app: AppHandle, phase: &'static str) -> impl Fn(u64, u64) + Sync {
     let last = std::sync::Mutex::new(Instant::now() - Duration::from_secs(1));
     move |done, total| {
-        let mut l = last.lock().unwrap();
+        let mut l = last.lock().unwrap_or_else(|e| e.into_inner());
         if l.elapsed() > Duration::from_millis(150) || done == total {
             *l = Instant::now();
             let _ = app.emit("net-progress", NetProgress { phase, done, total });
@@ -782,7 +797,7 @@ async fn net_report(file: Option<String>, vulns: bool) -> Result<String, String>
         };
         let out = nguba_net::user_dir().join("rapports").join(format!("rapport-reseau-{}.html", nguba_net::now_secs()));
         let out = ops::report(&p, file.as_deref(), &v, &out)?;
-        let _ = std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(&out).spawn();
+        let _ = std::process::Command::new(nguba_engine::trustenv::system_tool("rundll32.exe")).arg("url.dll,FileProtocolHandler").arg(&out).spawn();
         Ok(out.display().to_string())
     })
     .await?
@@ -932,10 +947,8 @@ fn start_notifier(app: AppHandle) {
                 let _ = app.notification().builder().title(t).body(b).show();
             };
             let events = background::read_new_lines(&log, &mut offset);
-            for ev in &events {
-                if let Some((t, b)) = background::toast_for(ev, &s) {
-                    toast(&t, &b);
-                }
+            for (t, b) in background::toasts(&events, &s) {
+                toast(&t, &b);
             }
             if !events.is_empty() {
                 let _ = app.emit("service-events", events.len());
@@ -947,7 +960,11 @@ fn start_notifier(app: AppHandle) {
                         let names: Vec<String> = new.iter().map(|d| d.name.clone().map(|n| format!("{} ({n})", d.ip)).unwrap_or_else(|| d.ip.clone())).collect();
                         toast(
                             if new.len() > 1 { "Nouveaux appareils sur votre réseau" } else { "Nouvel appareil sur votre réseau" },
-                            &format!("{}. Ouvrez Réseau › Appareils connus pour vérifier.", names.join(", ")),
+                            &format!(
+                                "{}{}. Ouvrez Réseau › Appareils connus pour vérifier.",
+                                names[..names.len().min(3)].join(", "),
+                                if names.len() > 3 { format!(" et {} de plus", names.len() - 3) } else { String::new() }
+                            ),
                         );
                     }
                     let _ = app.emit("devices-new", &new);
@@ -1027,16 +1044,16 @@ async fn net_connections() -> Result<Vec<Connection>, String> {
 
 /// Bases OSINT chargées (attend le chargement initial si besoin, hors thread principal).
 fn osint_db(slot: &std::sync::Mutex<Option<Arc<nguba_osint::Osint>>>) -> Arc<nguba_osint::Osint> {
-    if let Some(o) = slot.lock().unwrap().clone() {
+    if let Some(o) = slot.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return o;
     }
     let o = Arc::new(nguba_osint::Osint::load(&nguba_osint::default_dir()));
-    slot.lock().unwrap().get_or_insert(o).clone()
+    slot.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(o).clone()
 }
 
 fn osint_reload(slot: &std::sync::Mutex<Option<Arc<nguba_osint::Osint>>>) -> Arc<nguba_osint::Osint> {
     let o = Arc::new(nguba_osint::Osint::load(&nguba_osint::default_dir()));
-    *slot.lock().unwrap() = Some(o.clone());
+    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(o.clone());
     o
 }
 
@@ -1112,7 +1129,7 @@ async fn open_cve_page(url: String) -> Result<(), String> {
     if !id.starts_with("CVE-") || id.len() > 24 || !id[4..].chars().all(|c| c.is_ascii_digit() || c == '-') {
         return Err("adresse refusée".into());
     }
-    std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn().map(|_| ()).map_err(|e| e.to_string())
+    std::process::Command::new(nguba_engine::trustenv::system_tool("rundll32.exe")).args(["url.dll,FileProtocolHandler", &url]).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Ouvre une page de l'écran « À propos » (liste fermée d'adresses).
@@ -1139,7 +1156,7 @@ async fn open_about_link(id: String) -> Result<(), String> {
         "wespeaker" => "https://github.com/wenet-e2e/wespeaker",
         _ => return Err("adresse refusée".into()),
     };
-    std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ()).map_err(|e| e.to_string())
+    std::process::Command::new(nguba_engine::trustenv::system_tool("rundll32.exe")).args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Ouvre le dossier des listes personnelles dans l'Explorateur.
@@ -1158,7 +1175,7 @@ async fn osint_open_custom(state: State<'_, AppState>) -> Result<(), String> {
             );
         }
         osint_reload(&slot);
-        std::process::Command::new("explorer").arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+        std::process::Command::new(nguba_engine::trustenv::system_tool("explorer.exe")).arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
     })
     .await?
 }
@@ -1460,15 +1477,15 @@ fn main() {
         std::thread::spawn(move || {
             lower_thread_priority();
             let o = Arc::new(nguba_osint::Osint::load(&nguba_osint::default_dir()));
-            slot.lock().unwrap().get_or_insert(o);
+            slot.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(o);
         });
     }
     // Compilation des règles en arrière-plan, à priorité réduite.
     {
         let (slot, err) = (state.engine.clone(), state.engine_error.clone());
         std::thread::spawn(move || match load_engine() {
-            Ok(e) => *slot.lock().unwrap() = Some(Arc::new(e)),
-            Err(e) => *err.lock().unwrap() = Some(e.to_string()),
+            Ok(e) => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(e)),
+            Err(e) => *err.lock().unwrap_or_else(|e| e.into_inner()) = Some(e.to_string()),
         });
     }
     let intel_osint = state.osint.clone();
@@ -1737,8 +1754,8 @@ async fn vault_list(filter: String, limit: usize) -> Result<Vec<nguba_monitor::v
 
 /// Restaure une version d'un fichier (administrateur : le coffre est protégé).
 #[tauri::command]
-async fn vault_restore(path: String, version: usize, to: Option<String>) -> Result<String, String> {
-    let mut args = vec!["protect".into(), "vault-restore".into(), admin_arg(&path)?, "--version".into(), version.max(1).to_string()];
+async fn vault_restore(path: String, sha256: String, to: Option<String>) -> Result<String, String> {
+    let mut args = vec!["protect".into(), "vault-restore".into(), admin_arg(&path)?, "--sha256".into(), admin_arg(&sha256)?];
     if let Some(t) = to.filter(|t| !t.is_empty()) {
         args.push("--to".into());
         args.push(admin_arg(&t)?);

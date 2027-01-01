@@ -146,7 +146,11 @@ impl Quarantine {
             let (bin, meta) = (self.dir.join(format!("{id}.bin")), self.dir.join(format!("{id}.json")));
             kept.extend([bin.clone(), meta.clone()]);
             fs::rename(&tmp, &bin)?;
-            fs::write(&meta, serde_json::to_vec_pretty(&entry).map_err(io::Error::other)?)?;
+            // Sur le disque avant d'effacer l'original : sans sa fiche, une copie ne
+            // pourrait plus être rendue à l'utilisateur.
+            let mut fiche = fs::File::create(&meta)?;
+            fiche.write_all(&serde_json::to_vec_pretty(&entry).map_err(io::Error::other)?)?;
+            fiche.sync_all()?;
             Ok((entry, meta))
         });
         let (entry, meta) = match stored {

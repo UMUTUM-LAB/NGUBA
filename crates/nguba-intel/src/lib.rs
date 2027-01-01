@@ -345,8 +345,23 @@ fn routine_move(name: &str, signed: Option<bool>, asn: Option<u32>, port: u16) -
 const WEB_PORTS: &[u16] = &[80, 443, 53, 853, 123, 8080, 8443, 5228, 5223, 3478, 19302];
 const MAIL_APPS: &[&str] = &["outlook.exe", "thunderbird.exe", "hxoutlook.exe", "olk.exe", "mailbird.exe", "em client.exe", "mailclient.exe"];
 
-fn is_own(name: &str) -> bool {
-    name.to_ascii_lowercase().starts_with("nguba")
+/// Nos propres programmes : nom exact, et dossier où Nguba est installé (ou
+/// lancé). Le nom seul ne suffit pas : un logiciel malveillant appelé
+/// `nguba-maj.exe` aurait échappé à toute cette surveillance.
+fn is_own(exe: &str) -> bool {
+    let e = exe.replace('/', "\\").to_ascii_lowercase();
+    let (dir, name) = e.rsplit_once('\\').unwrap_or(("", &e));
+    if !nguba_behavior::decoy::is_nguba(name) {
+        return false;
+    }
+    let here = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_string_lossy().replace('/', "\\").to_ascii_lowercase()));
+    dir.is_empty() || dir.ends_with(":\\program files\\nguba") || here.is_some_and(|h| h == dir)
+}
+
+/// Navigateur : son travail est de joindre des serveurs inconnus. Un programme
+/// sans signature qui en prend le nom n'en est pas un.
+fn is_browser(name: &str, signed: Option<bool>) -> bool {
+    BROWSERS.contains(&name) && signed != Some(false)
 }
 
 fn lower_name(n: &str) -> String {
@@ -537,7 +552,9 @@ impl Engine {
     }
 
     pub fn learning(&self, now: u64) -> bool {
-        now < self.state.learning_until
+        // Une date trop lointaine vient d'une horloge fausse au premier lancement :
+        // l'apprentissage, sans alerte, aurait duré des années.
+        (1..=LEARNING_SECS).contains(&self.state.learning_until.saturating_sub(now))
     }
 
     fn signed(&mut self, ctx: &dyn Context, exe: &str) -> Option<bool> {
@@ -671,13 +688,13 @@ impl Engine {
     fn service_findings(&mut self, now: u64, ctx: &dyn Context, exe: &str, domain: &str, remote: Option<(IpAddr, &Reputation)>, port: Option<u16>) -> Vec<Finding> {
         let mut out = Vec::new();
         let lname = lower_name(exe);
-        if is_own(&lname) || BROWSERS.contains(&lname.as_str()) {
+        if is_own(exe) || is_browser(&lname, self.signed(ctx, exe)) {
             return out;
         }
         let interpreter = matches!(lname.as_str(), "node.exe" | "python.exe" | "python3.exe" | "pythonw.exe" | "bun.exe" | "deno.exe" | "uv.exe" | "java.exe" | "powershell.exe" | "pwsh.exe");
         if let Some((provider, reseller)) = ai_provider(domain) {
-            if !AI_APPS.contains(&lname.as_str()) || reseller {
-                let signed = self.signed(ctx, exe);
+            let signed = self.signed(ctx, exe);
+            if !(AI_APPS.contains(&lname.as_str()) && signed != Some(false)) || reseller {
                 let place = untrusted_place(exe);
                 let sev = if reseller || place.is_some() || signed == Some(false) && !interpreter {
                     Severity::High
@@ -707,6 +724,10 @@ impl Engine {
         self.state.updated = now;
         self.state.stats.samples += 1;
         let learning = self.learning(now);
+        // Le programme d'un chemin peut être remplacé : sa signature est revue.
+        if self.state.stats.samples.is_multiple_of(60) {
+            self.signed_cache.clear();
+        }
 
         // 1. DNS : correspondances IP -> nom, et analyse des nouveaux noms.
         for d in &obs.dns {
@@ -740,7 +761,7 @@ impl Engine {
                 self.state.stats.dns_names += 1;
             }
             let info = e.info.clone();
-            let exe = d.program.clone().filter(|p| !is_own(&lower_name(p)));
+            let exe = d.program.clone().filter(|p| !is_own(p));
             let signed = exe.as_deref().and_then(|p| self.signed(ctx, p));
             // Programme connu : non signé = plus grave, signé = moins grave.
             let adjust = |s: Severity| match signed {
@@ -780,7 +801,7 @@ impl Engine {
         let mut current: HashMap<String, u32> = HashMap::new();
         let mut touched: BTreeSet<String> = BTreeSet::new();
         for c in &obs.conns {
-            if is_own(&c.name) || c.exe.is_empty() {
+            if is_own(&c.exe) || c.exe.is_empty() {
                 continue;
             }
             let key = c.exe.to_ascii_lowercase();
@@ -871,7 +892,7 @@ impl Engine {
             // Nouveautés (après apprentissage, hors navigateurs).
             if let Some((first, samples, port_known, country_known)) = before {
                 let mature = !learning && now.saturating_sub(first) > PROGRAM_GRACE_SECS && samples >= 60;
-                if mature && !BROWSERS.contains(&lname.as_str()) {
+                if mature && !is_browser(&lname, self.signed(ctx, &c.exe)) {
                     if country_known == Some(false) && !routine_move(&lname, self.signed(ctx, &c.exe), rep.asn, rport) {
                         let cc = rep.country.clone().unwrap_or_default();
                         let signed = self.signed(ctx, &c.exe);
@@ -936,7 +957,7 @@ impl Engine {
             }
 
             // Déplacement latéral : administration à distance de plusieurs machines du réseau.
-            if is_lan(ip) && ADMIN_PORTS.contains(&port) && !is_own(&lower_name(&exe)) {
+            if is_lan(ip) && ADMIN_PORTS.contains(&port) && !is_own(&exe) {
                 let lat = self.lateral.entry(exe_key.clone()).or_default();
                 lat.push_back((now, ip, port));
                 while lat.front().is_some_and(|(t, ..)| now.saturating_sub(*t) > LATERAL_WINDOW) {
@@ -974,7 +995,7 @@ impl Engine {
                 if !rep.lists.is_empty() {
                     sev = Severity::Critical;
                 }
-                if BROWSERS.contains(&lower_name(&exe).as_str()) && sev < Severity::Critical {
+                if is_browser(&lower_name(&exe), signed) && sev < Severity::Critical {
                     sev = Severity::Info;
                 }
                 out.extend(self.raise(now, Kind::Beaconing { interval, count, jitter_pct: jitter }, sev, 60, Some(&exe), Some((ip, &rep)), Some(port), None, signed));
@@ -1014,7 +1035,9 @@ impl Engine {
                 self.state.ip_names.remove(&k);
             }
         }
-        let _ = now;
+        // `>=` : rien ne reste non plus d'une date future (horloge corrigée).
+        self.fan.retain(|_, v| v.back().is_some_and(|x| x.0 <= now && now - x.0 <= 60));
+        self.lateral.retain(|_, v| v.back().is_some_and(|x| x.0 <= now && now - x.0 <= LATERAL_WINDOW));
     }
 
     /// Change l'état d'une anomalie (`open`, `acknowledged`, `allowed`).
@@ -1105,7 +1128,7 @@ impl Engine {
             level_label,
             score,
             learning,
-            learning_left: self.state.learning_until.saturating_sub(now),
+            learning_left: if learning { self.state.learning_until.saturating_sub(now) } else { 0 },
             started: self.state.started,
             updated: self.state.updated,
             stats: self.state.stats.clone(),
@@ -1217,6 +1240,26 @@ mod tests {
         assert_eq!(ai_provider("xcai.pro"), Some(("xcai.pro (revendeur d'accès IA cité par le FBI)", true)));
         assert!(exfil_service("evil.ngrok-free.app").is_some());
         assert!(exfil_service("notwebhook.site").is_none());
+    }
+
+    /// Prendre le nom de Nguba ou d'un navigateur ne cache plus un programme.
+    #[test]
+    fn borrowed_names_are_still_watched() {
+        for exe in [r"C:\Users\bob\Downloads\nguba-maj.exe", r"C:\Users\bob\Downloads\nguba.exe", r"C:\Users\bob\Downloads\chrome.exe"] {
+            let mut e = Engine::new(1000);
+            let dns = vec![DnsName { name: "abc.webhook.site".into(), ips: vec![], program: Some(exe.into()) }];
+            let f = e.observe(&Observation { time: 1000, conns: vec![conn(exe, [203, 0, 113, 66], 443, 50000)], dns }, &Fake);
+            let tags: Vec<&str> = f.iter().map(|f| f.kind.tag()).collect();
+            assert!(tags.contains(&"blocklisted") && tags.contains(&"exfil_service"), "{exe} : {tags:?}");
+        }
+        assert!(is_own(r"C:\Program Files\Nguba\nguba-service.exe") && is_own("nguba.exe"));
+        assert!(!is_own(r"C:\Program Files\Nguba\nguba-autre.exe"));
+    }
+
+    #[test]
+    fn wrong_clock_does_not_learn_forever() {
+        let e = Engine::new(5_000_000_000);
+        assert!(e.learning(5_000_000_000) && !e.learning(1_800_000_000));
     }
 
     #[test]
@@ -1341,7 +1384,7 @@ mod tests {
         assert!(f.iter().any(|f| matches!(f.kind, Kind::FanOut { lan: true, .. })));
         // Nos propres scans ne comptent pas.
         let mut e = Engine::new(0);
-        let conns: Vec<ConnObs> = (1..=30).map(|i| conn(r"C:\cd\nguba.exe", [192, 168, 1, i], 445, 52000 + i as u16)).collect();
+        let conns: Vec<ConnObs> = (1..=30).map(|i| conn(r"C:\Program Files\Nguba\nguba.exe", [192, 168, 1, i], 445, 52000 + i as u16)).collect();
         assert!(e.observe(&Observation { time: 5, conns, dns: vec![] }, &Fake).is_empty());
     }
 

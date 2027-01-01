@@ -96,6 +96,7 @@ pub fn default_folders() -> Vec<PathBuf> {
                 if p.is_dir() {
                     out.push(p);
                 }
+                out.extend(nguba_engine::places::moved(&home, sub));
             }
         }
     }
@@ -145,7 +146,23 @@ pub struct Vault {
     total: u64,
     lines: usize,
     last_backup: u64,
+    /// Copies précieuses retirées faute de place : (jour, octets).
+    given_up: (u64, u64),
+    /// Dernière fois où le coffre était plein sans rien à retirer.
+    full_at: u64,
     pub cfg: VaultConfig,
+}
+
+const DAY: u64 = 86_400;
+/// Part du coffre (en %) que de nouveaux fichiers peuvent prendre, chaque jour, à
+/// des documents dont c'est la seule copie récente. Sinon un programme qui remplit
+/// Documents de faux fichiers viderait le coffre avant de chiffrer les vrais.
+const GIVE_UP_PERCENT: u64 = 10;
+
+/// Version à garder même si un programme réécrit le fichier en boucle : la plus
+/// récente de celles qui ont plus d'un jour.
+fn settled(versions: &[Version], now: u64) -> Option<usize> {
+    versions.iter().rposition(|v| v.saved + DAY <= now)
 }
 
 fn key(p: &Path) -> String {
@@ -184,6 +201,8 @@ impl Vault {
             total: 0,
             lines: 0,
             last_backup: 0,
+            given_up: (0, 0),
+            full_at: 0,
             cfg,
         };
         v.load();
@@ -191,6 +210,11 @@ impl Vault {
     }
 
     fn load(&mut self) {
+        // Coupure de courant pendant l'écriture : la dernière ligne est coupée. La
+        // suivante ne doit pas se coller à elle.
+        if fs::read(&self.index_path).is_ok_and(|b| b.last().is_some_and(|c| *c != b'\n')) {
+            let _ = fs::OpenOptions::new().append(true).open(&self.index_path).and_then(|mut f| f.write_all(b"\n"));
+        }
         let hist = read_index(&self.index_path);
         self.lines = hist.1;
         for h in hist.0 {
@@ -279,6 +303,10 @@ impl Vault {
                 return Ok(None);
             }
         }
+        let full = |s: &Self| s.total + size > s.cfg.max_total_mb.saturating_mul(1024 * 1024);
+        if full(self) && now().abs_diff(self.full_at) < 3600 {
+            return Err("coffre plein".into()); // inutile de relire le fichier pour rien
+        }
         // Lecture sans suivre de lien : un lien vers un fichier système ne doit
         // pas faire entrer son contenu dans le coffre (lu en SYSTEM).
         let data = nguba_engine::safefs::read_verified(path).map_err(|e| e.to_string())?;
@@ -297,9 +325,10 @@ impl Vault {
         }
         let obj = self.object_path(&sha);
         if !obj.exists() {
-            if self.total + size > self.cfg.max_total_mb.saturating_mul(1024 * 1024) {
+            if full(self) {
                 self.make_room(size);
-                if self.total + size > self.cfg.max_total_mb.saturating_mul(1024 * 1024) {
+                if full(self) {
+                    self.full_at = now();
                     return Err("coffre plein".into());
                 }
             }
@@ -319,7 +348,13 @@ impl Vault {
         h.versions.push(v.clone());
         // Trop de versions : on retire les plus anciennes.
         let max = self.cfg.versions.max(1);
-        let extra: Vec<Version> = if h.versions.len() > max { h.versions.drain(..h.versions.len() - max).collect() } else { vec![] };
+        let keep = settled(&h.versions, now()).map(|i| h.versions[i].clone());
+        let mut extra: Vec<Version> = Vec::new();
+        while h.versions.len() > max {
+            let last = h.versions.len() - 1;
+            let Some(i) = h.versions[..last].iter().position(|v| Some(v) != keep.as_ref()) else { break };
+            extra.push(h.versions.remove(i));
+        }
         for old in extra {
             self.append(&Line::Drop { path: path.to_path_buf(), sha256: old.sha256.clone(), saved: old.saved });
             self.drop_ref(&old.sha256);
@@ -328,21 +363,38 @@ impl Vault {
         Ok(Some(v))
     }
 
-    /// Libère de la place : versions anciennes d'abord (jamais la dernière
-    /// version d'un fichier tant qu'il en existe d'autres à retirer).
+    /// Libère de la place : versions anciennes d'abord. La dernière version d'un
+    /// fichier, et celle d'avant la journée en cours, ne partent qu'ensuite et en
+    /// quantité limitée (voir [`GIVE_UP_PERCENT`]).
     fn make_room(&mut self, need: u64) {
         let max = self.cfg.max_total_mb.saturating_mul(1024 * 1024);
-        let mut olds: Vec<(u64, String, String, bool)> = Vec::new(); // (saved, clé, sha, est la dernière)
+        let t = now();
+        if self.given_up.0 != t / DAY {
+            self.given_up = (t / DAY, 0);
+        }
+        let quota = max / 100 * GIVE_UP_PERCENT;
+        // (rang, date, clé, sha) : 0 ancienne version, 1 précieuse, 2 bonne version d'un
+        // fichier réécrit aujourd'hui, celle qu'une attaque cherche à chasser.
+        let mut olds: Vec<(u8, u64, String, String)> = Vec::new();
         for (k, h) in &self.entries {
             let n = h.versions.len();
+            let keep = settled(&h.versions, t);
             for (i, v) in h.versions.iter().enumerate() {
-                olds.push((v.saved, k.clone(), v.sha256.clone(), i + 1 == n));
+                let rank = if i + 1 == n { 1 } else if Some(i) == keep { 2 } else { 0 };
+                olds.push((rank, v.saved, k.clone(), v.sha256.clone()));
             }
         }
-        olds.sort_by_key(|(saved, _, _, last)| (*last, *saved));
-        for (saved, k, sha, _) in olds {
+        olds.sort_unstable();
+        for (rank, saved, k, sha) in olds {
             if self.total + need <= max {
                 break;
+            }
+            if rank > 0 {
+                let size = self.refs.get(&sha).map_or(0, |r| r.0);
+                if self.given_up.1 + size > quota {
+                    break;
+                }
+                self.given_up.1 += size;
             }
             if let Some(h) = self.entries.get_mut(&k) {
                 h.versions.retain(|v| !(v.sha256 == sha && v.saved == saved));
@@ -382,6 +434,9 @@ impl Vault {
             }
         }
         f.flush()?;
+        // Sur le disque avant de remplacer l'ancien historique : sinon une coupure
+        // de courant laisserait un fichier vide et toutes les copies seraient perdues.
+        f.get_ref().sync_all()?;
         drop(f);
         fs::rename(&tmp, &self.index_path)?;
         self.lines = n;
@@ -433,7 +488,9 @@ impl Vault {
 pub fn read_index(path: &Path) -> (Vec<FileHistory>, usize) {
     let mut map: HashMap<String, FileHistory> = HashMap::new();
     let mut n = 0;
-    let Ok(text) = fs::read_to_string(path) else { return (vec![], 0) };
+    // Une ligne abîmée ne doit pas faire perdre toutes les autres.
+    let Ok(bytes) = fs::read(path) else { return (vec![], 0) };
+    let text = String::from_utf8_lossy(&bytes);
     for line in text.lines() {
         n += 1;
         match serde_json::from_str::<Line>(line) {
@@ -624,6 +681,52 @@ mod tests {
         }
         assert!(v.stats().bytes <= 1024 * 1024, "{:?}", v.stats());
         assert!(v.history(&f).is_some(), "la dernière version reste");
+    }
+
+    /// Attaque : réécrire un document en boucle, puis remplir le dossier de faux
+    /// fichiers, pour chasser du coffre la bonne copie avant de chiffrer.
+    #[test]
+    fn flooding_does_not_evict_the_good_copy() {
+        let d = tempfile::tempdir().unwrap();
+        let mut v = Vault::open(d.path(), VaultConfig { max_total_mb: 1, versions: 3, ..Default::default() }).unwrap();
+        let these = d.path().join("these.txt");
+        fs::write(&these, "ma thèse").unwrap();
+        v.backup(&these).unwrap();
+        // La copie date d'avant-hier.
+        v.entries.values_mut().next().unwrap().versions[0].saved -= 2 * DAY;
+        for i in 0..10 {
+            fs::write(&these, "x".repeat(100 + i)).unwrap();
+            v.backup(&these).unwrap();
+        }
+        let h = v.history(&these).unwrap();
+        assert_eq!((h.versions.len(), h.versions[0].size), (3, 9));
+        for i in 0..40u32 {
+            let junk: Vec<u8> = format!("faux {i} ").into_bytes().repeat(7000);
+            let f = d.path().join(format!("faux{i}.txt"));
+            fs::write(&f, junk).unwrap();
+            let _ = v.backup(&f);
+        }
+        assert!(v.stats().bytes <= 1024 * 1024);
+        assert!(v.history(&these).unwrap().versions.iter().any(|v| v.size == 9), "{:?}", v.history(&these));
+    }
+
+    #[test]
+    fn torn_index_line_loses_only_itself() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("été.txt"), d.path().join("b.txt"));
+        fs::write(&a, "un").unwrap();
+        fs::write(&b, "deux").unwrap();
+        let mut v = Vault::open(d.path(), cfg()).unwrap();
+        v.backup(&a).unwrap();
+        // Coupure au milieu d'un « é ».
+        let mut idx = fs::read(index_path(d.path())).unwrap();
+        idx.extend(b"{\"op\":\"add\",\"path\":\"caf\xC3");
+        fs::write(index_path(d.path()), idx).unwrap();
+        let mut v = Vault::open(d.path(), cfg()).unwrap();
+        assert!(v.history(&a).is_some());
+        v.backup(&b).unwrap();
+        let v = Vault::open(d.path(), cfg()).unwrap();
+        assert_eq!(v.stats().files, 2);
     }
 
     #[test]

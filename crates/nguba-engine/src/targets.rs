@@ -57,6 +57,7 @@ pub fn quick(all_users: bool) -> Vec<PathBuf> {
             "AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup",
         ] {
             dirs.push(home.join(sub));
+            dirs.extend(crate::places::moved(&home, sub));
         }
     }
     if let Some(win) = std::env::var_os("SystemRoot") {
@@ -151,14 +152,50 @@ pub fn new_drives(known: &mut HashSet<PathBuf>) -> Vec<Drive> {
         .collect()
 }
 
+/// Fin du programme dans une ligne sans guillemets : une extension suivie d'une
+/// séparation. Un dossier nommé `photos.com` ne doit pas couper le chemin.
+pub fn program_end(cmd: &str, exts: &[&str]) -> Option<usize> {
+    let lower = cmd.to_ascii_lowercase();
+    exts.iter()
+        .flat_map(|e| lower.match_indices(e).map(move |(i, _)| i + e.len()))
+        .filter(|&end| lower[end..].chars().next().is_none_or(|c| c.is_whitespace() || matches!(c, '"' | ',' | '/')))
+        .min()
+}
+
+/// Extensions qui lancent du code.
+const CODE: &[&str] = &[".exe", ".com", ".bat", ".cmd", ".scr", ".dll", ".ocx", ".cpl", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".ps1", ".msi", ".lnk"];
+
+/// Fichiers cités par une commande de démarrage : le programme, et ce qu'il doit
+/// lancer (`rundll32.exe C:\x\mal.dll,Go`, `wscript "C:\x y\mal.vbs"`).
+pub fn command_files(cmd: &str) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = command_exe(cmd).into_iter().collect();
+    let cmd = expand_env(cmd);
+    let quoted = cmd.split('"').enumerate().flat_map(|(i, part)| {
+        // Un passage sur deux est entre guillemets ; ailleurs, les espaces séparent.
+        if i % 2 == 1 { vec![part] } else { part.split_whitespace().collect() }
+    });
+    for t in quoted {
+        let t = t.split(',').next().unwrap_or(t);
+        // `-File:C:\x.ps1`, `/i:C:\x.dll`
+        let Some(i) = t.find(":\\").and_then(|i| i.checked_sub(1)).filter(|&i| t.is_char_boundary(i)) else { continue };
+        let t = &t[i..];
+        if CODE.iter().any(|e| t.to_ascii_lowercase().ends_with(e)) {
+            let p = PathBuf::from(t);
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
 /// Extrait l'exécutable d'une ligne de commande (`"C:\a b\x.exe" -arg`, `C:\x.exe /s`).
 pub fn command_exe(cmd: &str) -> Option<PathBuf> {
     let cmd = cmd.trim();
     let path = if let Some(rest) = cmd.strip_prefix('"') {
         rest.split('"').next()?.to_string()
     } else {
-        let lower = cmd.to_ascii_lowercase();
-        match [".exe", ".com", ".bat", ".cmd", ".scr", ".dll"].iter().filter_map(|e| lower.find(e).map(|i| i + e.len())).min() {
+        match program_end(cmd, &[".exe", ".com", ".bat", ".cmd", ".scr", ".dll"]) {
             Some(end) => cmd[..end].to_string(),
             None => cmd.split(' ').next()?.to_string(),
         }
@@ -175,7 +212,7 @@ fn expand_env(s: &str) -> String {
         return s.to_string();
     }
     let wide: Vec<u16> = s.encode_utf16().chain([0]).collect();
-    let mut buf = vec![0u16; 1024];
+    let mut buf = vec![0u16; 32_768];
     let n = unsafe { ExpandEnvironmentStringsW(wide.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) } as usize;
     if n == 0 || n > buf.len() {
         return s.to_string();
@@ -202,16 +239,16 @@ pub fn autorun_files() -> Vec<PathBuf> {
         (HKEY_CURRENT_USER, format!("{RUN}Once")),
     ];
     for sid in subkeys(HKEY_USERS, "") {
-        if sid.starts_with("S-1-5-21-") && !sid.ends_with("_Classes") {
+        // S-1-12-1 : comptes professionnels (Microsoft Entra).
+        if (sid.starts_with("S-1-5-21-") || sid.starts_with("S-1-12-1-")) && !sid.ends_with("_Classes") {
             keys.push((HKEY_USERS, format!("{sid}\\{RUN}")));
+            keys.push((HKEY_USERS, format!("{sid}\\{RUN}Once")));
         }
     }
     let mut out = Vec::new();
     for (root, path) in keys {
         for v in string_values(root, &path) {
-            if let Some(p) = command_exe(&v) {
-                out.push(p);
-            }
+            out.extend(command_files(&v));
         }
     }
     out
@@ -223,7 +260,7 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 #[cfg(windows)]
-fn subkeys(root: windows_sys::Win32::System::Registry::HKEY, path: &str) -> Vec<String> {
+pub(crate) fn subkeys(root: windows_sys::Win32::System::Registry::HKEY, path: &str) -> Vec<String> {
     use windows_sys::Win32::System::Registry::*;
     let mut out = Vec::new();
     unsafe {
@@ -248,7 +285,20 @@ fn subkeys(root: windows_sys::Win32::System::Registry::HKEY, path: &str) -> Vec<
 }
 
 #[cfg(windows)]
+pub(crate) fn string_value(root: windows_sys::Win32::System::Registry::HKEY, path: &str, name: &str) -> Option<String> {
+    named_values(root, path).into_iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v)
+}
+
+#[cfg(windows)]
 fn string_values(root: windows_sys::Win32::System::Registry::HKEY, path: &str) -> Vec<String> {
+    named_values(root, path).into_iter().map(|(_, v)| v).collect()
+}
+
+/// Valeurs texte d'une clé. Une valeur trop longue pour le tampon est relue dans
+/// un plus grand : s'arrêter là cacherait toutes les suivantes, et un programme
+/// malveillant pourrait en placer une exprès devant la sienne.
+#[cfg(windows)]
+fn named_values(root: windows_sys::Win32::System::Registry::HKEY, path: &str) -> Vec<(String, String)> {
     use windows_sys::Win32::System::Registry::*;
     let mut out = Vec::new();
     unsafe {
@@ -257,20 +307,30 @@ fn string_values(root: windows_sys::Win32::System::Registry::HKEY, path: &str) -
             return out;
         }
         let mut i = 0;
+        let mut size = 4096;
         loop {
-            let mut name = [0u16; 512];
+            let mut name = vec![0u16; 16_384];
             let mut nlen = name.len() as u32;
-            let mut data = vec![0u8; 4096];
+            let mut data = vec![0u8; size];
             let mut dlen = data.len() as u32;
             let mut ty = 0u32;
             let r = RegEnumValueW(h, i, name.as_mut_ptr(), &mut nlen, std::ptr::null(), &mut ty, data.as_mut_ptr(), &mut dlen);
+            if r == 234 && size < 1 << 20 {
+                size = 1 << 20;
+                continue;
+            }
+            size = 4096;
+            if r == 234 {
+                i += 1;
+                continue;
+            }
             if r != 0 {
                 break;
             }
             i += 1;
             if ty == REG_SZ || ty == REG_EXPAND_SZ {
                 let u: Vec<u16> = (0..dlen as usize / 2).map(|i| u16::from_le_bytes([data[2 * i], data[2 * i + 1]])).take_while(|&c| c != 0).collect();
-                out.push(String::from_utf16_lossy(&u));
+                out.push((String::from_utf16_lossy(&name[..nlen as usize]), String::from_utf16_lossy(&u)));
             }
         }
         RegCloseKey(h);
@@ -302,7 +362,9 @@ pub fn running_images() -> Vec<PathBuf> {
             if e.th32ProcessID > 4 {
                 let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, e.th32ProcessID);
                 if !h.is_null() {
-                    let mut buf = [0u16; 1024];
+                    // Longueur maximale d'un chemin : un programme ne doit pas pouvoir se cacher
+                    // dans un dossier très profond.
+                    let mut buf = vec![0u16; 32_768];
                     let mut len = buf.len() as u32;
                     if QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0 {
                         out.push(PathBuf::from(String::from_utf16_lossy(&buf[..len as usize])));
@@ -345,6 +407,19 @@ mod tests {
             assert_eq!(command_exe(r"C:\Tools\x.EXE /background"), Some(PathBuf::from(r"C:\Tools\x.EXE")));
         }
         assert_eq!(command_exe("rundll32"), None);
+        // Un dossier nommé « photos.com » ne coupe plus le chemin.
+        let end = |c: &str| program_end(c, &[".exe", ".com"]).map(|e| c[..e].to_string());
+        assert_eq!(end(r"C:\photos.com\a.exe.old\mal.exe -x").as_deref(), Some(r"C:\photos.com\a.exe.old\mal.exe"));
+        assert_eq!(end(r"C:\x\mal.exe,0").as_deref(), Some(r"C:\x\mal.exe"));
+        // Le vrai fichier lancé par un programme de Windows est vérifié aussi.
+        for (c, want) in [
+            (r"rundll32.exe C:\x\mal.dll,Go", r"C:\x\mal.dll"),
+            (r#"wscript "C:\x y\été.vbs" //B"#, r"C:\x y\été.vbs"),
+            (r"powershell -File:C:\x.ps1", r"C:\x.ps1"),
+            (r"regsvr32 /s /i:C:\x.DLL", r"C:\x.DLL"),
+        ] {
+            assert!(command_files(c).contains(&PathBuf::from(want)), "{c} {:?}", command_files(c));
+        }
         #[cfg(not(windows))]
         assert_eq!(command_exe(r#""/opt/x y/run.sh" -d"#), Some(PathBuf::from("/opt/x y/run.sh")));
     }

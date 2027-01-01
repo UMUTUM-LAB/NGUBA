@@ -192,6 +192,10 @@ pub fn looks_like_pe(head: &[u8]) -> bool {
 
 /// Analyse un fichier. `None` si ce n'est pas un exécutable PE lisible.
 pub fn assess_file(path: &Path) -> Option<RiskReport> {
+    crate::guarded(|| assess_one(path)).flatten()
+}
+
+fn assess_one(path: &Path) -> Option<RiskReport> {
     let meta = std::fs::metadata(path).ok()?;
     if !meta.is_file() {
         return None;
@@ -221,7 +225,7 @@ const WHOLE: u64 = if cfg!(target_pointer_width = "64") { 200 << 20 } else { 32 
 fn assess_deflated(name: &str, location: &str, mut d: crate::big::Deflated) -> Option<RiskReport> {
     // La signature couvre le fichier entier : elle ne vaut rien sur la forme dégonflée.
     if let Some(pe) = d.data.get(0x3c..0x40).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize) {
-        let optional = pe + 24;
+        let optional = pe.saturating_add(24).min(d.data.len());
         let dirs = if d.data.get(optional..optional + 2) == Some(&[0x0b, 0x02]) { 112 } else { 96 };
         if let Some(security) = d.data.get_mut(optional + dirs + 32..optional + dirs + 40) {
             security.fill(0);
@@ -319,12 +323,12 @@ pub fn assess_bytes(name: &str, location: &str, data: &[u8]) -> Option<RiskRepor
         }
         let (off, size) = (s.raw_data_offset() as usize, s.raw_data_size() as usize);
         if size >= 4096 && off < data.len() {
-            let end = (off + size).min(data.len());
+            let end = off.saturating_add(size).min(data.len());
             if exec && entropy(&data[off..end]) > 7.2 {
                 packed_entropy = true;
             }
         }
-        if size > 0 && entry >= s.raw_data_offset() && (entry as usize) < off + size {
+        if size > 0 && entry >= s.raw_data_offset() && (entry as usize) < off.saturating_add(size) {
             entry_section = Some(i);
         }
     }

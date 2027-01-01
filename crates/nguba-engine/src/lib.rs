@@ -13,6 +13,7 @@ pub mod elevout;
 pub mod eval;
 pub mod legacy;
 pub mod online;
+pub mod places;
 pub mod quarantine;
 pub mod risk;
 pub mod safefs;
@@ -170,7 +171,12 @@ impl Engine {
     /// Charge les règles les plus récentes (intégrées ou mises à jour dans
     /// `data_dir`) + éventuellement un dossier de règles personnelles.
     pub fn load(data_dir: &Path, extra_dir: Option<&Path>) -> Result<Self, EngineError> {
-        let mut e = Self::from_bundle(&bundle::effective(data_dir), extra_dir)?;
+        let mut e = match Self::from_bundle(&bundle::effective(data_dir), extra_dir) {
+            Ok(e) => e,
+            // Base communautaire refusée par cette version du moteur : les règles de
+            // Nguba seules valent mieux que pas de protection du tout.
+            Err(_) => Self::from_bundle(&bundle::best(data_dir), extra_dir).or_else(|_| Self::from_bundle(&bundle::RuleBundle::embedded(), extra_dir))?,
+        };
         e.allow_dir = Some(data_dir.to_path_buf());
         Ok(e)
     }
@@ -384,6 +390,12 @@ impl Engine {
     /// Comme [`Engine::scan_file`] ; la lecture d'un gros fichier s'arrête dès que
     /// `cancel` passe à `true` (le résultat est alors une erreur).
     pub fn scan_file_cancellable(&self, path: &Path, cancel: &AtomicBool) -> ScanEvent {
+        // Un fichier piégé qui ferait planter un lecteur de format ne doit pas
+        // emporter toute la protection : il devient une simple erreur.
+        guarded(|| self.scan_one(path, cancel)).unwrap_or_else(|| ScanEvent::Error { path: path.into(), error: "fichier impossible à lire (format anormal)".into() })
+    }
+
+    fn scan_one(&self, path: &Path, cancel: &AtomicBool) -> ScanEvent {
         let meta = match fs::symlink_metadata(path) {
             Ok(m) => m,
             Err(e) => return ScanEvent::Error { path: path.into(), error: e.to_string() },
@@ -559,6 +571,11 @@ impl Engine {
     }
 }
 
+/// Résultat de `f`, ou `None` si elle a planté.
+pub(crate) fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
+}
+
 /// Nombre de fils d'analyse conseillé : la moitié des cœurs (au moins 1, au plus 8),
 /// pour laisser la machine utilisable pendant l'analyse.
 pub fn default_threads() -> usize {
@@ -573,7 +590,19 @@ pub fn data_dir() -> PathBuf {
     }
 }
 
-/// Empreinte SHA-256 en hexadécimal.
+/// Empreinte d'un fichier, lu par morceaux : il peut faire plusieurs Go.
+pub fn sha256_file(path: &Path) -> std::io::Result<String> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path)?;
+    let (mut h, mut buf) = (Sha256::new(), vec![0u8; 1 << 20]);
+    loop {
+        match f.read(&mut buf)? {
+            0 => return Ok(hex::encode(h.finalize())),
+            n => h.update(&buf[..n]),
+        }
+    }
+}
+
 pub fn sha256_hex(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
 }

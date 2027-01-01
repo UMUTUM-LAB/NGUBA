@@ -1687,6 +1687,8 @@ const STOP_KIND = {
   recovered: ["Protection relancée", "warn"],
   harden_failed: ["Autoprotection partielle", "warn"],
   taken_back: ["Dossier de Nguba nettoyé", "warn"],
+  monitor_restarted: ["Surveillance relancée", "warn"],
+  config_reset: ["Réglages abîmés remplacés", "warn"],
 };
 function causeHtml(c) {
   if (!c) return "";
@@ -2256,7 +2258,9 @@ function renderUsageTable(progs, now) {
   $("#ptr-empty").hidden = !!progs.length;
   const smax = Math.max(1, ...progs.map((p) => p.sent)), rmax = Math.max(1, ...progs.map((p) => p.recv));
   const ips = progs.map((p) => p.remotes[0] && p.remotes[0].ip).filter((ip) => ip && !ipInfo.has(ip));
-  if (ips.length) invoke("osint_lookup", { ips: ips.slice(0, 80) }, 30000).then((l) => { l.forEach((i) => ipInfo.set(i.ip, i)); renderUsageTable(progs, now); }).catch(() => {});
+  const ask = ips.slice(0, 80);
+  // Une adresse restée sans réponse compte comme vue : sinon le tableau la redemanderait sans fin.
+  if (ask.length) invoke("osint_lookup", { ips: ask }, 30000).then((l) => { l.forEach((i) => ipInfo.set(i.ip, i)); ask.forEach((ip) => { if (!ipInfo.has(ip)) ipInfo.set(ip, {}); }); renderUsageTable(progs, now); }).catch(() => {});
   tb.innerHTML = progs.map((p) => {
     const r = p.remotes[0];
     const info = r ? ipInfo.get(r.ip) || {} : {};
@@ -2785,7 +2789,7 @@ async function loadVault() {
     const tb = $("#vault-table tbody");
     tb.innerHTML = items.map((h, i) => {
       const last = h.versions[h.versions.length - 1] || {};
-      const opts = h.versions.map((ver, j) => `<option value="${j + 1}">${fmtDate(ver.saved)} · ${fmtBytes(ver.size)}</option>`).reverse().join("");
+      const opts = h.versions.map((ver, j) => `<option value="${j}">${fmtDate(ver.saved)} · ${fmtBytes(ver.size)}</option>`).reverse().join("");
       return `<tr data-i="${i}"><td><strong>${esc(baseName(h.path))}</strong></td><td class="path">${esc(dirName(h.path))}</td>
         <td><span class="ver-dots">${h.versions.map(() => "<i></i>").join("")}</span> ${h.versions.length}</td>
         <td class="date">${fmtDate(last.saved)}</td><td>${fmtBytes(last.size || 0)}</td>
@@ -2794,7 +2798,7 @@ async function loadVault() {
     tb.querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
       const tr = b.closest("tr");
       const h = items[+tr.dataset.i];
-      const version = +tr.querySelector(".ver-sel").value;
+      const sha256 = h.versions[+tr.querySelector(".ver-sel").value].sha256;
       let to = null;
       if (b.dataset.act === "copy") {
         const p = String(h.path);
@@ -2808,7 +2812,7 @@ async function loadVault() {
       }
       b.disabled = true;
       try {
-        await invoke("vault_restore", { path: h.path, version, to }, 0);
+        await invoke("vault_restore", { path: h.path, sha256, to }, 0);
         showMsg($("#vault-msg"), to ? `Copie créée : ${to}` : `Restauré : ${h.path}`, false);
       } catch (e) {
         showMsg($("#vault-msg"), errText(e), true);

@@ -5,11 +5,11 @@
 //! « catalogue » signé par Microsoft : on cherche alors le fichier dans les
 //! catalogues. Aucune vérification en ligne (révocation) : rapide et sans réseau.
 
+use nguba_engine::cache::Identity;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::SystemTime;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
@@ -48,16 +48,17 @@ impl Signature {
     }
 }
 
-/// Cache (chemin, taille, date de modification) -> signature.
-type CacheMap = HashMap<PathBuf, (u64, Option<SystemTime>, Signature)>;
+/// Cache chemin -> identité du fichier et signature. La taille et la date ne
+/// suffisent pas : un programme peut les remettre après avoir pris la place d'un
+/// fichier signé (voir `nguba_engine::cache`).
+type CacheMap = HashMap<PathBuf, (Identity, Signature)>;
 static CACHE: Mutex<Option<CacheMap>> = Mutex::new(None);
 
 /// Vérifie la signature, avec un cache tant que le fichier ne change pas.
 pub fn check_cached(path: &Path) -> Signature {
-    let meta = std::fs::metadata(path).ok();
-    let key = (meta.as_ref().map(|m| m.len()).unwrap_or(0), meta.as_ref().and_then(|m| m.modified().ok()));
-    if let Some((l, m, s)) = CACHE.lock().unwrap().as_ref().and_then(|c| c.get(path)) {
-        if (*l, *m) == key {
+    let Some(key) = nguba_engine::cache::identity(path) else { return check(path) };
+    if let Some((k, s)) = CACHE.lock().unwrap().as_ref().and_then(|c| c.get(path)) {
+        if *k == key {
             return s.clone();
         }
     }
@@ -67,7 +68,7 @@ pub fn check_cached(path: &Path) -> Signature {
     if c.len() > 4000 {
         c.clear();
     }
-    c.insert(path.to_path_buf(), (key.0, key.1, s.clone()));
+    c.insert(path.to_path_buf(), (key, s.clone()));
     s
 }
 

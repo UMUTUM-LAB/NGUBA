@@ -35,7 +35,7 @@ pub fn start(app: AppHandle, osint: Slot) {
                 let obs = col.sample(now);
                 let db = osint_db(&osint);
                 let ctx = nguba_intel::LiveContext { osint: &db };
-                let new = eng.lock().unwrap().observe(&obs, &ctx);
+                let Some(new) = crate::survive(|| eng.lock().unwrap_or_else(|e| e.into_inner()).observe(&obs, &ctx)) else { continue };
                 if !new.is_empty() {
                     let s = ui_bg::UiSettings::load(&ui_bg::settings_path());
                     if s.notifications {
@@ -53,7 +53,7 @@ pub fn start(app: AppHandle, osint: Slot) {
                     let _ = app.emit("intel-findings", new.len());
                 }
                 if tick.is_multiple_of(6) {
-                    let _ = eng.lock().unwrap().save(&dir);
+                    let _ = eng.lock().unwrap_or_else(|e| e.into_inner()).save(&dir);
                 }
             }
         })
@@ -66,11 +66,11 @@ fn save(e: &Engine) {
 
 #[tauri::command]
 pub async fn intel_overview() -> Result<nguba_intel::Overview, String> {
-    background(|| engine().lock().unwrap().overview(nguba_net::now_secs())).await
+    background(|| engine().lock().unwrap_or_else(|e| e.into_inner()).overview(nguba_net::now_secs())).await
 }
 
 pub fn findings() -> Vec<nguba_intel::Finding> {
-    engine().lock().unwrap().overview(nguba_net::now_secs()).findings
+    engine().lock().unwrap_or_else(|e| e.into_inner()).overview(nguba_net::now_secs()).findings
 }
 
 /// `status` : open, ack (vue) ou allow (c'est normal).
@@ -84,7 +84,7 @@ pub async fn intel_set(id: String, status: String) -> Result<bool, String> {
     };
     background(move || {
         let eng = engine();
-        let mut e = eng.lock().unwrap();
+        let mut e = eng.lock().unwrap_or_else(|e| e.into_inner());
         let ok = e.set_status(&id, st);
         save(&e);
         ok
@@ -96,7 +96,7 @@ pub async fn intel_set(id: String, status: String) -> Result<bool, String> {
 pub async fn intel_reset() -> Result<(), String> {
     background(|| {
         let eng = engine();
-        let mut e = eng.lock().unwrap();
+        let mut e = eng.lock().unwrap_or_else(|e| e.into_inner());
         e.reset(nguba_net::now_secs());
         save(&e);
     })
@@ -128,5 +128,5 @@ pub async fn intel_active() -> Result<respond::Active, String> {
 
 /// Vue d'ensemble actuelle (pour le rapport comportemental).
 pub fn overview_now() -> nguba_intel::Overview {
-    engine().lock().unwrap().overview(nguba_net::now_secs())
+    engine().lock().unwrap_or_else(|e| e.into_inner()).overview(nguba_net::now_secs())
 }

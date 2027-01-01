@@ -90,6 +90,21 @@ pub fn find(root: &Path, rel: &str) -> Option<PathBuf> {
     })
 }
 
+/// Démarrages automatiques de chaque compte (`NTUSER.DAT`).
+fn user_commands(root: &Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let Some(users) = find(root, "Users") else { return out };
+    for u in std::fs::read_dir(users).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())) {
+        let Some(h) = find(&u.path(), "NTUSER.DAT").and_then(|p| std::fs::read(p).ok()).and_then(Hive::parse) else { continue };
+        for k in ["Run", "RunOnce"] {
+            if let Some(k) = h.open(&format!(r"Software\Microsoft\Windows\CurrentVersion\{k}")) {
+                out.extend(h.values(k).into_iter().map(|v| (format!("démarrage de {} ({})", u.file_name().to_string_lossy(), v.name), v.text())));
+            }
+        }
+    }
+    out
+}
+
 fn load_hive(root: &Path, name: &str) -> Option<Hive> {
     Hive::parse(std::fs::read(find(root, &format!("Windows/System32/config/{name}"))?).ok()?)
 }
@@ -139,7 +154,7 @@ pub fn assign_letters(volumes: &mut [Volume]) -> Option<Hive> {
 
 /// Commandes lancées toutes seules par ce Windows : (origine, commande).
 pub fn startup_commands(root: &Path) -> Vec<(String, String)> {
-    let mut out = Vec::new();
+    let mut out = user_commands(root);
     // Tâches planifiées : un fichier XML par tâche.
     if let Some(dir) = find(root, "Windows/System32/Tasks") {
         let mut todo = vec![dir.clone()];
@@ -162,7 +177,7 @@ pub fn startup_commands(root: &Path) -> Vec<(String, String)> {
         }
     }
     if let Some(h) = load_hive(root, "SOFTWARE") {
-        for k in [r"Microsoft\Windows\CurrentVersion\Run", r"WOW6432Node\Microsoft\Windows\CurrentVersion\Run"] {
+        for k in [r"Microsoft\Windows\CurrentVersion\Run", r"Microsoft\Windows\CurrentVersion\RunOnce", r"WOW6432Node\Microsoft\Windows\CurrentVersion\Run"] {
             if let Some(k) = h.open(k) {
                 out.extend(h.values(k).into_iter().map(|v| (format!("démarrage de Windows ({})", v.name), v.text())));
             }

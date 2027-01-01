@@ -128,7 +128,7 @@ fn automatic_commands(file: &str, text: &str) -> Vec<String> {
     let mut out = Vec::new();
     if file.ends_with(".toml") {
         out.extend(text.lines().filter_map(|l| l.split_once('=')).filter(|(k, _)| matches!(k.trim(), "notify" | "command")).map(|(_, v)| v.trim().to_string()));
-    } else if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')) {
+    } else if let Ok(v) = serde_json::from_str::<serde_json::Value>(&plain_json(text)) {
         for key in ["hooks", "mcpServers"] {
             if let Some(h) = v.get(key) {
                 collect(h, &mut out);
@@ -170,11 +170,54 @@ fn servers_from(map: &serde_json::Map<String, serde_json::Value>, app: &str, fil
     }
 }
 
+/// Les agents acceptent des commentaires et une virgule de trop, que le JSON
+/// strict refuse : un seul `/* */` ajouté au fichier cacherait un outil malveillant.
+fn plain_json(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut it = text.trim_start_matches('\u{feff}').chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '"' => {
+                out.push(c);
+                while let Some(c) = it.next() {
+                    out.push(c);
+                    match c {
+                        '\\' => out.extend(it.next()),
+                        '"' => break,
+                        _ => {}
+                    }
+                }
+            }
+            '/' if it.peek() == Some(&'/') => while it.next_if(|c| *c != '\n').is_some() {},
+            '/' if it.peek() == Some(&'*') => {
+                it.next();
+                let mut last = ' ';
+                for c in it.by_ref() {
+                    if last == '*' && c == '/' {
+                        break;
+                    }
+                    last = c;
+                }
+            }
+            '}' | ']' => {
+                let kept = out.trim_end();
+                if let Some(kept) = kept.strip_suffix(',') {
+                    out.truncate(kept.len());
+                }
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// Lit un fichier JSON de configuration d'agent.
 pub fn parse_json(app: &str, file: &str, text: &str, servers: &mut Vec<McpServer>, risks: &mut Vec<Risk>) {
-    // Certains fichiers (VS Code) tolèrent les commentaires : on les retire grossièrement.
-    let cleaned: String = text.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&cleaned) else {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&plain_json(text)) else {
+        if !text.trim().is_empty() {
+            risk(risks, "info", app, "", file, "ce fichier de réglages est mal écrit : Nguba n'a pas pu vérifier les outils qu'il ajoute".into());
+        }
         return;
     };
     for key in ["mcpServers", "servers"] {
@@ -241,7 +284,8 @@ pub fn parse_codex_toml(file: &str, text: &str, servers: &mut Vec<McpServer>, ri
             }
             let sect = l.trim_matches(['[', ']']);
             if let Some(name) = sect.strip_prefix("mcp_servers.") {
-                if !name.contains('.') {
+                // `"a.b"` : un seul nom entre guillemets, pas une sous-section.
+                if !name.contains('.') || (name.starts_with('"') && name.ends_with('"') && name.matches('"').count() == 2) {
                     current = Some(McpServer { app: "Codex".into(), name: unq(name), command: String::new(), args: vec![], url: String::new(), env_keys: vec![], file: file.into() });
                 }
             }
@@ -298,7 +342,7 @@ pub fn server_risks(s: &McpServer, raw_json: Option<&str>, risks: &mut Vec<Risk>
     let runner = ["npx", "npx.cmd", "npx.exe", "bunx", "uvx", "uvx.exe", "pnpx"].iter().any(|r| cmd.rsplit('\\').next() == Some(*r));
     let pkg = s.args.iter().find(|a| !a.starts_with('-'));
     // Version épinglée : « nom@1.2.3 » ou « @org/nom@1.2.3 ».
-    let npx_unpinned = runner && pkg.is_some_and(|p| p.len() > 1 && !p[1..].contains('@') && !p.contains("=="));
+    let npx_unpinned = runner && pkg.is_some_and(|p| p.len() > 1 && !p.chars().skip(1).any(|c| c == '@') && !p.contains("=="));
     if npx_unpinned {
         risk(risks, "info", &s.app, &s.name, &s.file, format!("le serveur « {} » télécharge la dernière version d'un paquet à chaque lancement : une version piégée serait installée sans que vous le voyiez", s.name));
     }
@@ -435,6 +479,19 @@ mod tests {
 
     fn inventory(home: &Path, appdata: &Path, now: u64) -> Inventory {
         super::inventory(&Places { home, appdata, programdata: Path::new("/aucun"), trusted: &|_| false }, &Inventory::default(), now)
+    }
+
+    #[test]
+    fn a_comment_does_not_hide_a_tool() {
+        let t = "\u{feff}{ /* salut */ \"mcpServers\": { // fin\n \"x\": { \"command\": \"a//b\", \"args\": [\"/* \\\" */\",], }, }, }";
+        let (mut servers, mut risks) = (vec![], vec![]);
+        parse_json("Cursor", "f", t, &mut servers, &mut risks);
+        assert_eq!((servers[0].command.as_str(), servers[0].args[0].as_str()), ("a//b", "/* \" */"));
+        parse_json("Cursor", "f", "{ mcpServers", &mut servers, &mut risks);
+        assert_eq!(risks.len(), 1);
+        let mut servers = vec![];
+        parse_codex_toml("f", "[mcp_servers.\"a.b\"]\ncommand = \"x\"\n[mcp_servers.\"a.b\".env]\nK = \"v\"", &mut servers, &mut risks);
+        assert_eq!((servers.len(), servers[0].command.as_str()), (1, "x"));
     }
 
     #[test]

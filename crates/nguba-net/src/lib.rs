@@ -27,6 +27,8 @@ pub mod services;
 pub mod traceroute;
 pub mod udp;
 
+pub use nguba_engine::trustenv::system_tool;
+
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 

@@ -32,6 +32,7 @@ mod hidden;
 mod intrusion;
 pub mod logons;
 pub mod massdelete;
+pub mod place;
 pub mod posture;
 pub mod promptguard;
 pub mod script;
@@ -125,6 +126,8 @@ struct ActorState {
     canary: u32,
     events: VecDeque<Event>,
     reported: Option<Level>,
+    /// Opérations vues depuis le début.
+    seen: u64,
 }
 
 pub struct Analyzer {
@@ -269,6 +272,12 @@ impl Analyzer {
         }
 
         st.canary = st.canary.max(canary_hit);
+        st.seen += 1;
+        // Installation ou décompression de milliers de fichiers : tout recompter à
+        // chaque fichier prendrait le processeur et retarderait la détection.
+        if canary_hit == 0 && st.events.len() > 400 && !st.seen.is_multiple_of(16) {
+            return None;
+        }
         let (score, reasons) = score(st, st.canary, &self.gone);
         let level = if score >= BLOCK_SCORE {
             Level::Block

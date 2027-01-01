@@ -190,15 +190,31 @@ fn hide(_path: &Path) {}
 
 /// Programmes qui ouvrent des fichiers sans intention de les lire :
 /// indexation, antivirus, synchronisation, sauvegarde, Explorateur.
-pub fn benign_opener(image: &str) -> bool {
+///
+/// Un nom ne suffit pas, n'importe quel programme peut le prendre : un composant
+/// de Windows doit être dans le dossier de Windows, et les autres être signés.
+pub fn benign_opener(image: &str, signed: impl FnOnce() -> bool) -> bool {
     let b = crate::agentic::base(image);
-    matches!(
+    let windows = matches!(
         b.as_str(),
-        "searchprotocolhost.exe" | "searchindexer.exe" | "searchfilterhost.exe" | "msmpeng.exe" | "mpdefendercoreservice.exe" | "nissrv.exe"
-            | "explorer.exe" | "onedrive.exe" | "filecoauth.exe" | "dropbox.exe" | "googledrivefs.exe" | "icloudckks.exe" | "idrive.exe"
-            | "backblaze.exe" | "bzfilelist.exe" | "bztransmit64.exe" | "wbengine.exe" | "sdclt.exe" | "filehistory.exe" | "vssvc.exe"
-            | "system" | "registry" | "svchost.exe" | "dllhost.exe" | "smartscreen.exe" | "compattelrunner.exe" | "tiworker.exe"
-    ) || b.starts_with("nguba")
+        "searchprotocolhost.exe" | "searchindexer.exe" | "searchfilterhost.exe" | "explorer.exe" | "wbengine.exe" | "sdclt.exe" | "filehistory.exe"
+            | "vssvc.exe" | "svchost.exe" | "dllhost.exe" | "smartscreen.exe" | "compattelrunner.exe" | "tiworker.exe"
+    );
+    let others = matches!(
+        b.as_str(),
+        "msmpeng.exe" | "mpdefendercoreservice.exe" | "nissrv.exe" | "onedrive.exe" | "filecoauth.exe" | "dropbox.exe" | "googledrivefs.exe"
+            | "icloudckks.exe" | "idrive.exe" | "backblaze.exe" | "bzfilelist.exe" | "bztransmit64.exe"
+    );
+    matches!(b.as_str(), "system" | "registry") && !image.contains('\\')
+        || (windows && crate::place::is_windows_component(image))
+        || is_nguba(&b)
+        || (others && signed())
+}
+
+/// Nos programmes, qui lisent tous les fichiers pendant une analyse. Ils ne sont
+/// pas signés : on ne peut les reconnaître qu'à leur nom exact.
+pub fn is_nguba(base: &str) -> bool {
+    matches!(base, "nguba.exe" | "nguba-ui.exe" | "nguba-service.exe")
 }
 
 /// Explication d'un piège déclenché.
@@ -253,7 +269,12 @@ mod tests {
     fn contents_differ_by_seed() {
         assert_ne!(content("ssh", 1).1, content("ssh", 2).1);
         assert!(content("env", 3).0.contains("OPENAI_API_KEY=sk-proj-"));
-        assert!(benign_opener(r"C:\Windows\System32\SearchProtocolHost.exe"));
-        assert!(!benign_opener(r"C:\Users\a\AppData\Local\Temp\x.exe"));
+        assert!(benign_opener(r"C:\Windows\System32\SearchProtocolHost.exe", || false));
+        assert!(benign_opener(r"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MsMpEng.exe", || true));
+        assert!(benign_opener(r"C:\Outils\nguba-ui.exe", || false));
+        // Le nom d'un programme connu ne suffit pas.
+        for fake in [r"C:\Users\a\AppData\Local\Temp\x.exe", r"C:\Users\a\Downloads\explorer.exe", r"C:\Windows\Temp\svchost.exe", r"C:\Users\a\OneDrive.exe", r"C:\Users\a\nguba-vol.exe"] {
+            assert!(!benign_opener(fake, || false), "{fake}");
+        }
     }
 }

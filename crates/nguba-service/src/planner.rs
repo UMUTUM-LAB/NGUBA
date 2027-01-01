@@ -65,7 +65,9 @@ fn schedule_due(s: &Schedule, state: &mut State, now: u64) -> bool {
         return false;
     }
     let sig = signature(s);
-    if state.signature != sig {
+    // Dernière analyse « dans le futur » : l'horloge a été fausse un moment. Sans
+    // cela, plus aucune analyse n'aurait lieu avant cette date.
+    if state.signature != sig || state.last_run > now + 86_400 {
         state.last_run = now;
         state.signature = sig;
         return false;
@@ -109,6 +111,9 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
         save_state(&state);
     }
     let mut usb_threads: Vec<JoinHandle<()>> = Vec::new();
+    // À part aussi : une analyse complète dure des heures, pendant lesquelles une
+    // clé USB branchée doit quand même être analysée.
+    let mut planned: Option<JoinHandle<()>> = None;
     loop {
         std::thread::park_timeout(DRIVE_POLL);
         if stop.load(Ordering::Relaxed) {
@@ -128,8 +133,13 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
             }
         }
         usb_threads.retain(|t| !t.is_finished());
+        if let Some(t) = planned.take_if(|t| t.is_finished()) {
+            let _ = t.join();
+            state.last_run = now_secs();
+            save_state(&state);
+        }
         // Analyse planifiée.
-        if last_check.elapsed() >= SCHEDULE_POLL {
+        if planned.is_none() && last_check.elapsed() >= SCHEDULE_POLL {
             last_check = Instant::now();
             cfg = Config::load_or_default(&cfg_path);
             let now = now_secs();
@@ -141,9 +151,8 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
                     Kind::Full => targets::full(),
                 };
                 // Priorité aux autres programmes : 2 fils seulement pour une analyse planifiée.
-                scan(&cfg, kind.as_str(), "analyse planifiée", &t, 2, &sink, &stop);
-                state.last_run = now_secs();
-                save_state(&state);
+                let (cfg, sink, stop) = (cfg.clone(), sink.clone(), stop.clone());
+                planned = Some(std::thread::spawn(move || scan(&cfg, kind.as_str(), "analyse planifiée", &t, 2, &sink, &stop)));
             } else if !before {
                 save_state(&state);
             }
@@ -151,6 +160,11 @@ fn run(cfg_path: PathBuf, sink: Sink, stop: Arc<AtomicBool>) {
     }
     for t in usb_threads {
         let _ = t.join();
+    }
+    if let Some(t) = planned {
+        let _ = t.join();
+        state.last_run = now_secs();
+        save_state(&state);
     }
 }
 
@@ -346,6 +360,10 @@ mod tests {
         assert_eq!(st.last_run, now);
         // Une semaine plus tard, l'échéance quotidienne est dépassée.
         assert!(schedule_due(&s, &mut st, now + 7 * 86400));
+        // Horloge partie en 2099 puis corrigée : les analyses reprennent.
+        st.last_run = now + 70 * 365 * 86400;
+        assert!(!schedule_due(&s, &mut st, now));
+        assert!(schedule_due(&s, &mut st, now + 2 * 86400));
         let off = Schedule { enabled: false, ..Schedule::default() };
         assert!(!schedule_due(&off, &mut st, now + 30 * 86400));
     }
