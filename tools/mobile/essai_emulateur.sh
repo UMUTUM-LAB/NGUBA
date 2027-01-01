@@ -467,7 +467,7 @@ HAUT=$(milieu 'class="android.webkit.WebView"' | awk '{print 2*$2-$3}' || true)
 if proposition $((L / 2)) $((${HAUT:-0} + 190 * D / 160)) $((${HAUT:-0} + 220 * D / 160)) 0 7c-page; then
   [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
   # Une page montrée par une application peut mener à un faux site : son adresse est dite, et le choix confirmé.
-  ! ecran | grep -q 'Banque&#10;eric' || ecran | grep -q "montre une page de" || rate "ÉCHEC : adresse de la page interne non montrée"
+  ! ecran | grep -q 'Banque&#10;eric' || ecran | grep -q "montre une page de" || { ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : adresse de la page interne non montrée"; }
   toucher "Banque&#10;eric" || true
   sleep 2; toucher "Remplir" || true
   sleep 4
