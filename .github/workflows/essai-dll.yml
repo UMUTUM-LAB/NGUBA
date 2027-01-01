@@ -1,0 +1,62 @@
+name: Essai temporaire (fausses bibliotheques)
+on:
+  pull_request:
+    paths: [".github/workflows/essai-dll.yml"]
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [avant, apres]
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: |
+          rustup toolchain install stable --profile minimal --component llvm-tools
+          rustup default stable
+          if ("${{ matrix.mode }}" -eq "avant") { $env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/DEPENDENTLOADFLAG:0x800"; cargo build -p nguba-service -p nguba-cli }
+          else { cargo build -p nguba-service -p nguba-cli -p nguba-ui }
+          if ($LASTEXITCODE) { throw "construction" }
+          $ro = Get-ChildItem "$(rustc --print sysroot)" -Recurse -Filter llvm-readobj.exe | Select-Object -First 1
+          $t = "$env:RUNNER_TEMP\t"; New-Item -ItemType Directory $t | Out-Null
+          $noms = @(); $mal = 0
+          foreach ($e in Get-ChildItem target\debug\nguba*.exe | Where-Object Name -in "nguba.exe", "nguba-service.exe", "nguba-ui.exe") {
+            Copy-Item $e $t
+            $o = & $ro.FullName --coff-load-config --coff-imports $e.FullName
+            Write-Host "== $($e.Name)"
+            $o | Select-String "DependentLoadFlags" | Out-Host
+            $o | Select-String "^(Delay)?Import|Name: .*\.dll" | ForEach-Object { $_.Line.Trim() } | Join-String -Separator " " | Out-Host
+            $noms += $o | Select-String "Name: (.*)\.dll" | ForEach-Object { $_.Matches[0].Groups[1].Value.ToLower() }
+          }
+          $known = (Get-Item "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\KnownDLLs").Property | ForEach-Object { (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\KnownDLLs").$_ }
+          Write-Host "KnownDLLs : $known"
+          $noms += "cryptbase", "sspicli", "netutils", "srvcli", "wkscli", "profapi", "msasn1", "dpapi", "gpapi", "rsaenh", "cryptsp", "samcli", "umpdc", "dbgcore", "winsta", "devobj", "ntmarta", "kernel.appcore", "windows.storage", "wldp", "apphelp", "textshaping", "coremessaging", "dcomp", "winnsi", "dhcpcsvc", "dhcpcsvc6", "rasadhlp", "mpr", "logoncli"
+          foreach ($e in "nguba.exe", "nguba-service.exe") {
+            foreach ($d in ($noms | Sort-Object -Unique)) {
+              Set-Content "$t\$d.dll" "fausse"
+              if ($e -eq "nguba.exe") { & "$t\$e" privacy startup --json *> $null } else { & "$t\$e" status *> $null }
+              if ($LASTEXITCODE -lt 0 -or $LASTEXITCODE -gt 100) { Write-Host "CHARGE $e : $d (code $LASTEXITCODE)"; $mal++ }
+              Remove-Item "$t\$d.dll"
+            }
+          }
+          if (Test-Path "$t\nguba-ui.exe") {
+            foreach ($tour in 1, 2) {
+              if ($tour -eq 2) { foreach ($d in ($noms | Sort-Object -Unique)) { Set-Content "$t\$d.dll" "fausse" } }
+              $p = Start-Process "$t\nguba-ui.exe" -PassThru
+              for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited -or $p.MainWindowTitle) { break } }
+              Start-Sleep 8; $p.Refresh()
+              $w = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count
+              Write-Host "Interface tour $tour : ferme=$($p.HasExited) code=$($p.ExitCode) titre=$($p.MainWindowTitle) webview=$w"
+              if ($p.HasExited) { $mal++ } else {
+                $p.Modules | Where-Object { $_.FileName -notlike "C:\Windows\*" } | ForEach-Object { Write-Host "  module $($_.FileName)" }
+                Stop-Process $p
+              }
+              Start-Sleep 2
+            }
+          }
+          if ($mal) { throw "$mal fausse(s) bibliotheque(s) chargee(s)" }

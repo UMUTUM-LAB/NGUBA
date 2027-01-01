@@ -44,6 +44,10 @@ pub fn apply() {}
 /// À appeler en première ligne de `main`, avant tout autre fil.
 #[cfg(windows)]
 pub fn apply() {
+    use windows_sys::Win32::System::LibraryLoader::{SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    // Avant tout : une fausse bibliothèque posée à côté du programme n'est jamais chargée.
+    // SAFETY : simple réglage du processus.
+    unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) };
     for v in DANGEROUS {
         std::env::remove_var(v);
     }

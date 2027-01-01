@@ -3,10 +3,55 @@
 # mise à jour intégrée ne remplace que les trois programmes.
 [target.'cfg(all(windows, target_env = "msvc"))']
 #
-# DEPENDENTLOADFLAG 0x800 : les bibliothèques de Windows sont prises dans System32
-# seulement. Sinon, une fausse DLL téléchargée à côté de la version portable
-# serait chargée par Nguba, avec ses droits d'administrateur.
-rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]
+# Les bibliothèques de Windows sont prises dans System32 seulement. Sinon, une fausse
+# DLL téléchargée à côté de la version portable serait chargée par Nguba, avec ses
+# droits d'administrateur. DEPENDENTLOADFLAG ne protège que nos propres appels, pas
+# ceux des bibliothèques de Windows entre elles : les autres sont donc chargées au
+# premier usage (DELAYLOAD), après `trustenv::apply` qui limite la recherche à System32.
+rustflags = [
+    "-C", "target-feature=+crt-static",
+    "-C", "link-arg=/DEPENDENTLOADFLAG:0x800",
+    "-C", "link-arg=delayimp.lib",
+    "-C", "link-arg=/IGNORE:4199",
+    "-C", "link-arg=/DELAYLOAD:bcrypt.dll",
+    "-C", "link-arg=/DELAYLOAD:bcryptprimitives.dll",
+    "-C", "link-arg=/DELAYLOAD:version.dll",
+    "-C", "link-arg=/DELAYLOAD:crypt32.dll",
+    "-C", "link-arg=/DELAYLOAD:wintrust.dll",
+    "-C", "link-arg=/DELAYLOAD:iphlpapi.dll",
+    "-C", "link-arg=/DELAYLOAD:userenv.dll",
+    "-C", "link-arg=/DELAYLOAD:secur32.dll",
+    "-C", "link-arg=/DELAYLOAD:netapi32.dll",
+    "-C", "link-arg=/DELAYLOAD:dbghelp.dll",
+    "-C", "link-arg=/DELAYLOAD:wevtapi.dll",
+    "-C", "link-arg=/DELAYLOAD:tdh.dll",
+    "-C", "link-arg=/DELAYLOAD:dnsapi.dll",
+    "-C", "link-arg=/DELAYLOAD:cryptbase.dll",
+    "-C", "link-arg=/DELAYLOAD:ncrypt.dll",
+    "-C", "link-arg=/DELAYLOAD:winhttp.dll",
+    "-C", "link-arg=/DELAYLOAD:wininet.dll",
+    "-C", "link-arg=/DELAYLOAD:wtsapi32.dll",
+    "-C", "link-arg=/DELAYLOAD:powrprof.dll",
+    "-C", "link-arg=/DELAYLOAD:winmm.dll",
+    "-C", "link-arg=/DELAYLOAD:dwmapi.dll",
+    "-C", "link-arg=/DELAYLOAD:uxtheme.dll",
+    "-C", "link-arg=/DELAYLOAD:propsys.dll",
+    "-C", "link-arg=/DELAYLOAD:shcore.dll",
+    "-C", "link-arg=/DELAYLOAD:oleacc.dll",
+    "-C", "link-arg=/DELAYLOAD:fltlib.dll",
+    "-C", "link-arg=/DELAYLOAD:amsi.dll",
+    "-C", "link-arg=/DELAYLOAD:pdh.dll",
+    "-C", "link-arg=/DELAYLOAD:cfgapi32.dll",
+    "-C", "link-arg=/DELAYLOAD:virtdisk.dll",
+    "-C", "link-arg=/DELAYLOAD:mswsock.dll",
+    "-C", "link-arg=/DELAYLOAD:urlmon.dll",
+    "-C", "link-arg=/DELAYLOAD:dxgi.dll",
+    "-C", "link-arg=/DELAYLOAD:d3d11.dll",
+    "-C", "link-arg=/DELAYLOAD:d3d12.dll",
+    "-C", "link-arg=/DELAYLOAD:opengl32.dll",
+    "-C", "link-arg=/DELAYLOAD:imm32.dll",
+    "-C", "link-arg=/DELAYLOAD:cldapi.dll",
+]
 
 # Même choix pour whisper.cpp, compilé par CMake (sans effet ailleurs que sous MSVC).
 [env]
