@@ -611,6 +611,7 @@ struct Summary {
 }
 
 fn main() -> ExitCode {
+    nguba_engine::trustenv::apply();
     // Reprise des données de l'ancienne version (CUBIC DEFENDER, jusqu'à la 0.16).
     nguba_engine::legacy::migrate_user_data();
     match run() {

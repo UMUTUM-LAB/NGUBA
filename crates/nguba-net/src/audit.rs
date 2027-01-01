@@ -2,8 +2,7 @@
 //! avec la date, l'utilisateur Windows, les cibles et le résultat.
 
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const AUDIT_FILE: &str = "net-audit.jsonl";
@@ -34,12 +33,14 @@ pub fn record(path: &Path, action: &str, target: &str, detail: serde_json::Value
     if let Some(d) = path.parent() {
         let _ = fs::create_dir_all(d);
     }
+    // La capture écrit ce journal en administrateur, dans un dossier de l'utilisateur : aucun lien suivi.
+    if nguba_engine::safefs::check_no_links(path).is_err() {
+        return;
+    }
     if fs::metadata(path).map(|m| m.len() > MAX_SIZE).unwrap_or(false) {
         let _ = fs::rename(path, path.with_extension("old.jsonl"));
     }
-    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "{}", serde_json::to_string(&e).unwrap_or_default());
-    }
+    let _ = nguba_engine::safefs::append_verified(path, format!("{}\n", serde_json::to_string(&e).unwrap_or_default()).as_bytes());
 }
 
 /// Dernières entrées, de la plus récente à la plus ancienne.

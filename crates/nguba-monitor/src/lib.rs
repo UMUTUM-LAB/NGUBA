@@ -380,7 +380,12 @@ fn write_hidden(p: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-    std::fs::OpenOptions::new().write(true).create_new(true).attributes(FILE_ATTRIBUTE_HIDDEN).open(p)?.write_all(data)
+    // Le service est SYSTEM et le dossier appartient à l'utilisateur : un lien
+    // glissé dans le chemin ferait écrire le piège ailleurs (voir safefs).
+    nguba_engine::safefs::check_no_links(p)?;
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).attributes(FILE_ATTRIBUTE_HIDDEN).open(p)?;
+    nguba_engine::safefs::verify_handle(&f, p)?;
+    f.write_all(data)
 }
 
 #[cfg(not(windows))]

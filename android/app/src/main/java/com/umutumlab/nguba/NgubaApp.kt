@@ -36,8 +36,12 @@ class NgubaApp : Application() {
         TacheNuit.planifier(this)
         // Écran éteint : les mots de passe se referment tout de suite.
         registerReceiver(object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) { Thread(Mots::fermer).start() }
-        }, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            override fun onReceive(c: Context, i: Intent) {
+                // Retient aussi le temps écoulé d'un « code oublié », avant un redémarrage.
+                runCatching { Verrou.ecoule() }
+                Thread(Mots::fermer).start()
+            }
+        }, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SHUTDOWN) })
     }
 
     companion object {

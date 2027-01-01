@@ -489,6 +489,125 @@ jobs:
           Write-Host "Droits de la quarantaine OK"
           exit 0
 
+      - name: Intrusion par un compte sans droits (dossier préparé, jonctions, arrêt forcé, variables)
+        shell: pwsh
+        run: |
+          $svc = "$PWD\target\release\nguba-service.exe"
+          $data = "$env:ProgramData\Nguba"; $q = "$data\Quarantine"
+          $garde = "$env:ProgramData\Nguba-avant-essai"
+          $pub = "$env:PUBLIC\nguba-intrus"; New-Item -ItemType Directory -Force $pub | Out-Null
+          & $svc stop 2>$null; & $svc uninstall 2>$null
+          if (Test-Path $data) { Move-Item $data $garde }
+          $mdp = "Nq-" + [guid]::NewGuid().ToString("N").Substring(0, 16) + "!"
+          $sec = ConvertTo-SecureString $mdp -AsPlainText -Force
+          New-LocalUser "nguba-intrus" -Password $sec | Out-Null
+          Add-LocalGroupMember -SID "S-1-5-32-545" -Member "nguba-intrus" -ErrorAction SilentlyContinue
+          icacls $pub /grant "nguba-intrus:(OI)(CI)F" | Out-Null
+          $cred = [pscredential]::new("$env:COMPUTERNAME\nguba-intrus", $sec)
+          function AsUser([string]$cmd) {
+            $out = "$env:RUNNER_TEMP\i-out.txt"; $err = "$env:RUNNER_TEMP\i-err.txt"
+            $p = Start-Process cmd.exe -ArgumentList "/c $cmd" -Credential $cred -WorkingDirectory $pub -PassThru -Wait -RedirectStandardOutput $out -RedirectStandardError $err
+            $t = ((Get-Content $out, $err -Raw) -join "`n").Trim()
+            Write-Host "[intrus, code $($p.ExitCode)] $cmd`n$t"
+            return @{ code = $p.ExitCode; text = $t }
+          }
+          function Attendre($cond, $quoi) { for ($i = 0; $i -lt 60; $i++) { if (& $cond) { return }; Start-Sleep -Milliseconds 500 }; throw $quoi }
+          if ((AsUser "whoami").text -notlike "*nguba-intrus*") { throw "le compte sans droits ne fonctionne pas" }
+
+          # Dossier réservé aux administrateurs : rien ne doit y changer, quoi que fasse l'intrus.
+          $prive = "$env:SystemDrive\nguba-intrus-prive"; New-Item -ItemType Directory -Force $prive | Out-Null
+          Set-Content "$prive\secret.txt" "secret"
+          icacls $prive /inheritance:r /grant "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" | Out-Null
+          $avant = (Get-Acl $prive).Sddl
+          function Intact($quand) {
+            if ((Get-Acl $prive).Sddl -ne $avant) { throw "${quand} : droits du dossier protégé modifiés`n$avant`n$((Get-Acl $prive).Sddl)" }
+            if ((Get-ChildItem $prive -Force).Name -ne "secret.txt") { throw "${quand} : contenu du dossier protégé modifié" }
+          }
+
+          # 1. Dossier de données préparé avant l'installation, puis fermé à SYSTEM et aux administrateurs.
+          Set-Content "$pub\config.json" '{ "watch_paths": [], "auto_quarantine": false }' -Encoding utf8
+          $r = AsUser "mkdir `"$data`" && copy `"$pub\config.json`" `"$data\config.json`" && mklink /J `"$q`" `"$prive`" && mklink /J `"$data\Vault`" `"$prive`" && mkdir `"$data\rules`" && icacls `"$data`" /inheritance:r /grant:r nguba-intrus:(OI)(CI)F"
+          if ($r.code -ne 0) { throw "attaque 1 non reproduite" }
+          & $svc install; & $svc start; if ($LASTEXITCODE) { throw "la protection n'a pas démarré dans un dossier préparé" }
+          Start-Sleep 2
+          Intact "dossier préparé"
+          foreach ($d in $q, "$data\Vault") { if ((Get-Item $d -Force).LinkType) { throw "$d est encore une jonction" } }
+          if ((Get-Content "$data\config.json" -Raw) -like '*"auto_quarantine": false*') { throw "configuration de l'intrus utilisée" }
+          if (-not (Get-ChildItem "$data\non-verifie-*" -Recurse -Filter "*config.json")) { throw "configuration de l'intrus perdue au lieu d'être mise de côté" }
+          $owner = (Get-Acl $data).Owner; Write-Host "Propriétaire : $owner"; icacls $data
+          if ($owner -like "*nguba-intrus*") { throw "l'intrus possède toujours le dossier" }
+          if (-not (Select-String '"kind":"taken_back"' "$data\events.jsonl")) { throw "rien au journal" }
+          foreach ($c in "echo x> `"$data\x.txt`"", "echo x> `"$data\config.json`"", "icacls `"$data`" /grant nguba-intrus:F", "rmdir /s /q `"$data\Vault`"", "dir `"$data\Vault`"", "ren `"$q`" Q2") {
+            if ((AsUser $c).code -eq 0 -and $c -notlike "rmdir*") { throw "permis à un compte sans droits : $c" }
+          }
+          if (-not (Test-Path "$data\Vault")) { throw "coffre supprimé" }
+
+          # 2. Quarantaine changée en jonction par qui peut seulement y déposer des fichiers.
+          @'
+          param($dir, $cible)
+          $code = '[DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern IntPtr CreateFileW(string n, uint a, uint s, IntPtr sa, uint c, uint f, IntPtr t); [DllImport("kernel32.dll", SetLastError=true)] public static extern bool DeviceIoControl(IntPtr h, uint c, byte[] i, int n, IntPtr o, int m, out int r, IntPtr v);'
+          $k = Add-Type -MemberDefinition $code -Name K -Namespace N -PassThru
+          $h = $k::CreateFileW($dir, 2, 7, [IntPtr]::Zero, 3, 0x02200000, [IntPtr]::Zero)
+          if ($h -eq [IntPtr]-1) { Write-Output "ouverture refusee $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"; exit 3 }
+          $sub = [Text.Encoding]::Unicode.GetBytes("\??\$cible"); $n = $sub.Length
+          $m = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter $m
+          $w.Write([uint32]2684354563); $w.Write([uint16]($n + 12)); $w.Write([uint16]0)
+          $w.Write([uint16]0); $w.Write([uint16]$n); $w.Write([uint16]($n + 2)); $w.Write([uint16]0)
+          $w.Write($sub); $w.Write([uint16]0); $w.Write([uint16]0)
+          $b = $m.ToArray(); $o = 0
+          if ($k::DeviceIoControl($h, 0x900A4, $b, $b.Length, [IntPtr]::Zero, 0, [ref]$o, [IntPtr]::Zero)) { Write-Output "jonction posee"; exit 0 }
+          Write-Output "refus $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"; exit 4
+          '@ | Set-Content "$pub\jonction.ps1" -Encoding utf8
+          # Témoin : même dossier, mêmes droits, mais vide, comme dans les versions précédentes.
+          $temoin = "$env:SystemDrive\nguba-intrus-temoin"; New-Item -ItemType Directory -Force $temoin | Out-Null
+          $acl = Get-Acl $temoin; $acl.SetSecurityDescriptorSddlForm("O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1201bf;;;BU)(A;OICIIO;FA;;;CO)"); Set-Acl $temoin $acl
+          $ps = "set TEMP=$pub&& set TMP=$pub&& powershell -NoProfile -ExecutionPolicy Bypass -File `"$pub\jonction.ps1`""
+          if ((AsUser "$ps `"$temoin`" `"$prive`"").code -ne 0) { throw "attaque 2 non reproduite sur un dossier vide" }
+          if (-not (Test-Path "$temoin\secret.txt")) { throw "le témoin ne mène pas au dossier protégé" }
+          # Ce que faisait l'ancienne version à chaque démarrage : poser des droits à travers la jonction.
+          icacls $temoin /grant "*S-1-5-32-545:(W)" | Out-Null
+          if ((Get-Acl $prive).Sddl -eq $avant) { Write-Host "::warning::droits non transmis par la jonction du témoin" } else { Write-Host "Attaque confirmée sur le témoin : droits du dossier protégé ouverts" }
+          cmd /c rmdir $temoin
+          $acl = Get-Acl $prive; $acl.SetSecurityDescriptorSddlForm($avant); Set-Acl $prive $acl; $avant = (Get-Acl $prive).Sddl
+          # La vraie quarantaine résiste : elle n'est jamais vide.
+          & $svc stop; Get-ChildItem $q -Force | Out-Host
+          AsUser "del /f /q `"$q\LISEZ-MOI.txt`"" | Out-Null
+          if ((AsUser "$ps `"$q`" `"$prive`"").code -eq 0 -or (Get-Item $q -Force).LinkType) { throw "quarantaine changée en jonction" }
+          if ((AsUser "echo x> `"$q\depot.txt`"").code -ne 0) { throw "un utilisateur ne peut plus rien déposer dans la quarantaine" }
+          # Même remplacée par une jonction (ancienne version attaquée), le service ne la suit pas.
+          Remove-Item $q -Recurse -Force; cmd /c mklink /J $q $prive
+          & $svc start; if ($LASTEXITCODE) { throw "démarrage après jonction" }
+          Start-Sleep 2
+          Intact "quarantaine en jonction"
+          if ((Get-Item $q -Force).LinkType) { throw "jonction laissée en place" }
+
+          # 3. Arrêter ou remplacer la protection.
+          $id = (Get-CimInstance Win32_Service -Filter "Name='Nguba'").ProcessId
+          $exe = ((Get-CimInstance Win32_Service -Filter "Name='Nguba'").PathName -replace '^"?(.*?\.exe)"?.*$', '$1')
+          foreach ($c in "taskkill /f /pid $id", "sc stop Nguba", "sc config Nguba binPath= C:\x.exe", "sc delete Nguba", "net stop Nguba", "echo x> `"$exe`"", "reg add HKLM\SYSTEM\CurrentControlSet\Services\Nguba /v Start /t REG_DWORD /d 4 /f", "type `"$prive\secret.txt`"") {
+            if ((AsUser $c).code -eq 0) { throw "permis à un compte sans droits : $c" }
+          }
+          if ((Get-Service Nguba).Status -ne "Running" -or (Get-CimInstance Win32_Service -Filter "Name='Nguba'").ProcessId -ne $id) { throw "protection arrêtée" }
+
+          # 4. Variables d'environnement de l'utilisateur, reçues par un programme administrateur.
+          $vrai = $env:ProgramFiles, $env:ProgramW6432, $env:ProgramData
+          $env:ProgramFiles = "$pub\faux"; $env:ProgramW6432 = "$pub\faux"; $env:ProgramData = "$pub\faux"
+          & $svc enable; $code = $LASTEXITCODE
+          $env:ProgramFiles, $env:ProgramW6432, $env:ProgramData = $vrai
+          if ($code) { throw "enable" }
+          if (Test-Path "$pub\faux") { Get-ChildItem "$pub\faux" -Recurse; throw "dossier choisi par l'utilisateur utilisé par un programme administrateur" }
+          $exe = (Get-CimInstance Win32_Service -Filter "Name='Nguba'").PathName
+          if ($exe -notlike "*$env:ProgramFiles\NGUBA\*") { throw "service installé ailleurs : $exe" }
+
+          & $svc stop; & $svc uninstall
+          takeown /f $data /r /a /d Y | Out-Null; icacls $data /grant "*S-1-5-32-544:(OI)(CI)F" /t /c /q | Out-Null
+          Remove-Item $data, $prive, $pub -Recurse -Force -ErrorAction SilentlyContinue
+          if (Test-Path $data) { Move-Item $data "$data-essai" }
+          if (Test-Path $garde) { Move-Item $garde $data }
+          Remove-LocalUser "nguba-intrus"
+          Write-Host "Intrusions depuis un compte sans droits : toutes refusées"
+          exit 0
+
       - name: Test de lancement de l'interface (jamais figée)
         shell: pwsh
         run: |

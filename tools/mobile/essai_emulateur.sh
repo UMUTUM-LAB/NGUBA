@@ -646,6 +646,8 @@ attendre 30 verrou.txt 'ouvrir : .*"ferme":false.*"oubli":0' "ouverture par le c
 quitter_et_revenir
 nguba --es essai_verrou oublier
 attendre 30 verrou.txt 'oublier : .*"ferme":true' "verrouillée de nouveau"
+nguba --es essai_verrou redemarrer
+attendre 30 verrou.txt 'redemarrer : .*"oubliPret":false' "date avancée puis redémarrage : les 24 heures restent"
 nguba --es essai_verrou vieillir
 attendre 30 verrou.txt 'vieillir : .*"oubliPret":true' "un jour plus tard"
 nguba --es essai_verrou oublier

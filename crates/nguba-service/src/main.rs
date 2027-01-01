@@ -22,6 +22,7 @@ use std::time::Duration;
 
 mod planner;
 mod selfprotect;
+mod takeover;
 mod shield;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod startup;
@@ -180,6 +181,7 @@ pub fn lower_priority() {
 pub fn lower_priority() {}
 
 fn main() {
+    nguba_engine::trustenv::apply();
     let cli = Cli::parse_from(nguba_engine::elevout::args());
     if let Err(e) = run(cli) {
         eprintln!("Erreur : {e:#}");
@@ -199,6 +201,11 @@ fn run(cli: Cli) -> Result<()> {
         winsvc::remove_legacy_service();
     }
     nguba_engine::legacy::migrate_machine_data();
+    // Le service le fait lui-même à chaque démarrage (voir `service_body`).
+    #[cfg(windows)]
+    if matches!(cli.command, Command::Install | Command::Enable | Command::AppUpdate { .. }) {
+        log_takeover(&selfprotect::take_over(&data_dir()));
+    }
     let cfg_path = config_path(cli.config);
     match cli.command {
         Command::Console { for_secs, watch } => {
@@ -635,6 +642,21 @@ pub fn start_protection(cfg: &Config, cfg_path: Option<&std::path::Path>, echo: 
 pub fn log_event(ev: &MonitorEvent) {
     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(data_dir().join("events.jsonl")) {
         let _ = writeln!(f, "{}", serde_json::to_string(ev).unwrap_or_default());
+    }
+}
+
+/// Signale ce que la reprise du dossier de données a mis de côté.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn log_takeover(found: &takeover::Found) {
+    if let Some(detail) = found.text() {
+        log_event(&MonitorEvent::SelfProtection {
+            time: nguba_monitor::now_secs(),
+            kind: "taken_back".into(),
+            detail,
+            title: Some("Dossier de Nguba nettoyé".into()),
+            severity: Some("attention".into()),
+            cause: None,
+        });
     }
 }
 

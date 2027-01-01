@@ -15,6 +15,8 @@ import java.util.zip.ZipOutputStream
  */
 object Sauvegarde {
     private val PERMIS = Regex("""(coffre(-[2-5])?/([0-9a-f]{32}\.nguba|cle\.nguba-coffre)|mots/mots\.nguba-mots)""")
+    /** Place toujours laissée libre pendant une reprise. */
+    private const val PLACE = 200_000_000L
     private const val NOTE = """Sauvegarde de Nguba
 
 Ces fichiers sont chiffrés. Sans vos mots de passe, personne ne peut les lire, ni Nguba, ni nous.
@@ -62,7 +64,16 @@ Pour les reprendre : dans Nguba, « Sauvegarde », « Reprendre une sauvegarde �
                     // Seulement nos noms de fichiers : une archive piégée ne peut rien écrire ailleurs.
                     if (!PERMIS.matches(e.name)) continue
                     val f = File(d, e.name).apply { parentFile!!.mkdirs() }
-                    f.outputStream().use { z.copyTo(it) }
+                    f.outputStream().use { s ->
+                        val bloc = ByteArray(65536)
+                        while (true) {
+                            val lu = z.read(bloc)
+                            if (lu < 0) break
+                            s.write(bloc, 0, lu)
+                            // Une archive piégée, minuscule mais immense une fois ouverte, remplirait le téléphone.
+                            if (d.usableSpace < PLACE) throw IOException("Pas assez de place sur le téléphone pour reprendre cette sauvegarde")
+                        }
+                    }
                 }
             }
             val dossiers = d.listFiles().orEmpty().sortedBy { it.name }

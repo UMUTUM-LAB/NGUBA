@@ -18,6 +18,7 @@ pub mod risk;
 pub mod safefs;
 pub mod sources;
 pub mod targets;
+pub mod trustenv;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};

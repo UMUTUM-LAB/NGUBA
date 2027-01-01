@@ -118,7 +118,6 @@ fn report_previous_stop(prev: crate::selfprotect::PreviousRun, planned: Option<S
 
 fn service_body() -> Result<()> {
     let data = nguba_monitor::config::data_dir();
-    let _ = std::fs::create_dir_all(&data);
     let (tx, rx) = mpsc::channel();
     let data2 = data.clone();
     let handle = service_control_handler::register(SERVICE_NAME, move |control| match control {
@@ -134,10 +133,12 @@ fn service_body() -> Result<()> {
         _ => ServiceControlHandlerResult::NotImplemented,
     })?;
     handle.set_service_status(svc_status(ServiceState::StartPending, 0))?;
-    // L'erreur d'un ancien démarrage ne doit pas être prise pour celle-ci.
-    let _ = std::fs::remove_file(error_file());
     let pulse = StartPulse::begin(handle)?;
     crate::startup::begin();
+    // Avant toute lecture ou écriture : un utilisateur a pu préparer ce dossier.
+    let found = crate::selfprotect::take_over(&data);
+    // L'erreur d'un ancien démarrage ne doit pas être prise pour celle-ci.
+    let _ = std::fs::remove_file(error_file());
 
     // Autoprotection : processus et dossier de données verrouillés, arrêt anormal détecté.
     let started = nguba_monitor::now_secs();
@@ -145,6 +146,7 @@ fn service_body() -> Result<()> {
     let planned = crate::selfprotect::take_planned_stop(&data);
     let mut notes = Vec::new();
     let mut errs = crate::selfprotect::harden_data(&data);
+    errs.extend(found.errors.iter().cloned());
     if let Err(e) = crate::selfprotect::harden_process() {
         errs.push(format!("processus : {e}"));
     }
@@ -170,6 +172,7 @@ fn service_body() -> Result<()> {
         }
     };
     handle.set_service_status(svc_status(ServiceState::Running, 0))?;
+    crate::log_takeover(&found);
     for (kind, detail) in notes {
         crate::log_event(&nguba_monitor::MonitorEvent::SelfProtection { time: nguba_monitor::now_secs(), kind: kind.into(), detail, title: None, severity: None, cause: None });
     }

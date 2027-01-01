@@ -104,6 +104,8 @@ class Relais : ContentProvider() {
     override fun onCreate() = true
 
     override fun call(methode: String, texte: String?, extra: Bundle?): Bundle? {
+        // Deuxième serrure, en plus de la permission : seulement notre module, signé par notre clé.
+        if (!Analyse.nous(callingPackage ?: return null)) return null
         when (methode) {
             "sms" -> runCatching { Distance.sms(texte.orEmpty(), extra?.getString("de").orEmpty()) }
                 .onFailure { Memoire.journal("attention", "SMS non vérifié", it.message ?: "") }

@@ -103,8 +103,8 @@
 
     const H = { rules_updated: "Règles NGUBA mises à jour", sources_updated: "Base communautaire mise à jour", update_failed: "Échec de mise à jour" };
     $("#b-history").innerHTML = (d.history || []).length
-      ? d.history.map((h) => `<li><div class="when">${fmtDate(h.time)}</div><div class="what"><span class="tag ${h.event === "update_failed" ? "warn" : "ok"}">${H[h.event] || h.event}</span> ${
-        h.event === "rules_updated" ? `version ${h.from} → ${h.to}` : h.event === "sources_updated" ? `${esc(h.source)} : version ${esc(h.tag)}, ${n(h.kept)} règles gardées sur ${n(h.total)}` : esc(h.error)}</div></li>`).join("")
+      ? d.history.map((h) => `<li><div class="when">${fmtDate(h.time)}</div><div class="what"><span class="tag ${h.event === "update_failed" ? "warn" : "ok"}">${H[h.event] || esc(h.event)}</span> ${
+        h.event === "rules_updated" ? `version ${esc(h.from)} → ${esc(h.to)}` : h.event === "sources_updated" ? `${esc(h.source)} : version ${esc(h.tag)}, ${n(h.kept)} règles gardées sur ${n(h.total)}` : esc(h.error)}</div></li>`).join("")
       : `<li><div class="what muted">Aucune mise à jour enregistrée par la protection pour l'instant (elle vérifie une minute après son démarrage, puis toutes les ${d.update_interval_hours} h).</div></li>`;
 
     $("#b-excluded").innerHTML = (d.excluded || []).map((x) => `<tr><td><strong>${esc(x.name)}</strong></td><td>${esc(x.license)}</td><td class="muted">${esc(x.reason)}</td></tr>`).join("");
@@ -227,7 +227,7 @@
       ? list.map((e) => {
         const [lab, tone] = SEV[e.severity] || SEV.info;
         const rows = (e.details || []).filter((d) => d[1]).map((d) => `<li><span class="muted">${esc(d[0])} :</span> ${esc(d[1])}</li>`).join("");
-        return `<li class="sys-ev" data-sev="${e.severity}">
+        return `<li class="sys-ev" data-sev="${esc(e.severity)}">
           <div class="when">${fmtDate(e.time)}</div>
           <div class="what">
             <span class="sys-ic">${ICON[e.kind] || "•"}</span>

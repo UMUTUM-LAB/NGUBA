@@ -3,6 +3,21 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
+## À venir
+
+### PC
+
+- **Dossier de données repris en main à chaque démarrage** : la protection refuse les liens posés à la place de ses dossiers, et met de côté, sans le supprimer ni l'utiliser, ce qu'un programme sans droits d'administrateur y aurait préparé. Un message le dit dans le journal.
+- **Quarantaine** : elle ne peut plus être changée en lien vers un autre dossier.
+- **Programmes lancés en administrateur** : les emplacements de Windows sont demandés à Windows, et non plus lus dans des variables qu'un autre programme peut changer.
+- **Capture réseau** : pendant la capture, les données brutes restent dans un dossier fermé aux autres programmes. Aucun lien n'est suivi pour écrire le résultat.
+- **Analyses répétées** : un fichier modifié en cachette, avec ses anciennes dates, est relu. Les fichiers inchangés sont toujours sautés.
+
+### Android
+
+- **Code de Nguba oublié** : les 24 heures d'attente comptent le temps vraiment écoulé, téléphone allumé. Changer la date puis redémarrer ne les raccourcit plus.
+- **Reprise d'une sauvegarde** : un fichier piégé ne peut plus remplir le téléphone.
+
 ## 2.1.0 — 31/12/2026 — Les gros fichiers sont analysés aussi
 
 ### PC et Android

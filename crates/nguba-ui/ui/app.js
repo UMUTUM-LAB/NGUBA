@@ -1484,11 +1484,11 @@ async function loadConnections() {
       <tr>
         <td title="${esc(c.path || (c.protected ? "Programme d'un compte système : chemin visible seulement en administrateur" : ""))}">${esc(c.process || "programme inconnu")}${c.protected ? ' <span class="muted" title="processus système">🔒</span>' : ""}${(c.services || []).length ? `<br><span class="muted small-text">service${c.services.length > 1 ? "s" : ""} : ${esc(c.services.slice(0, 3).join(", "))}${c.services.length > 3 ? "…" : ""}</span>` : ""}</td>
         <td class="mono">${c.pid}</td>
-        <td>${c.proto}</td>
+        <td>${esc(c.proto)}</td>
         <td class="mono">${esc(addr(c.local_ip, c.local_port))}</td>
         <td class="mono">${c.remote_ip ? esc(addr(c.remote_ip, c.remote_port)) : "–"}</td>
         <td class="cc" data-ip="${esc(c.remote_ip || "")}">${c.remote_ip && !c.remote_public ? '<span class="muted">local</span>' : "–"}</td>
-        <td class="state-${c.state}">${esc(c.state.replace("_", " "))}</td>
+        <td class="state-${esc(c.state)}">${esc(c.state.replace("_", " "))}</td>
       </tr>`).join("");
     const pub = [...new Set(list.filter((c) => c.remote_public).map((c) => c.remote_ip))];
     if (pub.length) {
@@ -1686,6 +1686,7 @@ const STOP_KIND = {
   service_killed: ["Arrêt forcé de la protection", "bad"],
   recovered: ["Protection relancée", "warn"],
   harden_failed: ["Autoprotection partielle", "warn"],
+  taken_back: ["Dossier de Nguba nettoyé", "warn"],
 };
 function causeHtml(c) {
   if (!c) return "";
@@ -1907,7 +1908,7 @@ function paintWorld(svg, m, sel) {
       arcs += `<circle class="packet${cls}" r="${bad ? 2.4 : 1.6}"><animateMotion dur="${dur}s" repeatCount="indefinite" path="${path}" begin="-${(Math.random() * dur).toFixed(1)}s"/></circle>`;
     }
     const r = (2 + Math.sqrt(c.endpoints) * 1.1).toFixed(1);
-    dots += `<circle class="dot${cls}" data-cc="${c.code}" cx="${x}" cy="${y}" r="${r}"/>`;
+    dots += `<circle class="dot${cls}" data-cc="${esc(c.code)}" cx="${x}" cy="${y}" r="${r}"/>`;
     if (bad) dots += `<circle class="pulse" cx="${x}" cy="${y}" r="${r}"/>`;
   }
   if (home) dots += `<circle class="homept" cx="${home[0]}" cy="${home[1]}" r="4"/><circle class="pulse home" cx="${home[0]}" cy="${home[1]}" r="4"/>`;
@@ -1966,7 +1967,7 @@ function renderMap() {
 
   const cmax = Math.max(1, ...m.countries.map((c) => c.endpoints));
   $("#map-countries tbody").innerHTML = m.countries.map((c) => `
-    <tr data-cc="${c.code}" class="${c.code === mapSel ? "sel" : ""}"><td>${flag(c.code)} ${esc(cname(c.code))} <span class="muted mono">${c.code}</span></td>
+    <tr data-cc="${esc(c.code)}" class="${c.code === mapSel ? "sel" : ""}"><td>${flag(c.code)} ${esc(cname(c.code))} <span class="muted mono">${esc(c.code)}</span></td>
     <td><span class="cell-bar"><i style="width:${(c.endpoints / cmax) * 100}%"></i><b>${c.endpoints}</b></span></td><td>${c.connections}</td><td>${c.bytes ? fmtBytes(c.bytes) : "–"}</td>
     <td>${c.blocked ? `<span class="tag">${c.blocked}</span>` : "–"}</td></tr>`).join("") ||
     `<tr><td colspan="5" class="muted">Aucune communication avec Internet dans les sources choisies.</td></tr>`;

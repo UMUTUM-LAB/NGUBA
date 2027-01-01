@@ -4290,3 +4290,5 @@ F Rien à signaler dans la partie lue. Ce fichier est trop long pour être lu en
 A Nothing to report in the part that was read. This file is too long to be read in full.
 F fichier gonflé avec {1} Mo de vide, souvent pour échapper aux antivirus
 A file inflated with {1} MB of empty data, often to slip past antivirus software
+F Pas assez de place sur le téléphone pour reprendre cette sauvegarde
+A Not enough space on the phone to restore this backup

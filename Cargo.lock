@@ -3770,6 +3770,7 @@ version = "2.1.0"
 dependencies = [
  "ferrisetw",
  "ipnet",
+ "nguba-engine",
  "serde",
  "serde_json",
  "windows-sys 0.61.2",
@@ -3843,6 +3844,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri-winres",
+ "tempfile",
  "windows-service",
  "windows-sys 0.61.2",
 ]

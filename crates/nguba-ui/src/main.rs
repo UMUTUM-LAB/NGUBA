@@ -1443,6 +1443,7 @@ async fn program_action(path: String, action: String, sha256: Option<String>) ->
 }
 
 fn main() {
+    nguba_engine::trustenv::apply();
     // Reprise des réglages de l'ancienne version (CUBIC DEFENDER, jusqu'à la 0.16).
     nguba_engine::legacy::migrate_user_data();
     let state = AppState {

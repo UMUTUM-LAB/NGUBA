@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.provider.Settings
 import org.json.JSONObject
 
 /**
@@ -36,7 +37,7 @@ object Verrou {
 
     fun etat(): JSONObject = JSONObject().put("actif", actif).put("ferme", ferme).put("chiffres", prefs.getBoolean("chiffres", false))
         .put("delai", prefs.getInt("delai", 60)).put("empreinte", Empreinte.nguba.etat()).put("attente", if (ferme) attente() else 0)
-        .put("oubli", prefs.getLong("oubli", 0).let { if (it == 0L) 0 else it + JOUR }).put("oubliPret", oubliPret())
+        .put("oubli", if (demande) System.currentTimeMillis() + maxOf(0, JOUR - ecoule()) else 0).put("oubliPret", oubliPret())
 
     /* ---------- réglages ---------- */
 
@@ -77,7 +78,7 @@ object Verrou {
     fun reconnu() {
         ouvert = true
         quitteA = 0
-        prefs.edit().remove("echecs").remove("dernier").remove("oubli").remove("oubliA").apply()
+        prefs.edit().remove("echecs").remove("dernier").remove("oubli").remove("oubliVu").remove("oubliBoot").remove("oubliPasse").apply()
     }
 
     private fun exiger(code: String) {
@@ -125,24 +126,40 @@ object Verrou {
     fun confirmation(a: Activity): Intent? = a.getSystemService(KeyguardManager::class.java)
         .createConfirmDeviceCredentialIntent("Nguba", Langue.dire("Confirmez que ce téléphone est à vous"))
 
-    private fun oubliPret(): Boolean {
-        val debut = prefs.getLong("oubli", 0)
-        if (debut == 0L) return false
-        // Avancer la date du téléphone ne suffit pas, sauf après un redémarrage.
-        val depuis = heure() - prefs.getLong("oubliA", 0)
-        return System.currentTimeMillis() - debut >= JOUR && (depuis < 0 || depuis >= JOUR)
+    private fun oubliPret() = demande && ecoule() >= JOUR
+
+    private val demande get() = prefs.getLong("oubli", 0) != 0L
+
+    /**
+     * Temps vraiment écoulé depuis la demande, téléphone allumé. Ni la date, que n'importe qui peut avancer, ni un
+     * redémarrage ne raccourcissent les 24 heures. À rappeler de temps en temps : un redémarrage ne fait perdre que le
+     * temps passé depuis le dernier appel.
+     */
+    @Synchronized fun ecoule(): Long {
+        if (!demande) return 0
+        val demarrage = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
+        val vu = prefs.getLong("oubliVu", -1)
+        val memeDemarrage = vu in 0..heure() && prefs.getInt("oubliBoot", -1) == demarrage
+        // Demande d'une ancienne version (pas de « oubliVu ») : le compte repart de zéro.
+        val passe = prefs.getLong("oubliPasse", 0) + if (vu < 0) 0 else if (memeDemarrage) heure() - vu else heure()
+        prefs.edit().putLong("oubliVu", heure()).putInt("oubliBoot", demarrage).putLong("oubliPasse", passe).apply()
+        return passe
     }
 
     /** Le propriétaire est prévenu dès la demande : si elle ne vient pas de lui, ouvrir Nguba l'annule. */
     fun oublier() {
         if (!ferme) return
         if (oubliPret()) return effacer("Verrou de Nguba enlevé après un code oublié")
-        if (prefs.getLong("oubli", 0) != 0L) return
-        prefs.edit().putLong("oubli", System.currentTimeMillis()).putLong("oubliA", heure()).apply()
+        if (demande) return
+        prefs.edit().putLong("oubli", System.currentTimeMillis()).remove("oubliVu").remove("oubliPasse").apply()
+        ecoule()
         Memoire.journal("attention", "Code de Nguba déclaré oublié")
         Alertes.prevenir(ctx, "verrou", "Le verrou de Nguba pourra être enlevé demain", "Quelqu'un a touché « Code oublié ». Si ce n'est pas vous, ouvrez Nguba avec votre code : la demande sera annulée.", "accueil")
     }
 
     /** Version d'essai seulement : la demande a été faite il y a un jour. */
-    fun vieillir() = prefs.edit().putLong("oubli", System.currentTimeMillis() - JOUR).putLong("oubliA", heure() - JOUR).apply()
+    fun vieillir() = prefs.edit().putLong("oubliPasse", JOUR).apply()
+
+    /** Version d'essai seulement : date avancée de deux jours, puis téléphone redémarré. */
+    fun redemarrer() = prefs.edit().putLong("oubli", System.currentTimeMillis() - 2 * JOUR).putLong("oubliA", heure() + JOUR).putLong("oubliVu", heure() + JOUR).putInt("oubliBoot", -2).apply()
 }

@@ -126,6 +126,22 @@ pub(crate) mod tests {
         b
     }
 
+    /// A-28 : raccourcis abîmés (démarrage de Windows, lus par le service).
+    #[test]
+    fn damaged_shortcuts_never_panic() {
+        let good = build(r"C:\Program Files\App\app.exe", "--minimized");
+        for i in 0..good.len() {
+            for v in [0, 1, 0x7f, 0x80, 0xff] {
+                for n in [1, 4] {
+                    let mut d = good.clone();
+                    d[i..].iter_mut().take(n).for_each(|b| *b = v);
+                    parse(&d);
+                }
+            }
+            parse(&good[..i]);
+        }
+    }
+
     #[test]
     fn parses_target_and_arguments() {
         let l = build(r"C:\Program Files\App\app.exe", "--minimized");

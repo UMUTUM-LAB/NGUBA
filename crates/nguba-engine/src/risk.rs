@@ -628,6 +628,33 @@ pub(crate) mod tests {
         assert!(r.score < HIGH, "{r:?}");
     }
 
+    /// A-28 : programmes abîmés, lus par le modèle d'apprentissage et le score de risque.
+    #[test]
+    fn damaged_programs_never_panic() {
+        let good = synthetic_pe(b".text\0\0\0", &[0x90; 1024], &[("kernel32.dll", &["VirtualAllocEx", "WriteProcessMemory"])]);
+        let mut x = 7u64;
+        let mut next = |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n as u64) as usize
+        };
+        for _ in 0..400 {
+            let mut d = good.clone();
+            for _ in 0..1 + next(4) {
+                // Surtout les en-têtes et la table des imports.
+                let i = if next(4) == 0 { next(d.len()) } else { next(0x400.min(d.len())) };
+                let v = [0, 0xff, 0x7f, next(256) as u8][next(4)];
+                d[i..].iter_mut().take([1, 4][next(2)]).for_each(|b| *b = v);
+            }
+            if next(5) == 0 {
+                d.truncate(1 + next(good.len()));
+            }
+            assess_bytes("a.exe", "C:\\x", &d);
+            declared_identity(&d);
+        }
+    }
+
     #[test]
     fn synthetic_imports_are_parsed() {
         let pe = synthetic_pe(b".text\0\0\0", &[0x90; 4096], &[("kernel32.dll", &["VirtualAllocEx", "WriteProcessMemory", "CreateRemoteThread"])]);

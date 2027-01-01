@@ -231,6 +231,7 @@ class MainActivity : Activity() {
             "faux" -> return (1..7).joinToString(" | ") { runCatching { Verrou.ouvrir("000001") }.exceptionOrNull()?.message ?: "ouvert" }
             "ouvrir" -> { Verrou.ouvrir("274918"); envoyer("retour") }
             "oublier" -> Verrou.oublier()
+            "redemarrer" -> Verrou.redemarrer()
             "vieillir" -> Verrou.vieillir()
         }
         // Ce que l'interface peut encore demander.

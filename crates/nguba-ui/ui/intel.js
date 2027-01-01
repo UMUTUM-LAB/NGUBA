@@ -119,9 +119,9 @@
       if (a.action === "block_ip") b.push(`<button class="btn small" data-act='${esc(JSON.stringify(a))}'>Bloquer l'adresse</button>`);
       if (a.action === "isolate_internet") b.push(`<button class="btn small" data-act='${esc(JSON.stringify(a))}'>Couper Internet</button>`);
     }
-    if (f.status !== "allowed") b.push(`<button class="btn small ghost" data-set="allow" data-id="${f.id}">C'est normal</button>`);
-    if (f.status === "open") b.push(`<button class="btn small ghost" data-set="ack" data-id="${f.id}">Vu</button>`);
-    else b.push(`<button class="btn small ghost" data-set="open" data-id="${f.id}">Rouvrir</button>`);
+    if (f.status !== "allowed") b.push(`<button class="btn small ghost" data-set="allow" data-id="${esc(f.id)}">C'est normal</button>`);
+    if (f.status === "open") b.push(`<button class="btn small ghost" data-set="ack" data-id="${esc(f.id)}">Vu</button>`);
+    else b.push(`<button class="btn small ghost" data-set="open" data-id="${esc(f.id)}">Rouvrir</button>`);
     return b.join("");
   }
 
@@ -137,8 +137,8 @@
       const [label, color] = SEV[f.severity] || SEV.info;
       const e = f.explanation;
       const open = opened.has(f.id);
-      return `<li class="in-f ${open ? "open" : ""}" data-sev="${f.severity}" data-status="${f.status}" style="--sc:${color}">
-        <button class="in-f-head" data-toggle="${f.id}">
+      return `<li class="in-f ${open ? "open" : ""}" data-sev="${esc(f.severity)}" data-status="${esc(f.status)}" style="--sc:${color}">
+        <button class="in-f-head" data-toggle="${esc(f.id)}">
           <span class="in-f-ic">${KIND_ICON[f.kind.type] || "•"}</span>
           <span class="in-f-main"><strong>${esc(f.title)}</strong>${remoteLine(f)}</span>
           <span class="in-f-meta"><span class="sev-chip">${label}</span><span class="muted small-text">${f.count > 1 ? f.count + " fois · " : ""}${since(f.last_seen)}</span></span>
