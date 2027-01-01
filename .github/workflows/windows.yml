@@ -377,8 +377,9 @@ jobs:
           & $svc disable; if ($LASTEXITCODE) { throw "disable" }
           Remove-Item $faux -Recurse -Force
 
-          # 2. Vraie panne (configuration illisible) : cause affichée, sans longue attente.
-          Set-Content "$data\config.json" "{ illisible" -Encoding utf8
+          # 2. Vraie panne (un dossier à la place des réglages) : cause affichée, sans longue attente.
+          # Des réglages seulement abîmés n'arrêtent plus la protection (voir « Points relus »).
+          Remove-Item "$data\config.json"; New-Item -ItemType Directory "$data\config.json" | Out-Null
           $t.Restart()
           $r = (& $svc enable 2>&1 | Out-String); $code = $LASTEXITCODE
           Write-Host "Panne signalée en $([int]$t.Elapsed.TotalSeconds) s : $r"
@@ -387,6 +388,7 @@ jobs:
           if ($t.Elapsed.TotalSeconds -gt 20) { throw "panne signalée trop tard" }
 
           # 3. Configuration réparée : tout repart et l'ancienne erreur est effacée.
+          Remove-Item "$data\config.json"
           Set-Content "$data\config.json" $cfgAvant -Encoding utf8
           & $svc enable; if ($LASTEXITCODE) { throw "la protection ne repart pas après réparation" }
           if (Test-Path "$data\service-error.txt") { throw "ancienne erreur toujours présente" }

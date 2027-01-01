@@ -296,7 +296,7 @@ impl Config {
                 fs::write(path, serde_json::to_vec_pretty(&cfg).map_err(io::Error::other)?)?;
                 Ok(cfg)
             }
-            Err(e) => Err(e),
+            Err(e) => Err(io::Error::new(e.kind(), format!("{} : {e}", path.display()))),
         }
     }
 }
