@@ -629,12 +629,16 @@ jobs:
 
           # 2. Version portable : ni les outils ni les bibliothèques posés à côté ne sont utilisés.
           $tel = "$env:RUNNER_TEMP\telechargements"; New-Item -ItemType Directory -Force $tel | Out-Null
-          Copy-Item $cli, $svc $tel
+          Copy-Item $cli, $svc, "$PWD\target\release\nguba-ui.exe" $tel
           foreach ($o in "schtasks", "netsh") { Copy-Item "$env:SystemRoot\System32\whoami.exe" "$tel\$o.exe" }
-          foreach ($d in "bcrypt", "version", "crypt32", "wintrust", "iphlpapi", "userenv", "secur32", "netapi32", "dbghelp", "wevtapi", "tdh", "dnsapi", "bcryptprimitives", "cryptbase") { Set-Content "$tel\$d.dll" "fausse" }
+          foreach ($d in "bcrypt", "version", "crypt32", "wintrust", "iphlpapi", "userenv", "secur32", "netapi32", "dbghelp", "wevtapi", "tdh", "dnsapi", "bcryptprimitives", "cryptbase", "sspicli", "profapi", "msasn1", "dwmapi", "msimg32", "mmdevapi", "wldp", "gpapi") { Set-Content "$tel\$d.dll" "fausse" }
           & "$tel\nguba-service.exe" status; if ($LASTEXITCODE -lt 0) { throw "le service a chargé une fausse bibliothèque (code $LASTEXITCODE)" }
           $taches = @((& "$tel\nguba.exe" privacy startup --json | ConvertFrom-Json) | Where-Object { $_.source -like "*task*" }).Count
           if ($LASTEXITCODE) { throw "nguba.exe a chargé une fausse bibliothèque (code $LASTEXITCODE)" }
+          $p = Start-Process "$tel\nguba-ui.exe" -PassThru
+          for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited -or $p.MainWindowTitle) { break } }
+          $titre = $p.MainWindowTitle; if (-not $p.HasExited) { Stop-Process $p -Force; $p.WaitForExit(5000) | Out-Null }
+          if ($titre -ne "NGUBA") { throw "l'interface a chargé une fausse bibliothèque (fenêtre : '$titre')" }
           $vraies = @((& $cli privacy startup --json | ConvertFrom-Json) | Where-Object { $_.source -like "*task*" }).Count
           Write-Host "Tâches planifiées : $taches vues à côté du faux schtasks, $vraies normalement"
           if (-not $vraies -or $taches -ne $vraies) { throw "le faux schtasks.exe a été lancé" }

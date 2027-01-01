@@ -270,9 +270,11 @@ if [ -n "${4:-}" ]; then
   adb install "$4"
   [ "$API" -lt 35 ] || adb shell appops set $P.sms ACCESS_RESTRICTED_SETTINGS deny || true
   adb shell am start -W -n $P.sms/.SmsActivity
-  sleep 2
   # Le module suit la langue du téléphone tant que Nguba ne lui a pas transmis la sienne.
-  toucher "Allow" || toucher "Autoriser" || rate "ÉCHEC : bouton Autoriser absent du module"
+  # Sur un émulateur chargé, l'écran n'est pas toujours lisible du premier coup.
+  VU=
+  for _ in $(seq 6); do sleep 2; ! { toucher "Allow" || toucher "Autoriser"; } || { VU=oui; break; }; done
+  [ -n "$VU" ] || { ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : bouton Autoriser absent du module"; }
   sleep 3
   note "Réponse d'Android : $(ecran | grep -o 'text="[^"]\+"' | head -5 | tr '\n' ' ' || true)"
   if [ "$API" -ge 35 ]; then adb shell input keyevent KEYCODE_BACK
