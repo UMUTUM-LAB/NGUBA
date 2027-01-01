@@ -15,20 +15,35 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $bin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64" | Select-Object -Last 1).FullName; Write-Host $bin
           Set-Location $env:RUNNER_TEMP; cargo new petit -q; Set-Location petit
+          cargo new brut --lib -q
           @'
           type H = *mut core::ffi::c_void;
           #[link(name = "advapi32.dll", kind = "raw-dylib", modifiers = "+verbatim")]
           unsafe extern "system" {
-              fn ControlTraceW(h: u64, n: *const u16, p: *mut u8, c: u32) -> u32;
-              fn GetUserNameW(b: *mut u16, n: *mut u32) -> i32;
-              fn RegOpenKeyExW(k: H, s: *const u16, o: u32, a: u32, r: *mut H) -> i32;
+              pub fn ControlTraceW(h: u64, n: *const u16, p: *mut u8, c: u32) -> u32;
+              pub fn GetUserNameW(b: *mut u16, n: *mut u32) -> i32;
+              pub fn RegOpenKeyExW(k: H, s: *const u16, o: u32, a: u32, r: *mut H) -> i32;
           }
+          '@ | Set-Content brut\src\lib.rs
+          @'
+          type H = *mut core::ffi::c_void;
           #[link(name = "advapi32")]
           unsafe extern "system" {
               #[link_name = "SystemFunction036"] fn rtl(b: *mut u8, n: u32) -> u8;
               fn GetUserNameA(b: *mut u8, n: *mut u32) -> i32;
               fn RegCloseKey(k: H) -> i32;
               fn AreAllAccessesGranted(a: u32, b: u32) -> i32;
+          }
+          #[cfg(feature = "brut")] use brut::*;
+          #[cfg(feature = "ws")] use ws::*;
+          #[cfg(feature = "ws")] mod ws {
+              use super::H;
+              #[link(name = "windows.0.52.0")]
+              unsafe extern "system" {
+                  pub fn ControlTraceW(h: u64, n: *const u16, p: *mut u8, c: u32) -> u32;
+                  pub fn GetUserNameW(b: *mut u16, n: *mut u32) -> i32;
+                  pub fn RegOpenKeyExW(k: H, s: *const u16, o: u32, a: u32, r: *mut H) -> i32;
+              }
           }
           fn main() { unsafe {
               let mut b = [0u8; 8]; println!("rtl {} {:?}", rtl(b.as_mut_ptr(), 8), b);
@@ -41,7 +56,7 @@ jobs:
               println!("trace {}", ControlTraceW(0, t.as_ptr(), q, 1));
           } }
           '@ | Set-Content src\main.rs
-          Add-Content Cargo.toml "`n[profile.release]`nlto = `"thin`""
+          (Get-Content Cargo.toml -Raw) -replace '(?s)\[dependencies\].*', "[dependencies]`nbrut = { path = `"brut`", optional = true }`nwindows-targets = `"=0.52.6`"`n[features]`nws = []`nbrut = [`"dep:brut`"]`n[profile.release]`nlto = `"thin`"`n" | Set-Content Cargo.toml; Get-Content Cargo.toml
           # Notre propre advapi32.lib, avec le nom en minuscules, essayee avant celle du SDK.
           New-Item -ItemType Directory lib | Out-Null
           $noms = & "$bin\dumpbin.exe" /exports "$env:SystemRoot\System32\advapi32.dll" | Select-String '^\s+\d+\s+[0-9A-F]+\s+(?:[0-9A-F]{8}\s+)?(\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
@@ -56,66 +71,11 @@ jobs:
             "notre lib" = "$d -C link-arg=/DELAYLOAD:advapi32.dll -L native=$PWD\lib"
             "lld" = "$d -C link-arg=/DELAYLOAD:advapi32.dll -C linker=rust-lld"
           }
-          foreach ($e in $essais.Keys) {
-            Write-Host "===== $e"; $env:RUSTFLAGS = $essais[$e]
-            cargo build --release -q 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 8 | Out-Host
+          foreach ($v in "brut", "ws") { foreach ($e in $essais.Keys) {
+            Write-Host "===== $v / $e"; $env:RUSTFLAGS = $essais[$e]
+            cargo build --release -q --features $v 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 8 | Out-Host
             & target\release\petit.exe | Out-Host; Write-Host "code $LASTEXITCODE"
             & "$bin\dumpbin.exe" /imports target\release\petit.exe | Select-String '\.dll|SystemF|GetUser|Reg|ControlT|AreAll' | ForEach-Object { $_.Line.Trim() } | Join-String -Separator " | " | Out-Host
             Remove-Item target -Recurse -Force
-          }
-          exit 0
-  essai:
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [tout]
-    steps:
-      - uses: actions/checkout@v4
-      - shell: pwsh
-        env:
-          CARGO_PROFILE_DEV_DEBUG: 0
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          $env:CARGO_PROFILE_RELEASE_STRIP = "none"; $env:CARGO_PROFILE_RELEASE_DEBUG = "line-tables-only"
-          $c = Get-Content .cargo\config.toml -Raw
-          if ("${{ matrix.mode }}" -eq "sans-advapi") { $c = $c -replace '(?m)^.*DELAYLOAD:advapi32.*\r?\n', '' }
-          if ("${{ matrix.mode }}" -eq "sans-delai") { $c = $c -replace '(?m)^ .*DELAYLOAD:.*\r?\n', '' }
-          Set-Content .cargo\config.toml $c -NoNewline; (Select-String DELAYLOAD .cargo\config.toml).Count
-          cargo build --release --workspace
-          if ($LASTEXITCODE) { throw "construction" }
-          $cli = "$PWD\target\release\nguba.exe"
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-          $bin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64" | Select-Object -Last 1).FullName
-          foreach ($x in "nguba", "nguba-service", "nguba-ui") {
-            Write-Host "== IMPORTS $x"
-            $dll = ""; $t = [ordered]@{}; $retard = ""
-            foreach ($l in & "$bin\dumpbin.exe" /imports "target\release\$x.exe") {
-              if ($l -match 'delay load imports') { $retard = "R:" }
-              if ($l -match '^\s+(\S+\.(dll|drv))\s*$') { $dll = $retard + $Matches[1]; $n = 2; while ($t.Contains($dll)) { $dll = "$retard$($Matches[1])#$n"; $n++ }; $t[$dll] = @() }
-              elseif ($dll -and $l -match '^\s+(?:[0-9A-F]{16}\s+)?[0-9A-F]+\s+([A-Za-z_]\w+)\s*$') { $t[$dll] += $Matches[1] }
-            }
-            $vus = @{}; foreach ($q in $t.Keys) { $vus[($q -replace '^R:|#\d+$', '').ToLower()] += 1 }
-            foreach ($q in $t.Keys) { $b = ($q -replace '^R:|#\d+$', '').ToLower(); Write-Host "$q ($($t[$q].Count))$(if ($vus[$b] -gt 1 -or $b -eq 'advapi32.dll') { ' ' + ($t[$q] -join ',') })" }
-          }
-          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\netdata"
-          & $cli net scope add 127.0.0.1 --label "CI"; & $cli net scope add-local
-          $scope = "$env:LOCALAPPDATA\Nguba\net-scope.json"; $audit = "$env:LOCALAPPDATA\Nguba\net-audit.jsonl"; $out = "$env:RUNNER_TEMP\captures"
-          function Lire($l) { foreach ($x in $l) { Write-Host ("  > $x".Substring(0, [Math]::Min(300, "  > $x".Length))) } }
-          foreach ($tour in 1..2) {
-            $live = "$env:RUNNER_TEMP\live$tour.json"
-            $job = Start-Job -ScriptBlock { param($cli, $scope, $audit, $out, $live) & $cli net capture --seconds 20 --json --scope-file $scope --audit-file $audit --out-dir $out --live-file $live 2>&1; "code de sortie : $LASTEXITCODE" } -ArgumentList $cli, $scope, $audit, $out, $live
-            $sw = [Diagnostics.Stopwatch]::StartNew()
-            while (-not (Test-Path $live) -and $job.State -in "NotStarted", "Running" -and $sw.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
-            Write-Host "TACHE $tour : apercu=$(Test-Path $live) apres $($sw.Elapsed.TotalSeconds) s, etat=$($job.State) $($job.ChildJobs[0].JobStateInfo.Reason)"
-            Lire (Receive-Job $job -Wait -AutoRemoveJob)
-          }
-          $live = "$env:RUNNER_TEMP\live-direct.json"
-          $r = & $cli net capture --seconds 5 --json --scope-file $scope --audit-file $audit --out-dir $out --live-file $live 2>&1
-          Write-Host "DIRECT code=$LASTEXITCODE apercu=$(Test-Path $live)"; Lire $r
-          Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error", "Windows Error Reporting" } -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Message }
-          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
-          Write-Host "cdb : $(Test-Path $cdb)"
-          if ((Test-Path $cdb) -and -not (Test-Path $live)) { & $cdb -g -G -c ".ecxr;kn 40;q" $cli net capture --seconds 5 --json --scope-file $scope --audit-file $audit --out-dir $out --live-file $live | Select-Object -Last 90 | ForEach-Object { Write-Host "$_" } }
+          } }
           exit 0
