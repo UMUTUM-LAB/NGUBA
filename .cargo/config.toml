@@ -8,13 +8,14 @@
 # droits d'administrateur. DEPENDENTLOADFLAG ne protège que nos propres appels, pas
 # ceux des bibliothèques de Windows entre elles : les autres sont donc chargées au
 # premier usage (DELAYLOAD), après `trustenv::apply` qui limite la recherche à System32.
-# Exemple réel : advapi32 renvoie vers cryptbase, cherchée d'abord à côté du programme.
+# advapi32 n'est pas dans la liste : l'éditeur de liens rangeait mal ses fonctions et le
+# programme plantait (vérifié par `nguba-rules-tool check-exe`). Windows la prend toujours
+# dans System32, et son renvoi vers cryptbase est retiré dans trustenv.rs.
 rustflags = [
     "-C", "target-feature=+crt-static",
     "-C", "link-arg=/DEPENDENTLOADFLAG:0x800",
     "-C", "link-arg=delayimp.lib",
     "-C", "link-arg=/IGNORE:4199",
-    "-C", "link-arg=/DELAYLOAD:advapi32.dll",
     "-C", "link-arg=/DELAYLOAD:bcrypt.dll",
     "-C", "link-arg=/DELAYLOAD:bcryptprimitives.dll",
     "-C", "link-arg=/DELAYLOAD:version.dll",

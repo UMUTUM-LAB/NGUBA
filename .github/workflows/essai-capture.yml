@@ -8,74 +8,43 @@ jobs:
   petit:
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v4
       - shell: pwsh
         run: |
-          rustup toolchain install stable --profile minimal --component llvm-tools
+          rustup toolchain install stable --profile minimal
           rustup default stable
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-          $bin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64" | Select-Object -Last 1).FullName; Write-Host $bin
-          Set-Location $env:RUNNER_TEMP; cargo new petit -q; Set-Location petit
-          cargo new brut --lib -q
-          @'
-          type H = *mut core::ffi::c_void;
-          #[link(name = "advapi32.dll", kind = "raw-dylib", modifiers = "+verbatim")]
-          unsafe extern "system" {
-              pub fn ControlTraceW(h: u64, n: *const u16, p: *mut u8, c: u32) -> u32;
-              pub fn GetUserNameW(b: *mut u16, n: *mut u32) -> i32;
-              pub fn RegOpenKeyExW(k: H, s: *const u16, o: u32, a: u32, r: *mut H) -> i32;
+          $bin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64" | Select-Object -Last 1).FullName
+          foreach ($p in "--release", "") {
+            cargo build -p nguba-service $p.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
+            $d = if ($p) { "release" } else { "debug" }
+            & "$bin\dumpbin.exe" /imports "target\$d\nguba-service.exe" | Select-String '\.dll|SystemFunc' | ForEach-Object { $_.Line.Trim() } | Join-String -Separator " | " | Out-Host
+            $t = "$env:RUNNER_TEMP\$d"; New-Item -ItemType Directory $t | Out-Null; Copy-Item "target\$d\nguba-service.exe" $t
+            Set-Content "$t\cryptbase.dll" "fausse"; & "$t\nguba-service.exe" status; Write-Host "$d : code $LASTEXITCODE"
           }
-          '@ | Set-Content brut\src\lib.rs
-          @'
-          type H = *mut core::ffi::c_void;
-          #[link(name = "advapi32")]
-          unsafe extern "system" {
-              #[link_name = "SystemFunction036"] fn rtl(b: *mut u8, n: u32) -> u8;
-              fn GetUserNameA(b: *mut u8, n: *mut u32) -> i32;
-              fn RegCloseKey(k: H) -> i32;
-              fn AreAllAccessesGranted(a: u32, b: u32) -> i32;
+          exit 0
+  essai:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [corrige, comme-avant]
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          if ("${{ matrix.mode }}" -eq "comme-avant") {
+            $c = Get-Content .cargo\config.toml -Raw
+            Set-Content .cargo\config.toml ($c -replace '(    "-C", "link-arg=/DELAYLOAD:bcrypt.dll",)', "    `"-C`", `"link-arg=/DELAYLOAD:advapi32.dll`",`n`$1") -NoNewline
           }
-          #[cfg(feature = "brut")] use brut::*;
-          #[cfg(feature = "ws")] use ws::*;
-          #[cfg(feature = "ws")] mod ws {
-              use super::H;
-              #[link(name = "windows.0.52.0")]
-              unsafe extern "system" {
-                  pub fn ControlTraceW(h: u64, n: *const u16, p: *mut u8, c: u32) -> u32;
-                  pub fn GetUserNameW(b: *mut u16, n: *mut u32) -> i32;
-                  pub fn RegOpenKeyExW(k: H, s: *const u16, o: u32, a: u32, r: *mut H) -> i32;
-              }
-          }
-          fn main() { unsafe {
-              let mut b = [0u8; 8]; println!("rtl {} {:?}", rtl(b.as_mut_ptr(), 8), b);
-              println!("acces {} {}", AreAllAccessesGranted(3, 1), AreAllAccessesGranted(1, 2));
-              let mut u = [0u8; 99]; let mut n = 99; println!("nomA {} {}", GetUserNameA(u.as_mut_ptr(), &mut n), String::from_utf8_lossy(&u[..n as usize]));
-              let mut w = [0u16; 99]; let mut n = 99; println!("nomW {} {}", GetUserNameW(w.as_mut_ptr(), &mut n), String::from_utf16_lossy(&w[..n as usize]));
-              let s: Vec<u16> = "SOFTWARE\0".encode_utf16().collect(); let mut k = core::ptr::null_mut();
-              println!("cle {}", RegOpenKeyExW(0xFFFFFFFF80000002u64 as H, s.as_ptr(), 0, 0x20019, &mut k)); println!("ferme {}", RegCloseKey(k));
-              let t: Vec<u16> = "absente\0".encode_utf16().collect(); let mut p = [0u64; 300]; p[0] = 2400; let q = p.as_mut_ptr() as *mut u8; *(q.add(112) as *mut u32) = 120;
-              println!("trace {}", ControlTraceW(0, t.as_ptr(), q, 1));
-          } }
-          '@ | Set-Content src\main.rs
-          (Get-Content Cargo.toml -Raw) -replace '(?s)\[dependencies\].*', "[dependencies]`nbrut = { path = `"brut`", optional = true }`nwindows-targets = `"=0.52.6`"`n[features]`nws = []`nbrut = [`"dep:brut`"]`n[profile.release]`nlto = `"thin`"`n" | Set-Content Cargo.toml; Get-Content Cargo.toml
-          # Notre propre advapi32.lib, avec le nom en minuscules, essayee avant celle du SDK.
-          New-Item -ItemType Directory lib | Out-Null
-          $noms = & "$bin\dumpbin.exe" /exports "$env:SystemRoot\System32\advapi32.dll" | Select-String '^\s+\d+\s+[0-9A-F]+\s+(?:[0-9A-F]{8}\s+)?(\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
-          "LIBRARY advapi32.dll`nEXPORTS`n" + ($noms -join "`n") | Set-Content lib\a.def
-          & "$bin\lib.exe" /nologo /machine:x64 /def:lib\a.def /out:lib\advapi32.lib
-          $d = "-C target-feature=+crt-static -C link-arg=/DEPENDENTLOADFLAG:0x800 -C link-arg=delayimp.lib -C link-arg=/IGNORE:4199"
-          $essais = [ordered]@{
-            "sans delai" = "$d"
-            "minuscules" = "$d -C link-arg=/DELAYLOAD:advapi32.dll"
-            "majuscules" = "$d -C link-arg=/DELAYLOAD:ADVAPI32.dll"
-            "les deux" = "$d -C link-arg=/DELAYLOAD:advapi32.dll -C link-arg=/DELAYLOAD:ADVAPI32.dll"
-            "notre lib" = "$d -C link-arg=/DELAYLOAD:advapi32.dll -L native=$PWD\lib"
-            "lld" = "$d -C link-arg=/DELAYLOAD:advapi32.dll -C linker=rust-lld"
-          }
-          foreach ($v in "brut", "ws") { foreach ($e in $essais.Keys) {
-            Write-Host "===== $v / $e"; $env:RUSTFLAGS = $essais[$e]
-            cargo build --release -q --features $v 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 8 | Out-Host
-            & target\release\petit.exe | Out-Host; Write-Host "code $LASTEXITCODE"
-            & "$bin\dumpbin.exe" /imports target\release\petit.exe | Select-String '\.dll|SystemF|GetUser|Reg|ControlT|AreAll' | ForEach-Object { $_.Line.Trim() } | Join-String -Separator " | " | Out-Host
-            Remove-Item target -Recurse -Force
-          } }
+          Select-String DELAYLOAD:advapi32 .cargo\config.toml
+          cargo build --release --workspace
+          if ($LASTEXITCODE) { throw "construction" }
+          & target\release\nguba-rules-tool.exe check-exe target\release; Write-Host "${{ matrix.mode }} : controle $LASTEXITCODE"
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\netdata"
+          & target\release\nguba.exe net scope add 127.0.0.1 --label "CI"
+          & target\release\nguba.exe net capture --seconds 5 --json --scope-file "$env:LOCALAPPDATA\Nguba\net-scope.json" --out-dir "$env:RUNNER_TEMP\captures" --live-file "$env:RUNNER_TEMP\live.json" > "$env:RUNNER_TEMP\r.txt" 2>&1
+          Write-Host "${{ matrix.mode }} : capture $LASTEXITCODE"
           exit 0

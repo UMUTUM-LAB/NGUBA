@@ -37,6 +37,23 @@ pub fn system_tool(name: &str) -> std::path::PathBuf {
     if name == "explorer.exe" { root.join(name) } else { root.join("System32").join(name) }
 }
 
+/// Ancien tirage au sort de Windows (`SystemFunction036`), remplacé par un refus.
+///
+/// La bibliothèque getrandom 0.2 l'importe comme repli, alors que `BCryptGenRandom`
+/// suffit toujours. Mais advapi32 le renvoie vers cryptbase, que Windows cherche
+/// d'abord à côté du programme, avant même la première ligne de `main` : un faux
+/// `cryptbase.dll` téléchargé avec la version portable était chargé. Ce nom, défini
+/// ici, n'est plus demandé à Windows. Sans repli, getrandom signale une erreur.
+#[cfg(windows)]
+mod no_cryptbase {
+    unsafe extern "system" fn refuse(_buffer: *mut core::ffi::c_void, _len: u32) -> u8 {
+        0
+    }
+    #[used]
+    #[export_name = "__imp_SystemFunction036"]
+    static IMPORT: unsafe extern "system" fn(*mut core::ffi::c_void, u32) -> u8 = refuse;
+}
+
 /// À appeler en première ligne de `main`, avant tout autre fil.
 #[cfg(not(windows))]
 pub fn apply() {}
