@@ -803,7 +803,7 @@ jobs:
           try { Invoke-WebRequest http://example.com -UseBasicParsing | Out-Null } catch {}
           Start-Sleep 3
           # Aperçu en direct pendant la capture (session ETW du fournisseur PktMon).
-          if (-not (Test-Path $live)) { throw "aucun instantané en direct pendant la capture" }
+          if (-not (Test-Path $live)) { Receive-Job $job -Wait | Select-Object -Last 5 | ForEach-Object { Write-Host ("$_".Substring(0, [Math]::Min(600, "$_".Length))) }; throw "aucun instantané en direct pendant la capture" }
           $mid = Get-Content $live -Raw | ConvertFrom-Json
           Write-Host "En direct à $($mid.elapsed) s : live=$($mid.live), $($mid.packets) paquets, $($mid.recent.Count) récents"
           $mid.recent | Select-Object -Last 5 | ForEach-Object { Write-Host "  $($_.proto) $($_.src):$($_.sport) -> $($_.dst):$($_.dport) $($_.info)" }
