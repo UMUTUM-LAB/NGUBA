@@ -139,12 +139,13 @@ pub fn is_internet(ip: IpAddr, count_loopback: bool) -> bool {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 fn trusted(exe: &str) -> bool {
     crate::signature::check_cached(Path::new(exe)).is_trusted()
 }
 
-#[cfg(not(windows))]
+/// Les programmes des tests n'existent pas : leur signature est décidée par le chemin.
+#[cfg(any(not(windows), test))]
 fn trusted(exe: &str) -> bool {
     !exe.contains("faux")
 }
