@@ -339,7 +339,9 @@ jobs:
           New-Item -ItemType Directory -Force $old | Out-Null
           Copy-Item $svc "$old\nguba-service.exe"
           & "$old\nguba-service.exe" install; if ($LASTEXITCODE) { throw "install ancien" }
-          Remove-Item -Recurse -Force $old
+          # Windows garde parfois un instant le fichier d'un programme qui vient de finir.
+          for ($i = 0; $i -lt 40 -and (Test-Path $old); $i++) { Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 250 }
+          if (Test-Path $old) { throw "ancien essai impossible à supprimer" }
           & $svc enable; if ($LASTEXITCODE) { throw "enable n'a pas réparé un service pointant vers un dossier supprimé" }
           $path = (Get-CimInstance Win32_Service -Filter "Name='Nguba'").PathName
           # Depuis la 0.19.0, le service est toujours copié dans %ProgramFiles%\NGUBA (emplacement protégé).
