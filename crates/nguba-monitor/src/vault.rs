@@ -373,14 +373,21 @@ impl Vault {
             self.given_up = (t / DAY, 0);
         }
         let quota = max / 100 * GIVE_UP_PERCENT;
-        // (rang, date, clé, sha) : 0 ancienne version, 1 précieuse, 2 bonne version d'un
-        // fichier réécrit aujourd'hui, celle qu'une attaque cherche à chasser.
+        // (rang, date, clé, sha) : 0 ancienne version, 1 dernière version, puis pour un
+        // fichier réécrit aujourd'hui : 2 sa dernière version, 3 la bonne version d'avant,
+        // celle qu'une attaque cherche à chasser. La dernière ne part pas au rang 1 : la
+        // bonne resterait seule et passerait pour un vieux fichier ordinaire.
         let mut olds: Vec<(u8, u64, String, String)> = Vec::new();
         for (k, h) in &self.entries {
             let n = h.versions.len();
             let keep = settled(&h.versions, t);
             for (i, v) in h.versions.iter().enumerate() {
-                let rank = if i + 1 == n { 1 } else if Some(i) == keep { 2 } else { 0 };
+                let rank = match keep {
+                    Some(g) if g + 1 < n && i == g => 3,
+                    Some(g) if g + 1 < n && i + 1 == n => 2,
+                    _ if i + 1 == n => 1,
+                    _ => 0,
+                };
                 olds.push((rank, v.saved, k.clone(), v.sha256.clone()));
             }
         }
@@ -700,6 +707,10 @@ mod tests {
         }
         let h = v.history(&these).unwrap();
         assert_eq!((h.versions.len(), h.versions[0].size), (3, 9));
+        // L'inondation arrive un peu après : la dernière réécriture est plus ancienne que les faux fichiers.
+        for v in &mut v.entries.values_mut().next().unwrap().versions[1..] {
+            v.saved -= 10;
+        }
         for i in 0..40u32 {
             let junk: Vec<u8> = format!("faux {i} ").into_bytes().repeat(7000);
             let f = d.path().join(format!("faux{i}.txt"));
