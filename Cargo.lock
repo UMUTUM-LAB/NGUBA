@@ -3639,7 +3639,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nguba-activity"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "hex",
  "nguba-engine",
@@ -3654,7 +3654,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-behavior"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "hex",
  "serde",
@@ -3665,7 +3665,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-cli"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -3687,7 +3687,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-engine"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "ed25519-dalek",
  "flate2",
@@ -3706,7 +3706,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-intel"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "nguba-behavior",
  "nguba-net",
@@ -3720,7 +3720,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-ml"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "flate2",
  "regex",
@@ -3730,7 +3730,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-mobile"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -3751,7 +3751,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-monitor"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "log",
  "nguba-behavior",
@@ -3766,7 +3766,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-net"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "ferrisetw",
  "ipnet",
@@ -3778,7 +3778,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-offline"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "hex",
  "nguba-engine",
@@ -3792,7 +3792,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-osint"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "flate2",
  "ipnet",
@@ -3805,7 +3805,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-privacy"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "ferrisetw",
  "nguba-behavior",
@@ -3818,7 +3818,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-secours"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "libc",
  "nguba-behavior",
@@ -3831,7 +3831,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-service"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -3852,11 +3852,11 @@ dependencies = [
 
 [[package]]
 name = "nguba-testtools"
-version = "2.1.0"
+version = "2.1.1"
 
 [[package]]
 name = "nguba-ui"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "nguba-activity",
  "nguba-behavior",
@@ -3883,7 +3883,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-update"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "ed25519-dalek",
  "flate2",
@@ -3900,7 +3900,7 @@ dependencies = [
 
 [[package]]
 name = "nguba-voice"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "cpal",
  "hex",

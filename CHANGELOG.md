@@ -3,7 +3,7 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
-## À venir
+## 2.1.1 — 02/01/2027 — Tests d'intrusion : failles et bugs corrigés
 
 ### PC
 
