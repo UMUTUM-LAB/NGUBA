@@ -192,6 +192,10 @@ pub fn looks_like_pe(head: &[u8]) -> bool {
 
 /// Analyse un fichier. `None` si ce n'est pas un exécutable PE lisible.
 pub fn assess_file(path: &Path) -> Option<RiskReport> {
+    crate::guarded(|| assess_one(path)).flatten()
+}
+
+fn assess_one(path: &Path) -> Option<RiskReport> {
     let meta = std::fs::metadata(path).ok()?;
     if !meta.is_file() {
         return None;
@@ -221,7 +225,7 @@ const WHOLE: u64 = if cfg!(target_pointer_width = "64") { 200 << 20 } else { 32 
 fn assess_deflated(name: &str, location: &str, mut d: crate::big::Deflated) -> Option<RiskReport> {
     // La signature couvre le fichier entier : elle ne vaut rien sur la forme dégonflée.
     if let Some(pe) = d.data.get(0x3c..0x40).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize) {
-        let optional = pe + 24;
+        let optional = pe.saturating_add(24).min(d.data.len());
         let dirs = if d.data.get(optional..optional + 2) == Some(&[0x0b, 0x02]) { 112 } else { 96 };
         if let Some(security) = d.data.get_mut(optional + dirs + 32..optional + dirs + 40) {
             security.fill(0);
@@ -319,12 +323,12 @@ pub fn assess_bytes(name: &str, location: &str, data: &[u8]) -> Option<RiskRepor
         }
         let (off, size) = (s.raw_data_offset() as usize, s.raw_data_size() as usize);
         if size >= 4096 && off < data.len() {
-            let end = (off + size).min(data.len());
+            let end = off.saturating_add(size).min(data.len());
             if exec && entropy(&data[off..end]) > 7.2 {
                 packed_entropy = true;
             }
         }
-        if size > 0 && entry >= s.raw_data_offset() && (entry as usize) < off + size {
+        if size > 0 && entry >= s.raw_data_offset() && (entry as usize) < off.saturating_add(size) {
             entry_section = Some(i);
         }
     }
@@ -626,6 +630,33 @@ pub(crate) mod tests {
         let pe = tiny_pe(b".text\0\0\0", &body);
         let r = assess_bytes("outil.exe", "C:\\Program Files\\Outil", &pe).unwrap();
         assert!(r.score < HIGH, "{r:?}");
+    }
+
+    /// A-28 : programmes abîmés, lus par le modèle d'apprentissage et le score de risque.
+    #[test]
+    fn damaged_programs_never_panic() {
+        let good = synthetic_pe(b".text\0\0\0", &[0x90; 1024], &[("kernel32.dll", &["VirtualAllocEx", "WriteProcessMemory"])]);
+        let mut x = 7u64;
+        let mut next = |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n as u64) as usize
+        };
+        for _ in 0..400 {
+            let mut d = good.clone();
+            for _ in 0..1 + next(4) {
+                // Surtout les en-têtes et la table des imports.
+                let i = if next(4) == 0 { next(d.len()) } else { next(0x400.min(d.len())) };
+                let v = [0, 0xff, 0x7f, next(256) as u8][next(4)];
+                d[i..].iter_mut().take([1, 4][next(2)]).for_each(|b| *b = v);
+            }
+            if next(5) == 0 {
+                d.truncate(1 + next(good.len()));
+            }
+            assess_bytes("a.exe", "C:\\x", &d);
+            declared_identity(&d);
+        }
     }
 
     #[test]

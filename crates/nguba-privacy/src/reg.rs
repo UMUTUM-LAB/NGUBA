@@ -46,6 +46,9 @@ impl Value {
     }
 }
 
+/// Plus grande valeur lue (1 Mo).
+const BIG: usize = 1 << 20;
+
 impl Key {
     pub fn open(root: HKEY, path: &str) -> Option<Key> {
         Self::open_with(root, path, KEY_READ)
@@ -91,16 +94,23 @@ impl Key {
     pub fn values(&self) -> Vec<Value> {
         let mut out = Vec::new();
         let mut i = 0;
+        let mut size = 8192;
         loop {
             let mut name = vec![0u16; 16384];
             let mut nlen = name.len() as u32;
-            let mut data = vec![0u8; 8192];
+            let mut data = vec![0u8; size];
             let mut dlen = data.len() as u32;
             let mut ty = 0u32;
             let r = unsafe { RegEnumValueW(self.0, i, name.as_mut_ptr(), &mut nlen, std::ptr::null(), &mut ty, data.as_mut_ptr(), &mut dlen) };
             if r == 234 {
-                // ERROR_MORE_DATA : valeur trop grande, on l'ignore.
-                i += 1;
+                // ERROR_MORE_DATA : relue dans un grand tampon. L'ignorer
+                // cacherait un programme de démarrage à la ligne très longue.
+                if size < BIG {
+                    size = BIG;
+                } else {
+                    i += 1;
+                    size = 8192;
+                }
                 continue;
             }
             if r != 0 {
@@ -109,15 +119,23 @@ impl Key {
             data.truncate(dlen as usize);
             out.push(Value { name: String::from_utf16_lossy(&name[..nlen as usize]), ty, data });
             i += 1;
+            size = 8192;
         }
         out
     }
 
     pub fn value(&self, name: &str) -> Option<Value> {
-        let mut data = vec![0u8; 8192];
-        let mut dlen = data.len() as u32;
-        let mut ty = 0u32;
-        let r = unsafe { RegQueryValueExW(self.0, wide(name).as_ptr(), std::ptr::null(), &mut ty, data.as_mut_ptr(), &mut dlen) };
+        let read = |size: usize| {
+            let mut data = vec![0u8; size];
+            let mut dlen = size as u32;
+            let mut ty = 0u32;
+            let r = unsafe { RegQueryValueExW(self.0, wide(name).as_ptr(), std::ptr::null(), &mut ty, data.as_mut_ptr(), &mut dlen) };
+            (r, ty, data, dlen)
+        };
+        let (mut r, mut ty, mut data, mut dlen) = read(8192);
+        if r == 234 {
+            (r, ty, data, dlen) = read(BIG);
+        }
         if r != 0 {
             return None;
         }

@@ -8,6 +8,7 @@ authors.workspace = true
 
 [dependencies]
 nguba-behavior = { path = "../nguba-behavior" }
+nguba-engine = { path = "../nguba-engine" }
 serde.workspace = true
 serde_json.workspace = true
 

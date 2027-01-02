@@ -469,6 +469,81 @@ pub fn write_with(dest: &Path, overwrite: bool, write: impl FnOnce(&mut File) ->
     res
 }
 
+/// Ajoute `data` à la fin d'un fichier (créé s'il n'existe pas) sans suivre de lien.
+pub fn append_verified(path: &Path, data: &[u8]) -> io::Result<()> {
+    check_no_links(path)?;
+    let mut o = OpenOptions::new();
+    o.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut f = o.open(path)?;
+    verify_handle(&f, path)?;
+    f.write_all(data)
+}
+
+/// Supprime un fichier d'un dossier d'utilisateur sans suivre de lien.
+pub fn remove_verified(path: &Path) -> io::Result<()> {
+    take_with(path, |_| Ok(()))
+}
+
+/// Dossier de travail fermé aux autres comptes et aux programmes sans droits,
+/// supprimé quand la valeur est libérée. Sous Windows : SYSTEM et administrateurs.
+pub struct PrivateDir(PathBuf);
+
+impl PrivateDir {
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn new() -> io::Result<Self> {
+        let name = format!("nguba-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        Self::create(&name)
+    }
+
+    #[cfg(unix)]
+    fn create(name: &str) -> io::Result<Self> {
+        use std::os::unix::fs::DirBuilderExt;
+        let p = std::env::temp_dir().join(name);
+        fs::DirBuilder::new().mode(0o700).create(&p)?;
+        Ok(Self(p))
+    }
+
+    #[cfg(windows)]
+    fn create(name: &str) -> io::Result<Self> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
+        use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+        use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
+        // %SystemRoot% est remis à sa vraie valeur par `trustenv`.
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        let p = root.join("Temp").join(name);
+        let w = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+        let (path, sddl) = (w(p.as_os_str()), w(std::ffi::OsStr::new("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")));
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: chaînes terminées par zéro ; `sd` libéré après la création, qui échoue si le nom existe déjà.
+        unsafe {
+            if ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, std::ptr::null_mut()) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let sa = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 };
+            let r = if CreateDirectoryW(path.as_ptr(), &sa) == 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
+            LocalFree(sd as _);
+            r?;
+        }
+        Ok(Self(p))
+    }
+}
+
+impl Drop for PrivateDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Renommage qui échoue si la destination existe (pas de course entre test et action).
 #[cfg(windows)]
 fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
@@ -505,6 +580,30 @@ mod tests {
         assert!(!f.exists());
         // Aucun temporaire oublié.
         assert_eq!(fs::read_dir(d.path().join("docs")).unwrap().count(), 0);
+    }
+
+    /// A-26 : la capture en administrateur n'écrit ni ne supprime à travers un lien.
+    #[cfg(unix)]
+    #[test]
+    fn append_and_remove_refuse_links() {
+        let d = tempfile::tempdir().unwrap();
+        let (secret, lien) = (d.path().join("secret"), d.path().join("audit.jsonl"));
+        fs::write(&secret, b"intact").unwrap();
+        std::os::unix::fs::symlink(&secret, &lien).unwrap();
+        assert!(append_verified(&lien, b"x").is_err());
+        assert!(remove_verified(&lien).is_err());
+        assert_eq!(fs::read(&secret).unwrap(), b"intact");
+        let f = d.path().join("a");
+        append_verified(&f, b"1").unwrap();
+        append_verified(&f, b"2").unwrap();
+        assert_eq!(fs::read(&f).unwrap(), b"12");
+        remove_verified(&f).unwrap();
+        assert!(!f.exists());
+        let work = PrivateDir::new().unwrap();
+        let p = work.path().to_path_buf();
+        fs::write(p.join("x"), b"x").unwrap();
+        drop(work);
+        assert!(!p.exists());
     }
 
     #[test]

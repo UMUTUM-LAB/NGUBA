@@ -96,14 +96,17 @@ class QrActivity : Activity(), TextureView.SurfaceTextureListener {
                 .filter { it.width <= 1280 && it.height <= 1280 }.maxByOrNull { it.width * it.height } ?: taille
             val net = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) == true
             cadrer()
+            val moi = poste
             cm.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(d: CameraDevice) {
+                    // L'écran a été quitté pendant l'ouverture : la caméra resterait allumée.
+                    if (moi !== poste || !active) return d.close()
                     camera = d
                     runCatching { filmer(d, net) }.onFailure { rater("Appareil photo indisponible") }
                 }
                 override fun onDisconnected(d: CameraDevice) = d.close()
                 override fun onError(d: CameraDevice, e: Int) { d.close(); rater("Appareil photo indisponible") }
-            }, poste)
+            }, Handler(mainLooper))
         } catch (e: Exception) {
             rater("Appareil photo indisponible")
         }

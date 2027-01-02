@@ -218,7 +218,9 @@ impl Osint {
             files.sort();
             for f in files {
                 let name = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                let Ok(t) = std::fs::read_to_string(&f) else { continue };
+                // Le Bloc-notes peut écrire en ANSI : un accent dans un commentaire ne doit
+                // pas faire ignorer toute la liste.
+                let Ok(t) = std::fs::read(&f).map(|b| list_text(&b)) else { continue };
                 let b = Blocklist::parse(&name, "adresse de votre liste personnelle", &t);
                 let updated = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
                 statuses.push(ListStatus { id: format!("custom:{name}"), name, license: "personnelle".into(), entries: b.len(), updated, custom: true });
@@ -269,6 +271,14 @@ impl Osint {
                 .map(|l| ListHit { list: l.name.clone(), meaning: l.meaning.clone() })
                 .collect(),
         }
+    }
+}
+
+/// Texte d'une liste écrite à la main : UTF-8, ANSI ou UTF-16 (« Unicode » du Bloc-notes).
+fn list_text(b: &[u8]) -> String {
+    match b {
+        [0xff, 0xfe, rest @ ..] => String::from_utf16_lossy(&rest.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()),
+        _ => String::from_utf8_lossy(b).into_owned(),
     }
 }
 

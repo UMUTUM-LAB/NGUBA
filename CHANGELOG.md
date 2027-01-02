@@ -3,6 +3,43 @@
 Toutes les versions de Nguba (appelé CUBIC DEFENDER jusqu'à la 0.16.0), de la plus récente à la plus ancienne.
 Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.correctif`.
 
+## 2.1.1 — 02/01/2027 — Tests d'intrusion : failles et bugs corrigés
+
+### PC
+
+- **Dossier de données repris en main à chaque démarrage** : la protection refuse les liens posés à la place de ses dossiers, et met de côté, sans le supprimer ni l'utiliser, ce qu'un programme sans droits d'administrateur y aurait préparé. Un message le dit dans le journal.
+- **Quarantaine** : elle ne peut plus être changée en lien vers un autre dossier.
+- **Programmes lancés en administrateur** : les emplacements de Windows sont demandés à Windows, et non plus lus dans des variables qu'un autre programme peut changer.
+- **Capture réseau** : pendant la capture, les données brutes restent dans un dossier fermé aux autres programmes. Aucun lien n'est suivi pour écrire le résultat.
+- **Analyses répétées** : un fichier modifié en cachette, avec ses anciennes dates, est relu. Les fichiers inchangés sont toujours sautés.
+- **Version portable** : Nguba n'utilise plus que les outils et les bibliothèques de Windows lui-même. Un faux `netsh.exe` ou une fausse DLL téléchargés dans le même dossier sont ignorés.
+- **Programmes déguisés** : un programme qui prend le nom d'un composant de Windows, d'un navigateur ou de Nguba n'est plus cru sur son seul nom. Son dossier et sa signature comptent.
+- **Rançongiciels lancés par un script** : PowerShell et les autres lanceurs de scripts de Windows sont arrêtés quand ils chiffrent des fichiers. Ils ne sont jamais mis en quarantaine.
+- **Surveillance en direct** : un fichier long à lire ne retarde plus les autres, et les programmes passent avant les documents. Les fichiers arrivés pendant une rafale, ou dans un dossier déplacé d'un coup, sont retrouvés. Si la surveillance s'arrête toute seule, Nguba la relance et le dit.
+- **OneDrive** : le Bureau, les Documents et les Images déplacés par OneDrive, ou sur un autre disque, sont maintenant surveillés, analysés et copiés dans le coffre.
+- **Coffre** : un programme qui modifie tout en masse ne peut plus chasser les bonnes versions de vos fichiers.
+- **Démarrage automatique** : une ligne très longue ne cache plus les programmes suivants, et le vrai fichier lancé par `rundll32` ou `wscript` est analysé aussi.
+- **Réglages abîmés** : la protection démarre quand même, avec les réglages d'origine. L'ancien fichier est gardé.
+- **Mise à jour** : si le remplacement des programmes échoue en route, l'ancienne version est remise.
+- **Agents IA** : un texte avec des accents près d'un lien arrêtait cette surveillance. Un commentaire dans les réglages ne cache plus un outil ajouté.
+- **Assistant vocal** : le micro se ferme bien si l'assistant est désactivé pendant son démarrage. Un micro débranché est signalé.
+- **Alertes** : celles arrivées au moment où le journal change de fichier ne sont plus perdues. Une rafale d'alertes donne quelques notifications, pas des centaines.
+- **Horloge fausse** : une date très en avance ne bloque plus les analyses planifiées ni l'apprentissage du réseau.
+- **Aider à améliorer NGUBA** : la case est maintenant cochée dans l'assistant du premier lancement. Le premier rapport est toujours montré en entier, et rien ne part sans votre accord. Les installations existantes ne changent pas.
+- **Commande `nguba scan`** : un fichier à la signature valide, accusé seulement par une règle peu précise (par exemple MRT.exe, l'outil de nettoyage de Microsoft), est montré comme « fausse alerte probable » et n'est plus mis en quarantaine. L'interface le faisait déjà.
+- **Clé de secours** : elle vérifie aussi les programmes de démarrage de chaque compte et les dossiers OneDrive. Un registre piégé ne peut plus la bloquer.
+
+### Android
+
+- **Code de Nguba oublié** : les 24 heures d'attente comptent le temps vraiment écoulé, téléphone allumé. Changer la date puis redémarrer ne les raccourcit plus.
+- **Reprise d'une sauvegarde** : un fichier piégé ne peut plus remplir le téléphone.
+- **SOS et position par SMS** : le téléphone ne s'endort plus avant l'envoi. Appuyer deux fois n'envoie plus deux alertes.
+- **Coffre** : une reprise ne remplace jamais un fichier déjà présent, et un coffre abîmé n'empêche plus de reprendre les autres.
+- **Téléphone plein** : Nguba ne s'arrête plus brutalement quand il ne peut plus écrire.
+- **Mots de passe** : l'écran de remplissage ne s'arrête plus quand le coffre se ferme, et prévient sur une page non sécurisée.
+- **Caméra** : elle se ferme dès que l'écran du lecteur QR est quitté.
+- **Écrans** : une autre application ne peut plus glisser sa page dans la fenêtre de Nguba.
+
 ## 2.1.0 — 31/12/2026 — Les gros fichiers sont analysés aussi
 
 ### PC et Android

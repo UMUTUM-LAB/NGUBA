@@ -15,6 +15,8 @@ import java.util.zip.ZipOutputStream
  */
 object Sauvegarde {
     private val PERMIS = Regex("""(coffre(-[2-5])?/([0-9a-f]{32}\.nguba|cle\.nguba-coffre)|mots/mots\.nguba-mots)""")
+    /** Place toujours laissée libre pendant une reprise. */
+    private const val PLACE = 200_000_000L
     private const val NOTE = """Sauvegarde de Nguba
 
 Ces fichiers sont chiffrés. Sans vos mots de passe, personne ne peut les lire, ni Nguba, ni nous.
@@ -62,15 +64,28 @@ Pour les reprendre : dans Nguba, « Sauvegarde », « Reprendre une sauvegarde �
                     // Seulement nos noms de fichiers : une archive piégée ne peut rien écrire ailleurs.
                     if (!PERMIS.matches(e.name)) continue
                     val f = File(d, e.name).apply { parentFile!!.mkdirs() }
-                    f.outputStream().use { z.copyTo(it) }
+                    f.outputStream().use { s ->
+                        val bloc = ByteArray(65536)
+                        while (true) {
+                            val lu = z.read(bloc)
+                            if (lu < 0) break
+                            s.write(bloc, 0, lu)
+                            // Une archive piégée, minuscule mais immense une fois ouverte, remplirait le téléphone.
+                            if (d.usableSpace < PLACE) throw IOException("Pas assez de place sur le téléphone pour reprendre cette sauvegarde")
+                        }
+                    }
                 }
             }
             val dossiers = d.listFiles().orEmpty().sortedBy { it.name }
             if (dossiers.isEmpty()) throw IOException("Ce fichier n'est pas une sauvegarde de Nguba")
             val dit = mutableListOf<String>()
             val coffres = dossiers.filter { it.name.startsWith("coffre") }
-            val n = coffres.sumOf(Coffre::integrer)
-            if (coffres.isNotEmpty()) dit += if (n == 0) "Coffre : tout était déjà là" else "Coffre : $n fichier(s) repris"
+            // Un coffre qui ne peut pas être repris n'empêche pas de reprendre les autres, ni les mots de passe.
+            val essais = coffres.map { c -> runCatching { Coffre.integrer(c) } }
+            val n = essais.sumOf { it.getOrDefault(0) }
+            val echec = essais.firstNotNullOfOrNull { it.exceptionOrNull() }
+            if (coffres.isNotEmpty() && (echec == null || n > 0)) dit += if (n == 0) "Coffre : tout était déjà là" else "Coffre : $n fichier(s) repris"
+            if (echec != null) dit += "Un coffre n'a pas été repris : ${echec.message ?: "fichier illisible"}"
             dossiers.firstOrNull { it.name == "mots" }?.let { dit += mots(File(it, Mots.fichier.name)) }
             Memoire.journal("ok", "Sauvegarde reprise", dit.joinToString(". "))
             return dit.joinToString(". ")

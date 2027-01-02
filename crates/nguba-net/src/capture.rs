@@ -75,13 +75,14 @@ pub fn capture(opts: &CaptureOptions, cancel: &AtomicBool, progress: impl Fn(u64
     if opts.filters.len() > MAX_FILTERS {
         return Err(format!("pktmon accepte au plus {MAX_FILTERS} réseaux ou adresses : réduisez le périmètre de capture."));
     }
-    if let Some(d) = opts.output.parent() {
-        std::fs::create_dir_all(d).map_err(|e| format!("création de {} impossible : {e}", d.display()))?;
-    }
-    let etl = opts.output.with_extension("etl");
-    let _ = std::fs::remove_file(&etl);
+    // Ce code tourne en administrateur, et les dossiers de l'utilisateur sont
+    // modifiables par tous ses programmes : pktmon écrit dans un dossier fermé, et
+    // le résultat est recopié sans suivre de lien (voir safefs).
+    use nguba_engine::safefs;
+    let work = safefs::PrivateDir::new().map_err(|e| format!("création du dossier de travail impossible : {e}"))?;
+    let (etl, pcap) = (work.path().join("capture.etl"), work.path().join("capture.pcapng"));
     if let Some(s) = &opts.stop_file {
-        let _ = std::fs::remove_file(s);
+        let _ = safefs::remove_verified(s);
     }
     // Une seule capture pktmon peut tourner à la fois sur la machine.
     let _ = pktmon(&["stop"]);
@@ -145,15 +146,14 @@ pub fn capture(opts: &CaptureOptions, cancel: &AtomicBool, progress: impl Fn(u64
     let stop = pktmon(&["stop"]);
     let _ = pktmon(&["filter", "remove"]);
     stop?;
-    let out_s = opts.output.to_string_lossy().to_string();
+    let out_s = pcap.to_string_lossy().to_string();
     pktmon(&["etl2pcap", &etl_s, "--out", &out_s])?;
-    let _ = std::fs::remove_file(&etl);
     if let Some(s) = &opts.stop_file {
-        let _ = std::fs::remove_file(s);
+        let _ = safefs::remove_verified(s);
     }
-    if !opts.output.is_file() {
-        return Err("pktmon n'a produit aucun fichier .pcapng.".into());
-    }
+    let mut from = std::fs::File::open(&pcap).map_err(|_| "pktmon n'a produit aucun fichier .pcapng.")?;
+    safefs::write_with(&opts.output, true, |to| std::io::copy(&mut from, to).map(|_| ()))
+        .map_err(|e| format!("écriture de {} impossible : {e}", opts.output.display()))?;
     Ok(CaptureResult { file: opts.output.clone(), seconds, stopped_early })
 }
 

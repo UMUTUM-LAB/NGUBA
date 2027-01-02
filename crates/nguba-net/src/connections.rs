@@ -94,7 +94,9 @@ mod win {
             if h.is_null() {
                 return None;
             }
-            let mut buf = [0u16; 1024];
+            // Longueur maximale d'un chemin : un programme ne doit pas pouvoir se cacher
+            // dans un dossier très profond.
+            let mut buf = vec![0u16; 32_768];
             let mut len = buf.len() as u32;
             let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len);
             CloseHandle(h);

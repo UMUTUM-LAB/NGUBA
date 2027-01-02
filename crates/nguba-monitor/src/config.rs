@@ -42,6 +42,9 @@ pub struct Config {
     pub privacy: nguba_privacy::usage::UsageConfig,
     /// Protection avancée : garde anti-exploit, score de risque, coffre anti-rançongiciel.
     pub advanced: AdvancedConfig,
+    /// Ne surveiller que `watch_paths`, sans ajouter les nouveaux comptes (essais).
+    #[serde(skip)]
+    pub only_these_paths: bool,
 }
 
 /// Protection avancée.
@@ -184,11 +187,34 @@ impl Default for Config {
             usb_autoscan: true,
             privacy: Default::default(),
             advanced: Default::default(),
+            only_these_paths: false,
         }
     }
 }
 
 pub use nguba_engine::data_dir;
+
+/// Copie d'un fichier de réglages illisible, gardée pour pouvoir le corriger.
+pub fn damaged(path: &Path) -> PathBuf {
+    path.with_extension("illisible.json")
+}
+
+/// Ajoute à `known` les dossiers de `current` qui appartiennent à un compte dont
+/// `known` ne cite aucun dossier (`C:\Users\<compte>\...`).
+fn with_new_accounts(known: &[PathBuf], current: Vec<PathBuf>) -> Vec<PathBuf> {
+    let home = |p: &Path| p.components().take(4).map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect::<Vec<_>>();
+    let homes: std::collections::HashSet<_> = known.iter().map(|p| home(p)).collect();
+    let mut out = known.to_vec();
+    // Bureau et Documents déplacés par OneDrive ou sur un autre disque : surveillés
+    // aussi, puisque l'utilisateur surveille l'emplacement d'origine.
+    for p in known.iter().flat_map(|p| nguba_engine::places::moved_from(p)) {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out.extend(current.into_iter().filter(|p| !homes.contains(&home(p))));
+    out
+}
 
 /// Par défaut : Téléchargements, Bureau, Documents et Temp de chaque
 /// utilisateur, plus le Temp de Windows. Seuls les dossiers existants sont gardés.
@@ -209,6 +235,7 @@ pub fn default_watch_paths() -> Vec<PathBuf> {
                 if p.is_dir() {
                     out.push(p);
                 }
+                out.extend(nguba_engine::places::moved(&home, sub));
             }
         }
     }
@@ -228,20 +255,39 @@ impl Config {
             fs::create_dir_all(parent)?;
         }
         let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(io::Error::other)?)?;
+        let mut f = fs::File::create(&tmp)?;
+        io::Write::write_all(&mut f, &serde_json::to_vec_pretty(self).map_err(io::Error::other)?)?;
+        f.sync_all()?; // une coupure de courant ne doit pas laisser un fichier vide
+        drop(f);
         fs::rename(&tmp, path)
+    }
+
+    /// Dossiers à surveiller maintenant : ceux du fichier, plus ceux des comptes
+    /// créés depuis (la liste est écrite une fois pour toutes à l'installation).
+    pub fn effective_watch_paths(&self) -> Vec<PathBuf> {
+        if self.only_these_paths {
+            return self.watch_paths.clone();
+        }
+        with_new_accounts(&self.watch_paths, default_watch_paths())
     }
 
     /// Lecture seule (sans créer le fichier) ; valeurs par défaut si absent ou illisible.
     pub fn load_or_default(path: &Path) -> Self {
-        fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        fs::read(path).ok().and_then(|b| serde_json::from_slice(b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&b)).ok()).unwrap_or_default()
     }
 
     /// Charge la config ; crée le fichier avec les valeurs par défaut s'il manque.
     pub fn load_or_create(path: &Path) -> io::Result<Self> {
         match fs::read(path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", path.display()))),
+            // Le Bloc-notes peut ajouter une marque invisible au début.
+            Ok(bytes) => Ok(serde_json::from_slice(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes)).unwrap_or_else(|_| {
+                // Fichier abîmé (coupure de courant, faute de frappe) : mieux vaut
+                // protéger avec les réglages d'origine que ne plus démarrer.
+                let _ = fs::rename(path, damaged(path));
+                let cfg = Self::default();
+                let _ = cfg.save(path);
+                cfg
+            })),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let cfg = Self::default();
                 if let Some(parent) = path.parent() {
@@ -250,7 +296,7 @@ impl Config {
                 fs::write(path, serde_json::to_vec_pretty(&cfg).map_err(io::Error::other)?)?;
                 Ok(cfg)
             }
-            Err(e) => Err(e),
+            Err(e) => Err(io::Error::new(e.kind(), format!("{} : {e}", path.display()))),
         }
     }
 }
@@ -285,6 +331,26 @@ mod tests {
         assert_eq!(s.last_slot(now, 36000, 1), now - 3600);
         assert!(s.validate().is_ok());
         assert!(Schedule { hour: 24, ..s }.validate().is_err());
+    }
+
+    #[test]
+    fn damaged_config_does_not_stop_protection() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config.json");
+        fs::write(&p, [0u8; 40]).unwrap();
+        assert_eq!(Config::load_or_create(&p).unwrap(), Config::default());
+        assert!(damaged(&p).exists() && p.exists());
+        fs::write(&p, b"\xEF\xBB\xBF{ \"auto_quarantine\": false }").unwrap();
+        assert!(!Config::load_or_create(&p).unwrap().auto_quarantine);
+    }
+
+    #[test]
+    fn accounts_created_later_are_watched() {
+        let p = |s: &str| PathBuf::from(s);
+        // Sous Linux, `/u/Users/marie` a autant de morceaux que `C:\Users\marie`.
+        let known = [p("/u/Users/marie/Downloads"), p("/donnees")];
+        let now = vec![p("/u/Users/marie/Desktop"), p("/u/Users/paul/Downloads")];
+        assert_eq!(with_new_accounts(&known, now), [p("/u/Users/marie/Downloads"), p("/donnees"), p("/u/Users/paul/Downloads")]);
     }
 
     #[test]

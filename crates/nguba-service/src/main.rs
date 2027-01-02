@@ -22,6 +22,7 @@ use std::time::Duration;
 
 mod planner;
 mod selfprotect;
+mod takeover;
 mod shield;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod startup;
@@ -180,6 +181,7 @@ pub fn lower_priority() {
 pub fn lower_priority() {}
 
 fn main() {
+    nguba_engine::trustenv::apply();
     let cli = Cli::parse_from(nguba_engine::elevout::args());
     if let Err(e) = run(cli) {
         eprintln!("Erreur : {e:#}");
@@ -199,6 +201,11 @@ fn run(cli: Cli) -> Result<()> {
         winsvc::remove_legacy_service();
     }
     nguba_engine::legacy::migrate_machine_data();
+    // Le service le fait lui-même à chaque démarrage (voir `service_body`).
+    #[cfg(windows)]
+    if matches!(cli.command, Command::Install | Command::Enable | Command::AppUpdate { .. }) {
+        log_takeover(&selfprotect::take_over(&data_dir()));
+    }
     let cfg_path = config_path(cli.config);
     match cli.command {
         Command::Console { for_secs, watch } => {
@@ -206,6 +213,7 @@ fn run(cli: Cli) -> Result<()> {
                 .with_context(|| format!("lecture de {}", cfg_path.display()))?;
             if !watch.is_empty() {
                 cfg.watch_paths = watch;
+                cfg.only_these_paths = true;
             }
             let monitor = start_protection(&cfg, Some(&cfg_path), true)?;
             match for_secs {
@@ -388,6 +396,7 @@ pub type Sink = Arc<dyn Fn(MonitorEvent) + Send + Sync>;
 pub struct Protection {
     monitor: Arc<Mutex<Option<Monitor>>>,
     stop: Arc<std::sync::atomic::AtomicBool>,
+    supervisor: Option<std::thread::JoinHandle<()>>,
     updater: Option<std::thread::JoinHandle<()>>,
     planner: Option<planner::Planner>,
     traffic: Option<traffic::Traffic>,
@@ -402,9 +411,9 @@ pub struct Protection {
 impl Protection {
     pub fn stop(mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        if let Some(u) = self.updater.take() {
-            u.thread().unpark();
-            let _ = u.join();
+        for t in [self.supervisor.take(), self.updater.take()].into_iter().flatten() {
+            t.thread().unpark();
+            let _ = t.join();
         }
         if let Some(p) = self.planner.take() {
             p.stop();
@@ -412,7 +421,7 @@ impl Protection {
         if let Some(t) = self.traffic.take() {
             t.stop();
         }
-        if let Some(m) = self.monitor.lock().unwrap().take() {
+        if let Some(m) = lock(&self.monitor).take() {
             m.stop();
         }
         #[cfg(windows)]
@@ -447,7 +456,14 @@ fn build_monitor(cfg: &Config, sink: Sink) -> Result<Monitor> {
     let data = data_dir();
     // Pas de cache de règles compilées ici : un fichier de cache modifiable
     // serait chargé par un service SYSTEM. On recompile (priorité basse).
-    let mut engine = Engine::load(&data, cfg.extra_rules_dir.as_deref())?;
+    let mut engine = match Engine::load(&data, cfg.extra_rules_dir.as_deref()) {
+        // Une faute dans une règle personnelle ne doit pas tout arrêter.
+        Err(e) if cfg.extra_rules_dir.is_some() => {
+            sink(MonitorEvent::ScanError { path: cfg.extra_rules_dir.clone().unwrap_or_default(), error: format!("règles personnelles ignorées : {e}") });
+            Engine::load(&data, None)?
+        }
+        r => r?,
+    };
     engine.set_max_file_size(cfg.max_file_size_mb.saturating_mul(1024 * 1024));
     startup::step("règles");
     let quarantine = if cfg.auto_quarantine {
@@ -456,7 +472,7 @@ fn build_monitor(cfg: &Config, sink: Sink) -> Result<Monitor> {
         None
     };
     // Les dossiers du coffre sont aussi surveillés (sauvegarde à chaque modification).
-    let mut paths = cfg.watch_paths.clone();
+    let mut paths = cfg.effective_watch_paths();
     let vault_cfg = &cfg.advanced.vault;
     if cfg.behavior && vault_cfg.enabled {
         for f in vault_cfg.effective_folders() {
@@ -497,6 +513,60 @@ fn build_monitor(cfg: &Config, sink: Sink) -> Result<Monitor> {
     Ok(m)
 }
 
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Réglages actuels : ils ont pu changer depuis le démarrage du service.
+fn current(start: &Config, path: Option<&std::path::Path>) -> Config {
+    match path {
+        Some(p) if !start.only_these_paths => Config::load_or_default(p),
+        _ => start.clone(),
+    }
+}
+
+/// Remplace la surveillance en cours par une neuve (règles et dossiers actuels).
+fn rebuild(cfg: &Config, monitor: &Mutex<Option<Monitor>>, sink: &Sink) -> Result<()> {
+    let mut guard = lock(monitor);
+    let new = build_monitor(cfg, sink.clone())?;
+    if let Some(old) = guard.replace(new) {
+        old.stop();
+    }
+    Ok(())
+}
+
+/// Vérifie chaque minute que la surveillance tourne toujours, et qu'elle couvre
+/// les comptes créés depuis le démarrage.
+fn supervise(start: Config, path: Option<PathBuf>, monitor: Arc<Mutex<Option<Monitor>>>, stop: Arc<std::sync::atomic::AtomicBool>, sink: Sink) {
+    let mut watched = start.effective_watch_paths();
+    loop {
+        std::thread::park_timeout(Duration::from_secs(60));
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let dead = lock(&monitor).as_ref().is_some_and(Monitor::is_dead);
+        let cfg = current(&start, path.as_deref());
+        let paths = cfg.effective_watch_paths();
+        if !dead && paths == watched {
+            continue;
+        }
+        if dead {
+            sink(MonitorEvent::SelfProtection {
+                time: nguba_monitor::now_secs(),
+                kind: "monitor_restarted".into(),
+                detail: "La surveillance des fichiers s'était arrêtée toute seule. Nguba l'a relancée.".into(),
+                title: Some("Surveillance relancée".into()),
+                severity: Some("attention".into()),
+                cause: None,
+            });
+        }
+        match rebuild(&cfg, &monitor, &sink) {
+            Ok(()) => watched = paths,
+            Err(e) => sink(MonitorEvent::ScanError { path: data_dir(), error: format!("surveillance : {e:#}") }),
+        }
+    }
+}
+
 /// Démarre la surveillance selon la configuration, et la recherche périodique
 /// de nouvelles règles. `echo` : affiche aussi les événements dans la console.
 /// `cfg_path` : fichier relu régulièrement par les analyses automatiques (planifiée, USB).
@@ -534,10 +604,26 @@ pub fn start_protection(cfg: &Config, cfg_path: Option<&std::path::Path>, echo: 
     let monitor = Arc::new(Mutex::new(Some(build_monitor(cfg, sink.clone())?)));
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
+    let reset = cfg_path.map(nguba_monitor::config::damaged).filter(|p| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e < Duration::from_secs(600))));
+    if let Some(kept) = reset {
+        sink(MonitorEvent::SelfProtection {
+            time: nguba_monitor::now_secs(),
+            kind: "config_reset".into(),
+            detail: format!("Le fichier de réglages était illisible. Nguba protège avec les réglages d'origine ; l'ancien fichier est gardé ici : {}", kept.display()),
+            title: Some("Réglages remis à zéro".into()),
+            severity: Some("attention".into()),
+            cause: None,
+        });
+    }
+    let supervisor = {
+        let (cfg, path, monitor, stop, sink) = (cfg.clone(), cfg_path.map(|p| p.to_path_buf()), monitor.clone(), stop.clone(), sink.clone());
+        std::thread::Builder::new().name("supervisor".into()).spawn(move || supervise(cfg, path, monitor, stop, sink)).ok()
+    };
+
     let updater = if cfg.update_interval_hours > 0 {
-        let (cfg, monitor, stop, sink) = (cfg.clone(), monitor.clone(), stop.clone(), sink.clone());
+        let (start, path, monitor, stop, sink) = (cfg.clone(), cfg_path.map(|p| p.to_path_buf()), monitor.clone(), stop.clone(), sink.clone());
         Some(std::thread::spawn(move || {
-            let url = cfg.update_url.clone().filter(|u| !u.is_empty())
+            let url = start.update_url.clone().filter(|u| !u.is_empty())
                 .unwrap_or_else(|| nguba_update::DEFAULT_UPDATE_URL.to_string());
             let mut wait = Duration::from_secs(60); // première vérification 1 min après le démarrage
             loop {
@@ -545,7 +631,9 @@ pub fn start_protection(cfg: &Config, cfg_path: Option<&std::path::Path>, echo: 
                 if stop.load(std::sync::atomic::Ordering::Relaxed) {
                     return;
                 }
-                wait = Duration::from_secs(cfg.update_interval_hours * 3600);
+                wait = Duration::from_secs(start.update_interval_hours.saturating_mul(3600));
+                // Bases communautaires désactivées entre-temps : ne pas les retélécharger.
+                let cfg = current(&start, path.as_deref());
                 let mut reload = false;
                 match nguba_update::check_and_install(&url, &data_dir()) {
                     Ok(nguba_update::Outcome::Installed { from, to }) => {
@@ -573,14 +661,8 @@ pub fn start_protection(cfg: &Config, cfg_path: Option<&std::path::Path>, echo: 
                 }
                 if reload {
                     // Redémarre la surveillance avec les nouvelles règles.
-                    let mut guard = monitor.lock().unwrap();
-                    match build_monitor(&cfg, sink.clone()) {
-                        Ok(new) => {
-                            if let Some(old) = guard.replace(new) {
-                                old.stop();
-                            }
-                        }
-                        Err(e) => sink(MonitorEvent::UpdateFailed { time: nguba_monitor::now_secs(), error: e.to_string() }),
+                    if let Err(e) = rebuild(&cfg, &monitor, &sink) {
+                        sink(MonitorEvent::UpdateFailed { time: nguba_monitor::now_secs(), error: e.to_string() });
                     }
                 }
             }
@@ -619,6 +701,7 @@ pub fn start_protection(cfg: &Config, cfg_path: Option<&std::path::Path>, echo: 
     Ok(Protection {
         monitor,
         stop,
+        supervisor,
         updater,
         planner,
         traffic,
@@ -635,6 +718,21 @@ pub fn start_protection(cfg: &Config, cfg_path: Option<&std::path::Path>, echo: 
 pub fn log_event(ev: &MonitorEvent) {
     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(data_dir().join("events.jsonl")) {
         let _ = writeln!(f, "{}", serde_json::to_string(ev).unwrap_or_default());
+    }
+}
+
+/// Signale ce que la reprise du dossier de données a mis de côté.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn log_takeover(found: &takeover::Found) {
+    if let Some(detail) = found.text() {
+        log_event(&MonitorEvent::SelfProtection {
+            time: nguba_monitor::now_secs(),
+            kind: "taken_back".into(),
+            detail,
+            title: Some("Dossier de Nguba nettoyé".into()),
+            severity: Some("attention".into()),
+            cause: None,
+        });
     }
 }
 

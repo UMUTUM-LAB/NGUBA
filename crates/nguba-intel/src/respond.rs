@@ -276,12 +276,12 @@ fn run(p: &Plan) -> Result<(), String> {
     // On remplace une règle existante du même nom plutôt que de la doubler.
     if !release {
         if let Some(name) = p.commands.first().and_then(|c| c.iter().find_map(|a| a.strip_prefix("name="))) {
-            let _ = std::process::Command::new("netsh").raw_arg(format!("advfirewall firewall delete rule name={name}")).creation_flags(CREATE_NO_WINDOW).output();
+            let _ = std::process::Command::new(nguba_net::system_tool("netsh.exe")).raw_arg(format!("advfirewall firewall delete rule name={name}")).creation_flags(CREATE_NO_WINDOW).output();
         }
     }
     let mut deleted = 0;
     for c in &p.commands {
-        let o = std::process::Command::new("netsh").raw_arg(c.join(" ")).creation_flags(CREATE_NO_WINDOW).output().map_err(|e| format!("netsh : {e}"))?;
+        let o = std::process::Command::new(nguba_net::system_tool("netsh.exe")).raw_arg(c.join(" ")).creation_flags(CREATE_NO_WINDOW).output().map_err(|e| format!("netsh : {e}"))?;
         let text = String::from_utf8_lossy(&o.stdout).trim().to_string();
         if o.status.success() {
             deleted += 1;

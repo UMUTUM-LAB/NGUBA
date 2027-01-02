@@ -71,8 +71,7 @@ pub fn command_image(cmd: &str, system_root: &str) -> Option<String> {
     let path = if let Some(rest) = cmd.strip_prefix('"') {
         rest.split('"').next()?.to_string()
     } else {
-        let lower = cmd.to_ascii_lowercase();
-        match [".exe", ".com", ".bat", ".cmd", ".scr", ".dll", ".vbs", ".js", ".ps1", ".lnk"].iter().filter_map(|e| lower.find(e).map(|i| i + e.len())).min() {
+        match nguba_engine::targets::program_end(&cmd, &[".exe", ".com", ".bat", ".cmd", ".scr", ".dll", ".vbs", ".js", ".ps1", ".lnk"]) {
             Some(end) => cmd[..end].to_string(),
             None => cmd.split(' ').next()?.to_string(),
         }
@@ -289,7 +288,7 @@ mod win {
 
     fn tasks(out: &mut Vec<Entry>) {
         use std::os::windows::process::CommandExt;
-        let Ok(o) = std::process::Command::new("schtasks").args(["/query", "/xml"]).creation_flags(0x0800_0000).output() else { return };
+        let Ok(o) = std::process::Command::new(nguba_engine::trustenv::system_tool("schtasks.exe")).args(["/query", "/xml"]).creation_flags(0x0800_0000).output() else { return };
         out.extend(parse_tasks_xml(&decode_output(&o.stdout)).into_iter().map(|mut e| {
             e.image = e.image.map(|i| expand_env(&i));
             e
@@ -299,7 +298,7 @@ mod win {
     fn services(out: &mut Vec<Entry>) {
         const SVC: &str = r"SYSTEM\CurrentControlSet\Services";
         let sr = system_root();
-        let windir = sr.to_lowercase();
+        let windows = nguba_behavior::place::is_windows_component;
         let Some(root) = Key::open(HKEY_LOCAL_MACHINE, SVC) else { return };
         for name in root.subkeys() {
             let Some(k) = Key::open(HKEY_LOCAL_MACHINE, &format!(r"{SVC}\{name}")) else { continue };
@@ -310,8 +309,15 @@ mod win {
             }
             let Some(cmd) = k.value("ImagePath").and_then(|v| v.string()) else { continue };
             let cmd_x = expand_env(&cmd);
-            let image = command_image(&cmd_x, &sr);
-            if image.as_ref().is_none_or(|i| i.to_lowercase().starts_with(&windir)) {
+            let mut image = command_image(&cmd_x, &sr);
+            // svchost ne fait que charger la bibliothèque du service.
+            if image.as_ref().is_some_and(|i| i.to_lowercase().ends_with("\\svchost.exe")) {
+                let dll = Key::open(HKEY_LOCAL_MACHINE, &format!(r"{SVC}\{name}\Parameters")).and_then(|p| p.value("ServiceDll")).and_then(|v| v.string());
+                if let Some(dll) = dll.map(|d| expand_env(&d)).filter(|d| d.contains(":\\") && !windows(d)) {
+                    image = Some(dll);
+                }
+            }
+            if image.as_ref().is_none_or(|i| windows(i)) {
                 continue; // services de Windows
             }
             let display = k.value("DisplayName").and_then(|v| v.string()).filter(|d| !d.starts_with('@')).unwrap_or_else(|| name.clone());
@@ -353,7 +359,7 @@ mod win {
                 if path.contains('"') {
                     return Err("nom de tâche invalide".into());
                 }
-                let o = std::process::Command::new("schtasks")
+                let o = std::process::Command::new(nguba_engine::trustenv::system_tool("schtasks.exe"))
                     .args(["/change", "/tn", path, if enabled { "/enable" } else { "/disable" }])
                     .creation_flags(0x0800_0000)
                     .output()

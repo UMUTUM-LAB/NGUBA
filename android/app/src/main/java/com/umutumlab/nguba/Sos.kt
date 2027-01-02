@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,6 +21,7 @@ object Sos {
     const val PROCHES_MAX = 5
     private const val MESSAGE_MAX = 200
     private const val COMPTE = 5_000L
+    private const val ENVOI = 90_000L
     const val MESSAGE = "J'ai besoin d'aide. Appelez-moi, et prévenez les secours si je ne réponds pas."
 
     private val ctx: Context get() = NgubaApp.instance
@@ -66,17 +68,31 @@ object Sos {
 
     private val partir = Runnable { depart = 0; envoyer() }
 
+    /** Écran éteint, Android endort le téléphone : sans cela, le message attendrait qu'on le rallume. */
+    private var veille: PowerManager.WakeLock? = null
+
+    private fun rester() {
+        veille = ctx.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nguba:sos").apply { setReferenceCounted(false); acquire(COMPTE + ENVOI + 5_000) }
+    }
+
+    private fun dormir() {
+        veille?.let { if (it.isHeld) it.release() }
+        veille = null
+    }
+
     /** Commence le compte à rebours. */
-    fun lancer() {
+    @Synchronized fun lancer() {
         require(pret) { "Choisissez d'abord un proche" }
         check(depart == 0L && lien == null) { "Un message est déjà en cours d'envoi" }
-        synchronized(this) { resultats.clear() }
+        resultats.clear()
         depart = System.currentTimeMillis() + COMPTE
+        rester()
         h.postDelayed(partir, COMPTE)
     }
 
     fun annuler() {
         h.removeCallbacks(partir)
+        if (depart != 0L) dormir()
         depart = 0
     }
 
@@ -96,7 +112,7 @@ object Sos {
             finir()
             return
         }
-        h.postDelayed(::finir, 90_000)
+        h.postDelayed(tropTard, ENVOI)
     }
 
     /** Annonce du module, une par numéro ; `fin` quand il n'a plus rien à envoyer. */
@@ -116,7 +132,11 @@ object Sos {
         Memoire.journal(if (envoye) "attention" else "danger", if (envoye) "SOS envoyé à $qui" else "SOS non envoyé à $qui", detail)
     }
 
+    private val tropTard = Runnable { finir() }
+
     private fun finir() {
+        h.removeCallbacks(tropTard)
+        dormir()
         lien?.let { runCatching { ctx.unbindService(it) } }
         lien = null
     }

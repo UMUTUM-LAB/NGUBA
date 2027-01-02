@@ -220,7 +220,8 @@ pub fn analyze(text: &str) -> Analysis {
     }
     // Exfiltration par image Markdown : ![x](https://site/?q={données}).
     let md_exfil = raw.match_indices("](http").any(|(i, _)| {
-        let tail = &raw[i..raw.len().min(i + 300)];
+        // Jamais une coupe à un octet fixe : au milieu d'un « é », le programme s'arrêterait.
+        let tail = &raw[i..raw.ceil_char_boundary(i + 300)];
         let url = tail.split(')').next().unwrap_or("");
         url.contains('?') && (url.contains('{') || url.contains("$") || url.contains("<data") || url.contains("[data") || url.contains("base64"))
     });
@@ -289,6 +290,15 @@ pub fn analyze_file(path: &Path) -> Option<Analysis> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accents_near_a_link_do_not_crash() {
+        // « é » tient sur deux octets : toutes les positions sont essayées.
+        for n in 0..4 {
+            let t = format!("[x](https://a.fr/?q={}{}", "a".repeat(270 + n), "é".repeat(40));
+            analyze(&t);
+        }
+    }
 
     fn tags(s: &str) -> String {
         s.chars().map(|c| char::from_u32(0xE0000 + c as u32).unwrap()).collect()

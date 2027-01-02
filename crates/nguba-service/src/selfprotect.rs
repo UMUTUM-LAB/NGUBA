@@ -122,20 +122,27 @@ pub const QUARANTINE_SDDL: &str = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x12
 mod imp {
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
-    use windows_sys::Win32::Foundation::{LocalFree, ERROR_SUCCESS};
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, ERROR_SUCCESS, HANDLE, INVALID_HANDLE_VALUE, LUID};
     use windows_sys::Win32::Security::Authorization::{
-        ConvertStringSecurityDescriptorToSecurityDescriptorW, SetNamedSecurityInfoW, SetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
-        SE_KERNEL_OBJECT,
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT, SE_KERNEL_OBJECT,
     };
-    use windows_sys::Win32::Security::{GetSecurityDescriptorDacl, ACL, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    use windows_sys::Win32::Security::{
+        AdjustTokenPrivileges, GetSecurityDescriptorDacl, IsWellKnownSid, LookupPrivilegeValueW, SetKernelObjectSecurity, WinBuiltinAdministratorsSid,
+        WinLocalSystemSid, ACL, DACL_SECURITY_INFORMATION, LUID_AND_ATTRIBUTES, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+        PSECURITY_DESCRIPTOR, PSID, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     fn wide(s: &std::ffi::OsStr) -> Vec<u16> {
         s.encode_wide().chain(Some(0)).collect()
     }
 
-    /// Applique `f` à la DACL décrite par `sddl`.
-    fn with_dacl(sddl: &str, f: impl FnOnce(*const ACL) -> u32) -> Result<(), String> {
+    /// Applique `f` au descripteur décrit par `sddl` et à sa DACL.
+    fn with_sd(sddl: &str, f: impl FnOnce(PSECURITY_DESCRIPTOR, *const ACL) -> u32) -> Result<(), String> {
         let w = wide(std::ffi::OsStr::new(sddl));
         let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
         // SAFETY : chaînes terminées par zéro, pointeurs de sortie valides ; `sd` libéré par LocalFree.
@@ -148,7 +155,7 @@ mod imp {
             let r = if GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut defaulted) == 0 {
                 Err(std::io::Error::last_os_error().to_string())
             } else {
-                match f(dacl) {
+                match f(sd, dacl) {
                     ERROR_SUCCESS => Ok(()),
                     e => Err(std::io::Error::from_raw_os_error(e as i32).to_string()),
                 }
@@ -158,8 +165,100 @@ mod imp {
         }
     }
 
+    struct Dir(HANDLE);
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            // SAFETY : handle ouvert par `open_self`, fermé une seule fois.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    /// Ouvre l'objet lui-même : un lien ou une jonction est ouvert comme tel, jamais suivi.
+    fn open_self(path: &Path, access: u32) -> std::io::Result<Dir> {
+        let w = wide(path.as_os_str());
+        // SAFETY : chemin terminé par zéro.
+        let h = unsafe {
+            CreateFileW(
+                w.as_ptr(),
+                access,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                std::ptr::null_mut(),
+            )
+        };
+        if h == INVALID_HANDLE_VALUE {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Dir(h))
+    }
+
+    /// Permet à SYSTEM et aux administrateurs de reprendre un dossier dont un
+    /// utilisateur leur aurait fermé l'accès.
+    pub fn enable_restore() {
+        // SAFETY : jeton du processus courant, structure remplie ici, handle fermé.
+        unsafe {
+            let mut token: HANDLE = std::ptr::null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) == 0 {
+                return;
+            }
+            for name in ["SeRestorePrivilege", "SeBackupPrivilege", "SeTakeOwnershipPrivilege"] {
+                let mut luid = LUID { LowPart: 0, HighPart: 0 };
+                if LookupPrivilegeValueW(std::ptr::null(), wide(std::ffi::OsStr::new(name)).as_ptr(), &mut luid) != 0 {
+                    let tp = TOKEN_PRIVILEGES { PrivilegeCount: 1, Privileges: [LUID_AND_ATTRIBUTES { Luid: luid, Attributes: SE_PRIVILEGE_ENABLED }] };
+                    AdjustTokenPrivileges(token, 0, &tp, 0, std::ptr::null_mut(), std::ptr::null_mut());
+                }
+            }
+            CloseHandle(token);
+        }
+    }
+
+    /// L'élément appartient-il à SYSTEM ou aux administrateurs ?
+    pub fn trusted_owner(path: &Path) -> bool {
+        let Ok(h) = open_self(path, READ_CONTROL) else { return false };
+        let mut owner: PSID = std::ptr::null_mut();
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY : handle ouvert, pointeurs de sortie valides ; `owner` pointe dans `sd`, libéré après usage.
+        unsafe {
+            let r = GetSecurityInfo(
+                h.0,
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION,
+                &mut owner,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut sd,
+            );
+            let ok = r == ERROR_SUCCESS
+                && !owner.is_null()
+                && (IsWellKnownSid(owner, WinLocalSystemSid) != 0 || IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0);
+            if !sd.is_null() {
+                LocalFree(sd as _);
+            }
+            ok
+        }
+    }
+
+    /// Prend possession du dossier et y pose `sddl`, sans rien changer à son
+    /// contenu : plus personne d'autre ne peut ensuite modifier ce qu'il contient.
+    pub fn take(path: &Path, sddl: &str) -> Result<(), String> {
+        let h = open_self(path, READ_CONTROL | WRITE_DAC | WRITE_OWNER | FILE_READ_ATTRIBUTES).map_err(|e| e.to_string())?;
+        if crate::takeover::is_link(path) {
+            return Err("lien ou jonction à la place du dossier".into());
+        }
+        with_sd(&format!("O:BA{sddl}"), |sd, _| {
+            // SAFETY : handle ouvert avec les droits voulus, descripteur valide.
+            if unsafe { SetKernelObjectSecurity(h.0, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, sd) } == 0 {
+                return std::io::Error::last_os_error().raw_os_error().unwrap_or(1) as u32;
+            }
+            ERROR_SUCCESS
+        })
+    }
+
     pub fn harden_process() -> Result<(), String> {
-        with_dacl(super::PROCESS_SDDL, |dacl| unsafe {
+        with_sd(super::PROCESS_SDDL, |_, dacl| unsafe {
             SetSecurityInfo(
                 GetCurrentProcess(),
                 SE_KERNEL_OBJECT,
@@ -172,11 +271,16 @@ mod imp {
         })
     }
 
+    /// Pose `sddl` sur un dossier et transmet les droits à son contenu. Un lien ou
+    /// une jonction est refusé : sinon un faux dossier ouvrirait celui qu'il désigne.
     pub fn harden_path(path: &Path, sddl: &str) -> Result<(), String> {
-        let w = wide(path.as_os_str());
-        with_dacl(sddl, |dacl| unsafe {
-            SetNamedSecurityInfoW(
-                w.as_ptr(),
+        let h = open_self(path, READ_CONTROL | WRITE_DAC | FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES).map_err(|e| e.to_string())?;
+        if crate::takeover::is_link(path) {
+            return Err("lien ou jonction à la place du dossier : opération refusée".into());
+        }
+        with_sd(sddl, |_, dacl| unsafe {
+            SetSecurityInfo(
+                h.0,
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
                 std::ptr::null_mut(),
@@ -189,7 +293,7 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{harden_path, harden_process};
+pub use imp::{enable_restore, harden_path, harden_process, take, trusted_owner};
 
 #[cfg(not(windows))]
 pub fn harden_process() -> Result<(), String> {
@@ -198,6 +302,62 @@ pub fn harden_process() -> Result<(), String> {
 #[cfg(not(windows))]
 pub fn harden_path(_path: &Path, _sddl: &str) -> Result<(), String> {
     Ok(())
+}
+#[cfg(not(windows))]
+pub fn take(_path: &Path, _sddl: &str) -> Result<(), String> {
+    Ok(())
+}
+#[cfg(not(windows))]
+pub fn trusted_owner(_path: &Path) -> bool {
+    true
+}
+#[cfg(not(windows))]
+pub fn enable_restore() {}
+
+/// Fichier toujours présent dans la quarantaine : Windows refuse de changer en
+/// lien un dossier qui n'est pas vide, même à qui peut y déposer des fichiers.
+const KEEPER: &str = "LISEZ-MOI.txt";
+
+/// Reprend le dossier de données avant toute lecture ou écriture : voir [`crate::takeover`].
+pub fn take_over(data: &Path) -> crate::takeover::Found {
+    use crate::takeover::{clean, unlink_root, Found};
+    let mut found = Found::default();
+    enable_restore();
+    unlink_root(data, &mut found);
+    let q = data.join("Quarantine");
+    let step = |found: &mut Found, dir: &Path, r: Result<(), String>| {
+        if let Err(e) = r {
+            found.errors.push(format!("{} : {e}", dir.display()));
+        }
+    };
+    let r = std::fs::create_dir_all(data).map_err(|e| e.to_string()).and_then(|_| take(data, DATA_SDDL));
+    step(&mut found, data, r);
+    clean(data, now(), &trusted_owner, &mut found);
+    // Quarantaine : fermée, garnie, puis seulement ouverte aux dépôts.
+    let r = std::fs::create_dir_all(&q).map_err(|e| e.to_string()).and_then(|_| take(&q, VAULT_SDDL));
+    step(&mut found, &q, r);
+    unlink_root(&q, &mut found);
+    if let Err(e) = keep(&q) {
+        step(&mut found, &q, Err(e.to_string()));
+    }
+    let r = take(&q, QUARANTINE_SDDL);
+    step(&mut found, &q, r);
+    found
+}
+
+fn keep(q: &Path) -> std::io::Result<()> {
+    let k = q.join(KEEPER);
+    if k.is_file() && !crate::takeover::is_link(&k) && trusted_owner(&k) {
+        return Ok(());
+    }
+    if crate::takeover::is_link(&k) {
+        crate::takeover::remove_link(&k)?;
+    }
+    nguba_engine::safefs::write_verified(
+        &k,
+        "Quarantaine de Nguba : les fichiers isolés sont ici, brouillés et sans danger.\r\nNe supprimez pas ce fichier, il protège ce dossier.\r\n".as_bytes(),
+        true,
+    )
 }
 
 /// Protège le dossier de données et sa quarantaine. Renvoie les erreurs éventuelles.

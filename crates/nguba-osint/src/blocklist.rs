@@ -20,7 +20,8 @@ pub struct Blocklist {
 impl Blocklist {
     pub fn parse(name: &str, meaning: &str, text: &str) -> Self {
         let mut b = Self { name: name.into(), meaning: meaning.into(), ..Default::default() };
-        for line in text.lines() {
+        // Marque que le Bloc-notes ajoute au début : elle masquait la première adresse.
+        for line in text.trim_start_matches('\u{feff}').lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
                 continue;

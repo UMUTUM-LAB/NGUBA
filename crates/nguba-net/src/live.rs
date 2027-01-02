@@ -84,10 +84,8 @@ pub fn write_snapshot(path: &Path, st: &LiveState, elapsed: u64, duration: u64, 
         done,
     };
     if let Ok(json) = serde_json::to_vec(&snap) {
-        let tmp = path.with_extension("tmp");
-        if std::fs::write(&tmp, json).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
-        }
+        // Écrit en administrateur dans un dossier de l'utilisateur : voir safefs.
+        let _ = nguba_engine::safefs::write_verified(path, &json, true);
     }
 }
 

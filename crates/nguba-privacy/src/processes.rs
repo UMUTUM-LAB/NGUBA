@@ -36,7 +36,7 @@ impl Process {
 }
 
 #[cfg(windows)]
-pub use win::{allow_stopping_others, command_line, is_windows_critical, kill, list, process_image};
+pub use win::{allow_stopping_others, command_line, is_windows_critical, kill, kill_image, list, process_image};
 
 #[cfg(not(windows))]
 pub fn list() -> Vec<Process> {
@@ -66,7 +66,9 @@ mod win {
             if h.is_null() {
                 return None;
             }
-            let mut buf = vec![0u16; 1024];
+            // Longueur maximale d'un chemin : un programme ne doit pas pouvoir se cacher
+            // dans un dossier très profond.
+            let mut buf = vec![0u16; 32_768];
             let mut len = buf.len() as u32;
             let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len);
             CloseHandle(h);
@@ -204,6 +206,18 @@ mod win {
             CloseHandle(h);
             done
         }
+    }
+
+    /// Comme [`kill`], si ce numéro désigne toujours le programme visé : Windows
+    /// redonne vite le numéro d'un programme terminé à un autre.
+    pub fn kill_image(pid: u32, image: &str) -> Result<(), String> {
+        let base = |p: &str| p.rsplit(['\\', '/']).next().unwrap_or(p).to_lowercase();
+        if let Some(now) = process_image(pid).filter(|_| !image.is_empty()) {
+            if base(&now.to_string_lossy()) != base(image) {
+                return Err("déjà terminé".into());
+            }
+        }
+        kill(pid)
     }
 
     pub fn kill(pid: u32) -> Result<(), String> {

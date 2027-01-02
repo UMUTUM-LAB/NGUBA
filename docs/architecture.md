@@ -26,7 +26,7 @@ Les diagrammes UML du dossier `docs/uml/` complètent ce document.
 2. **Un service SYSTEM minimal, une interface sans privilège.** Le service ne lit aucune donnée modifiable par l'utilisateur qui pourrait changer son comportement (pas de cache de règles, programme copié dans `Program Files`). L'interface demande l'élévation UAC pour chaque action sensible, avec des arguments filtrés.
 3. **Tout ce qui vient de l'extérieur est signé.** Règles et application sont signées en Ed25519 ; la clé publique est compilée dans le programme.
 4. **Traçabilité des actions réseau.** Toute action active (découverte, scan, capture, traceroute) passe par `nguba_net::ops::check` : vérification du périmètre déclaré, puis inscription dans le journal d'audit, refus compris.
-5. **Rien n'est envoyé en ligne** en dehors des téléchargements listés dans la politique de confidentialité, sauf le rapport d'activité facultatif (`nguba-activity`), désactivé au départ et construit champ par champ.
+5. **Rien n'est envoyé en ligne** en dehors des téléchargements listés dans la politique de confidentialité, sauf le rapport d'activité facultatif (`nguba-activity`), envoyé seulement après accord et construit champ par champ.
 6. **Ne jamais figer l'interface.** Toute commande qui touche le disque ou le service est asynchrone (`spawn_blocking`), chaque appel JavaScript a un délai maximal de 10 s, le moteur se charge en arrière-plan.
 7. **Riposte en deux temps.** Toute action de blocage ou d'isolement est d'abord simulée (effets, commandes exactes, retour arrière) puis appliquée sur confirmation.
 

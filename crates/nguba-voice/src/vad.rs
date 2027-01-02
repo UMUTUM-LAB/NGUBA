@@ -128,7 +128,7 @@ pub struct Resampler {
 
 impl Resampler {
     pub fn new(rate: u32, channels: u16) -> Self {
-        Self { channels: channels.max(1) as usize, step: rate as f64 / RATE as f64, pos: 0.0, last: 0.0 }
+        Self { channels: channels.max(1) as usize, step: rate.max(4000) as f64 / RATE as f64, pos: 0.0, last: 0.0 }
     }
 
     pub fn process(&mut self, interleaved: &[f32]) -> Vec<f32> {

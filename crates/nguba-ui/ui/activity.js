@@ -1,4 +1,4 @@
-// Envoi facultatif des activités : la case reste décochée tant que
+// Envoi facultatif des activités : celle des Réglages reste décochée tant que
 // l'utilisateur n'a pas vu le rapport exact et accepté.
 (() => {
   const box = $("#act-on"), modal = $("#act-modal"), dateOf = (s) => new Date(s * 1000).toLocaleDateString("fr-FR");

@@ -270,9 +270,11 @@ if [ -n "${4:-}" ]; then
   adb install "$4"
   [ "$API" -lt 35 ] || adb shell appops set $P.sms ACCESS_RESTRICTED_SETTINGS deny || true
   adb shell am start -W -n $P.sms/.SmsActivity
-  sleep 2
   # Le module suit la langue du téléphone tant que Nguba ne lui a pas transmis la sienne.
-  toucher "Allow" || toucher "Autoriser" || rate "ÉCHEC : bouton Autoriser absent du module"
+  # Sur un émulateur chargé, l'écran n'est pas toujours lisible du premier coup.
+  VU=
+  for _ in $(seq 6); do sleep 2; ! { toucher "Allow" || toucher "Autoriser"; } || { VU=oui; break; }; done
+  [ -n "$VU" ] || { ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : bouton Autoriser absent du module"; }
   sleep 3
   note "Réponse d'Android : $(ecran | grep -o 'text="[^"]\+"' | head -5 | tr '\n' ' ' || true)"
   if [ "$API" -ge 35 ]; then adb shell input keyevent KEYCODE_BACK
@@ -466,11 +468,41 @@ D=$((DENSITE)); L=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x' | tail -1
 HAUT=$(milieu 'class="android.webkit.WebView"' | awk '{print 2*$2-$3}' || true)
 if proposition $((L / 2)) $((${HAUT:-0} + 190 * D / 160)) $((${HAUT:-0} + 220 * D / 160)) 0 7c-page; then
   [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
+  # Une page montrée par une application peut mener à un faux site : son adresse est dite, et le choix confirmé.
+  ! ecran | grep -q 'Banque&#10;eric' || ecran | grep -q "montre une page de" || { ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : adresse de la page interne non montrée"; }
   toucher "Banque&#10;eric" || true
+  sleep 2; toucher "Remplir" || true
   sleep 4
-  note "Page Web remplie : $(adb logcat -d -s leurre | grep 'page ' | tail -1 | grep -o 'page .*')"
+  PAGE=$(adb logcat -d -s leurre | grep 'page ' | tail -1 | grep -o 'page .*' || true)
+  note "Page Web remplie : $PAGE"
+  [ "$PAGE" = "page eric/Essai-Rempli-9" ] || { ecran | grep -o 'text="[^"]\+"' || true; rate "ÉCHEC : page interne non remplie après confirmation"; }
 else note "Page Web : proposition non ouverte par l'essai"; fi
+# Écran éteint pendant le choix : les mots de passe se referment, et l'écran les redemande au lieu de s'arrêter.
+# Écran repris de zéro : sinon Android remet devant la page Web d'avant.
+adb shell am start -W -f 0x10008000 -n com.exemple.leurre/.Connexion; sleep 3
+CHAMP=$(milieu 'content-desc="champ-mot"' || true)
+[ -n "$CHAMP" ] || rate "ÉCHEC : écran de connexion du leurre introuvable"
+# shellcheck disable=SC2086
+if proposition $CHAMP 7d-veille; then
+  [ -z "$(ecran | grep 'Mot de passe principal')" ] || ouvrir_mots
+  adb shell input keyevent KEYCODE_SLEEP; sleep 4
+  adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 4
+  ! adb logcat -d -b crash | grep -q "Process: $P" || { adb logcat -d -b crash | tail -30; rate "ÉCHEC : Nguba s'arrête quand l'écran s'éteint pendant un remplissage"; }
+  if devant MotsActivity 3; then
+    [ -n "$(ecran | grep 'Mot de passe principal')" ] || rate "ÉCHEC : comptes encore affichés après l'écran éteint"
+    note "OK : mots de passe refermés avec l'écran"
+  fi
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+else note "Écran éteint pendant un remplissage : proposition non ouverte par l'essai"; fi
 adb shell settings delete secure autofill_service || true
+
+# 11 bis. L'affichage est arrêté par Android (mémoire) : la surveillance continue et l'écran revient.
+AVANT=$(adb shell pidof $P | tr -d '\r')
+nguba --ez essai_affichage true; sleep 8
+APRES=$(adb shell pidof $P | tr -d '\r')
+[ -n "$AVANT" ] && [ "$AVANT" = "$APRES" ] || rate "ÉCHEC : Nguba s'arrête avec son affichage ($AVANT puis $APRES)"
+devant "$P/.MainActivity" 10 || rate "ÉCHEC : l'écran n'est pas revenu"
+note "OK : affichage arrêté puis revenu, même processus"
 
 # 12. Réseau et urgence : une fausse banque essaie de joindre des serveurs.
 if [ -n "${5:-}" ]; then
@@ -646,6 +678,8 @@ attendre 30 verrou.txt 'ouvrir : .*"ferme":false.*"oubli":0' "ouverture par le c
 quitter_et_revenir
 nguba --es essai_verrou oublier
 attendre 30 verrou.txt 'oublier : .*"ferme":true' "verrouillée de nouveau"
+nguba --es essai_verrou redemarrer
+attendre 30 verrou.txt 'redemarrer : .*"oubliPret":false' "date avancée puis redémarrage : les 24 heures restent"
 nguba --es essai_verrou vieillir
 attendre 30 verrou.txt 'vieillir : .*"oubliPret":true' "un jour plus tard"
 nguba --es essai_verrou oublier

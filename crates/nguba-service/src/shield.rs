@@ -75,10 +75,7 @@ pub fn global() -> Arc<Shield> {
     .clone()
 }
 
-fn under_windows(p: &str) -> bool {
-    let windir = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()).to_lowercase();
-    p.to_lowercase().starts_with(&windir)
-}
+use nguba_behavior::place::is_windows_component as under_windows;
 
 fn base(p: &str) -> String {
     p.rsplit(['\\', '/']).next().unwrap_or(p).to_lowercase()
@@ -92,7 +89,7 @@ pub fn learnable(image: &str) -> bool {
         return false;
     }
     let b = base(image);
-    if b.starts_with("nguba") || matches!(b.as_str(), "python.exe" | "python3.exe" | "node.exe" | "java.exe" | "javaw.exe" | "pwsh.exe" | "bash.exe" | "explorer.exe") {
+    if nguba_behavior::decoy::is_nguba(&b) || matches!(b.as_str(), "python.exe" | "python3.exe" | "node.exe" | "java.exe" | "javaw.exe" | "pwsh.exe" | "bash.exe") {
         return false;
     }
     !nguba_privacy::signature::check_cached(Path::new(image)).is_trusted() && !nguba_engine::allow::contains_file(&data_dir(), Path::new(image))
@@ -131,7 +128,9 @@ impl Shield {
 
     fn learned_reason(&self, image: &str) -> Option<String> {
         let by_path = self.posture.lock().unwrap().known("exe_path", image).map(|l| l.reason.clone());
-        if by_path.is_some() {
+        // Un autre programme, signé, a pu prendre sa place (`setup.exe` retéléchargé
+        // sur le site officiel) : il ne doit pas payer pour lui.
+        if by_path.is_some() && !nguba_privacy::signature::check_cached(Path::new(image)).is_trusted() {
             return by_path;
         }
         // Même programme sous un autre nom : comparaison des empreintes, pour
@@ -326,7 +325,8 @@ pub fn on_decoy_open(pid: u32, path: &str, sink: &Sink) {
     let sh = global();
     let Some(d) = sh.decoys.read().unwrap().find(&path.to_lowercase()).cloned() else { return };
     let image = crate::winetw::process_image(pid).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    if decoy::benign_opener(&image) {
+    let is_signed = || nguba_privacy::signature::check_cached(Path::new(&image)).is_trusted();
+    if decoy::benign_opener(&image, is_signed) {
         return;
     }
     // Une alerte par programme et par piège toutes les 10 minutes.
@@ -338,9 +338,10 @@ pub fn on_decoy_open(pid: u32, path: &str, sink: &Sink) {
         if seen.get(&k).is_some_and(|t| now.saturating_sub(*t) < 600) {
             return;
         }
+        seen.retain(|_, t| now.saturating_sub(*t) < 600);
         seen.insert(k, now);
     }
-    let signed = if image.is_empty() { None } else { Some(nguba_privacy::signature::check_cached(Path::new(&image)).is_trusted()) };
+    let signed = if image.is_empty() { None } else { Some(is_signed()) };
     let prog = if image.is_empty() { format!("processus {pid}") } else { base(&image) };
     let (title, explanation) = decoy::explain(&d.kind, &prog);
     let severity = if signed == Some(true) { "haute" } else { "critique" };
@@ -353,7 +354,7 @@ pub fn on_decoy_open(pid: u32, path: &str, sink: &Sink) {
         if under_windows(&image) || nguba_behavior::exploit::is_critical_process(&image) {
             actions.push("programme de Windows : non arrêté".into());
         } else {
-            match crate::winetw::kill(pid) {
+            match crate::winetw::kill_image(pid, &image) {
                 Ok(()) => actions.push(format!("« {prog} » arrêté")),
                 Err(e) => actions.push(format!("arrêt de « {prog} » impossible : {e}")),
             }
@@ -380,7 +381,7 @@ pub fn start_logon_watch(watch: bool, auto_block: bool, sink: Sink, stop: Arc<st
                 tick(&sink);
                 let now = now_secs();
                 // Levée des blocages de plus de 24 h.
-                let expired: Vec<String> = blocked.iter().filter(|(_, t)| now.saturating_sub(**t) > 86400).map(|(ip, _)| ip.clone()).collect();
+                let expired: Vec<String> = blocked.iter().filter(|(_, t)| now.abs_diff(**t) > 86400).map(|(ip, _)| ip.clone()).collect();
                 for ip in expired {
                     let _ = unblock_ip(&ip);
                     blocked.remove(&ip);

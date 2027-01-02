@@ -124,7 +124,7 @@ pub fn start(cfg: &AdvancedConfig, extra_rules: Option<PathBuf>, sink: Sink) -> 
                 if nguba_behavior::exploit::is_critical_process(&image) {
                     actions.push("processus essentiel de Windows : non arrêté".into());
                 } else {
-                    match crate::winetw::kill(r.pid) {
+                    match crate::winetw::kill_image(r.pid, &image) {
                         Ok(()) => actions.push(format!("processus {} arrêté", r.pid)),
                         Err(e) => actions.push(format!("arrêt impossible : {e}")),
                     }

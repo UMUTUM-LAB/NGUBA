@@ -172,7 +172,12 @@ object Memoire {
         null
     }
 
+    /** Un téléphone plein ne doit pas arrêter Nguba : ce relevé reste en mémoire et sera écrit la fois suivante. */
     private fun ecrire(nom: String, texte: String) {
+        runCatching { ecrireVraiment(nom, texte) }.onFailure { android.util.Log.w("nguba-memoire", nom, it) }
+    }
+
+    private fun ecrireVraiment(nom: String, texte: String) {
         val f = AtomicFile(File(ctx.filesDir, nom))
         val s = f.startWrite()
         try {
@@ -276,7 +281,8 @@ object Memoire {
     /** Règles du filtrage des appels (voir calls.rs), puis derniers appels refusés. */
     @get:Synchronized @set:Synchronized var appels: JSONObject
         get() = lire("appels.json")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
-        set(v) = ecrire("appels.json", v.toString())
+        // Un choix de l'utilisateur : s'il n'est pas gardé, il doit le savoir.
+        set(v) = ecrireVraiment("appels.json", v.toString())
 
     @Synchronized fun appelsRefuses(): JSONArray = lire("appels-refuses.json")?.let { runCatching { JSONArray(it) }.getOrNull() } ?: JSONArray()
 

@@ -12,6 +12,8 @@ pub mod bank;
 pub mod behavior;
 pub mod calls;
 pub mod device;
+#[cfg(test)]
+mod fuzz;
 pub mod guard;
 pub mod habits;
 pub mod indicators;

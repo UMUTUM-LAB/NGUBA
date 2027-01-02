@@ -139,6 +139,17 @@ pub fn is_internet(ip: IpAddr, count_loopback: bool) -> bool {
     }
 }
 
+#[cfg(all(windows, not(test)))]
+fn trusted(exe: &str) -> bool {
+    crate::signature::check_cached(Path::new(exe)).is_trusted()
+}
+
+/// Les programmes des tests n'existent pas : leur signature est décidée par le chemin.
+#[cfg(any(not(windows), test))]
+fn trusted(exe: &str) -> bool {
+    !exe.contains("faux")
+}
+
 pub struct Tracker {
     pub file: UsageFile,
     pub cfg: UsageConfig,
@@ -163,7 +174,9 @@ impl Tracker {
     }
 
     pub fn learning(&self, now: u64) -> bool {
-        now < self.file.learning_until
+        // Borné : avec une horloge fausse à l'installation, l'apprentissage (sans
+        // alerte) aurait pu durer des années.
+        (1..=self.cfg.learning_secs).contains(&self.file.learning_until.saturating_sub(now))
     }
 
     /// Intègre les échanges des 10 dernières secondes ; renvoie les alertes.
@@ -240,14 +253,15 @@ impl Tracker {
                     }
                 }
             }
-            while p.window.front().is_some_and(|w| w.0 + window <= now) {
+            while p.window.front().is_some_and(|w| w.0 + window <= now || w.0 > now) {
                 p.window.pop_front();
             }
             let (ws, wr) = p.window.iter().fold((0, 0), |a, w| (a.0 + w.1, a.1 + w.2));
-            let cooled = p.last_exfil_alert.is_none_or(|t| now >= t + 3600);
+            let cooled = p.last_exfil_alert.is_none_or(|t| now >= t + 3600 || t > now);
             if ws >= threshold && ws > 3 * wr && cooled {
                 p.last_exfil_alert = Some(now);
-                let sync = SYNC_APPS.contains(&p.name.to_lowercase().as_str());
+                // Le nom seul ne prouve rien : un voleur de données peut s'appeler onedrive.exe.
+                let sync = SYNC_APPS.contains(&p.name.to_lowercase().as_str()) && trusted(&p.exe);
                 let mut remotes: Vec<&Remote> = p.remotes.iter().filter(|r| r.last_seen + window > now).collect();
                 remotes.sort_by_key(|r| std::cmp::Reverse(r.sent));
                 alerts.push(Alert::ExfiltrationSuspected {
@@ -384,7 +398,9 @@ mod etw {
         unsafe {
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if !h.is_null() {
-                let mut buf = [0u16; 1024];
+                // Longueur maximale d'un chemin : un programme ne doit pas pouvoir se cacher
+                // dans un dossier très profond.
+                let mut buf = vec![0u16; 32_768];
                 let mut len = buf.len() as u32;
                 let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len);
                 CloseHandle(h);
@@ -634,6 +650,26 @@ mod tests {
         p.add(r"C:\Users\a\OneDrive.exe", ip("13.107.42.12"), 5 * mb, 0);
         let a = t.tick(50, p);
         assert!(a.iter().any(|a| matches!(a, Alert::ExfiltrationSuspected { severity, .. } if severity == "info")), "{a:?}");
+        // Même nom, sans signature valide : alerte complète.
+        let mut p = Pending::default();
+        p.add(r"C:\Users\a\faux\OneDrive.exe", ip("13.107.42.12"), 5 * mb, 0);
+        let a = t.tick(60, p);
+        assert!(a.iter().any(|a| matches!(a, Alert::ExfiltrationSuspected { severity, .. } if severity == "high")), "{a:?}");
+    }
+
+    #[test]
+    fn wrong_clock_does_not_silence_alerts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut t = Tracker::load(&dir.path().join("u.json"), UsageConfig::default(), 5_000_000_000);
+        assert!(t.learning(5_000_000_000));
+        let mut p = Pending::default();
+        p.add(r"C:\x\up.exe", ip("5.6.7.8"), 100 << 20, 0);
+        t.tick(5_000_000_010, p);
+        // L'heure est corrigée : plus d'apprentissage, et l'alerte revient.
+        let mut p = Pending::default();
+        p.add(r"C:\x\up.exe", ip("5.6.7.8"), 100 << 20, 0);
+        assert!(!t.learning(1_800_000_000));
+        assert!(t.tick(1_800_000_000, p).iter().any(|a| matches!(a, Alert::ExfiltrationSuspected { .. })));
     }
 
     #[test]

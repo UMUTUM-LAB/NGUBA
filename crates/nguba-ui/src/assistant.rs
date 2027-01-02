@@ -121,14 +121,14 @@ pub fn init(app: AppHandle, engine: EngineSlot) {
 
 fn reload_owner(sh: &Shared) {
     let p = owner::load(&data_dir());
-    sh.session.lock().unwrap().owner_name = p.as_ref().map(|p| p.name.clone());
-    *sh.owner.lock().unwrap() = p;
+    sh.session.lock().unwrap_or_else(|e| e.into_inner()).owner_name = p.as_ref().map(|p| p.name.clone());
+    *sh.owner.lock().unwrap_or_else(|e| e.into_inner()) = p;
 }
 
 /// Droits de la personne qui vient de parler, d'après sa voix.
 #[cfg(windows)]
 fn caller_for(sh: &Shared, voice: Option<&[f32]>, seconds: f32) -> Caller {
-    let o = sh.owner.lock().unwrap();
+    let o = sh.owner.lock().unwrap_or_else(|e| e.into_inner());
     match o.as_ref() {
         None => Caller::Unverified,
         Some(p) => match owner::identify(Some(p), voice, seconds).0 {
@@ -240,9 +240,9 @@ fn gather_facts(engine: Option<Arc<Engine>>) -> Facts {
 
 fn handle(text: &str, source: Source, caller: Caller) -> Result<Reply, String> {
     let sh = shared().ok_or("Assistant non initialisé.")?;
-    let engine = sh.engine.lock().unwrap().clone();
+    let engine = sh.engine.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let facts = gather_facts(engine);
-    let r = sh.session.lock().unwrap().handle_as(text, source, caller, now_ms(), &facts);
+    let r = sh.session.lock().unwrap_or_else(|e| e.into_inner()).handle_as(text, source, caller, now_ms(), &facts);
     if matches!(r.action, Some(nguba_voice::UiAction::StopListening)) {
         let mut s = VoiceSettings::load();
         s.paused = true;
@@ -259,7 +259,7 @@ fn apply(s: &VoiceSettings) {
     let Some(sh) = shared() else { return };
     let want = s.enabled && !s.paused;
     let old = {
-        let mut l = sh.listener.lock().unwrap();
+        let mut l = sh.listener.lock().unwrap_or_else(|e| e.into_inner());
         let same = l.as_ref().is_some_and(|(cur, _)| cur.model == s.model && cur.mic == s.mic && cur.wake_word == s.wake_word);
         if want && same {
             return;
@@ -276,6 +276,7 @@ fn apply(s: &VoiceSettings) {
     let s = s.clone();
     std::thread::spawn(move || {
         let sh2 = sh.clone();
+        let s_started = s.clone();
         let res = (|| -> Result<(), String> {
             let info = model::find(&s.model).ok_or("Modèle vocal inconnu.")?;
             let path = model::verified(&models_dir(), info)?;
@@ -289,10 +290,10 @@ fn apply(s: &VoiceSettings) {
                 if now_ms() < SPEAKING_UNTIL.load(Ordering::Relaxed) {
                     return false;
                 }
-                if wake_word || gate_sh.enroll.lock().unwrap().is_some() {
+                if wake_word || gate_sh.enroll.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
                     return true;
                 }
-                let sess = gate_sh.session.lock().unwrap();
+                let sess = gate_sh.session.lock().unwrap_or_else(|e| e.into_inner());
                 sess.is_listening(now_ms()) || sess.has_pending(now_ms())
             };
             let ev_sh = sh.clone();
@@ -314,7 +315,7 @@ fn apply(s: &VoiceSettings) {
                         }
                         // enregistrement de la voix du propriétaire : la phrase n'est pas une commande
                         {
-                            let mut en = ev_sh.enroll.lock().unwrap();
+                            let mut en = ev_sh.enroll.lock().unwrap_or_else(|e| e.into_inner());
                             if let Some(list) = en.as_mut() {
                                 let ok = seconds >= 1.5 && voice.is_some();
                                 if let (true, Some(v)) = (ok, voice) {
@@ -333,11 +334,18 @@ fn apply(s: &VoiceSettings) {
                     }
                 }
             })?;
-            *sh.listener.lock().unwrap() = Some((s.clone(), listener));
+            *sh.listener.lock().unwrap_or_else(|e| e.into_inner()) = Some((s.clone(), listener));
             Ok(())
         })();
-        *sh2.error.lock().unwrap() = res.as_ref().err().cloned();
+        *sh2.error.lock().unwrap_or_else(|e| e.into_inner()) = res.as_ref().err().cloned();
         sh2.starting.store(false, Ordering::SeqCst);
+        // Réglages changés pendant le chargement (assistant coupé, mis en pause,
+        // autre micro) : `apply` est sortie sans rien faire, on la refait ici.
+        // Sans cela le micro restait ouvert alors que l'utilisateur l'avait coupé.
+        let now = VoiceSettings::load();
+        if now != s_started {
+            apply(&now);
+        }
         let _ = sh2.app.emit("assistant-state", serde_json::json!({"listening": res.is_ok(), "error": res.err()}));
     });
 }
@@ -348,7 +356,7 @@ fn apply(_s: &VoiceSettings) {}
 fn listening() -> bool {
     #[cfg(windows)]
     {
-        shared().is_some_and(|sh| sh.listener.lock().unwrap().is_some())
+        shared().is_some_and(|sh| sh.listener.lock().unwrap_or_else(|e| e.into_inner()).is_some())
     }
     #[cfg(not(windows))]
     {
@@ -397,12 +405,12 @@ fn overview() -> Overview {
         microphones: microphones(),
         listening: listening(),
         starting: sh.as_ref().is_some_and(|s| s.starting.load(Ordering::SeqCst)),
-        error: sh.as_ref().and_then(|s| s.error.lock().unwrap().clone()),
+        error: sh.as_ref().and_then(|s| s.error.lock().unwrap_or_else(|e| e.into_inner()).clone()),
         mic_supported: cfg!(windows),
-        owner: sh.as_ref().and_then(|s| s.owner.lock().unwrap().as_ref().map(|p| serde_json::json!({"name": p.name, "created": p.created, "phrases": p.phrases, "quality": p.quality}))),
+        owner: sh.as_ref().and_then(|s| s.owner.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|p| serde_json::json!({"name": p.name, "created": p.created, "phrases": p.phrases, "quality": p.quality}))),
         voice_model: serde_json::json!({"info": speaker::MODEL, "present": model::present(&speaker_dir(), &speaker::MODEL)}),
         voice_id: sh.as_ref().is_some_and(|s| s.voice_id.load(Ordering::SeqCst)),
-        enrolling: sh.as_ref().and_then(|s| s.enroll.lock().unwrap().as_ref().map(Vec::len)),
+        enrolling: sh.as_ref().and_then(|s| s.enroll.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(Vec::len)),
         phrases: owner::ENROLL_PHRASES,
     }
 }
@@ -471,7 +479,7 @@ pub async fn assistant_ask(text: String, spoken: Option<bool>, tz: Option<i32>) 
 fn restart() {
     #[cfg(windows)]
     if let Some(sh) = shared() {
-        let old = sh.listener.lock().unwrap().take();
+        let old = sh.listener.lock().unwrap_or_else(|e| e.into_inner()).take();
         if let Some((_, l)) = old {
             l.stop();
         }
@@ -491,7 +499,7 @@ pub async fn assistant_enroll_start() -> Result<Overview, String> {
         if !sh.voice_id.load(Ordering::SeqCst) {
             return Err("Téléchargez d'abord le modèle d'empreinte vocale.".to_string());
         }
-        *sh.enroll.lock().unwrap() = Some(Vec::new());
+        *sh.enroll.lock().unwrap_or_else(|e| e.into_inner()) = Some(Vec::new());
         Ok(overview())
     })
     .await?
@@ -501,7 +509,7 @@ pub async fn assistant_enroll_start() -> Result<Overview, String> {
 pub async fn assistant_enroll_cancel() -> Result<Overview, String> {
     background(|| {
         if let Some(sh) = shared() {
-            *sh.enroll.lock().unwrap() = None;
+            *sh.enroll.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
         overview()
     })
@@ -514,9 +522,9 @@ pub async fn assistant_enroll_cancel() -> Result<Overview, String> {
 pub async fn assistant_enroll_finish(name: String) -> Result<Overview, String> {
     background(move || {
         let sh = shared().ok_or("Assistant non initialisé.")?;
-        let list = sh.enroll.lock().unwrap().take().unwrap_or_default();
+        let list = sh.enroll.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default();
         let p = owner::enroll(&name, &list, nguba_net::now_secs())?;
-        let replace = sh.owner.lock().unwrap().is_some();
+        let replace = sh.owner.lock().unwrap_or_else(|e| e.into_inner()).is_some();
         let code = p.encode();
         let mut args = vec!["voix-proprietaire", "definir", code.as_str()];
         if replace {
@@ -524,7 +532,7 @@ pub async fn assistant_enroll_finish(name: String) -> Result<Overview, String> {
         }
         elevate::run_tool("nguba.exe", &args)?;
         reload_owner(&sh);
-        if sh.owner.lock().unwrap().is_none() {
+        if sh.owner.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
             return Err("L'empreinte n'a pas pu être enregistrée.".to_string());
         }
         Ok(overview())
@@ -544,7 +552,7 @@ pub fn assistant_speaking(on: bool) {
 pub async fn assistant_resolve(confirm: bool) -> Result<Reply, String> {
     background(move || {
         let sh = shared().ok_or("Assistant non initialisé.")?;
-        let r = sh.session.lock().unwrap().resolve(confirm, now_ms());
+        let r = sh.session.lock().unwrap_or_else(|e| e.into_inner()).resolve(confirm, now_ms());
         Ok(r)
     })
     .await?
@@ -562,7 +570,7 @@ pub async fn assistant_wake() -> Result<Overview, String> {
             apply(&s);
         }
         if let Some(sh) = shared() {
-            sh.session.lock().unwrap().wake(now_ms());
+            sh.session.lock().unwrap_or_else(|e| e.into_inner()).wake(now_ms());
         }
         overview()
     })

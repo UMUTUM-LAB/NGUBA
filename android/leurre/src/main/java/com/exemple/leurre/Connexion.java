@@ -6,13 +6,23 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+
 /** Écran de connexion factice, pour essayer le remplissage automatique. Rien n'est envoyé. */
 public class Connexion extends Activity {
+    private static final String PAGE = "<!doctype html><meta name=viewport content='width=device-width'><style>body{margin:0;padding-top:100px}input{display:block;width:100%;height:60px;font-size:20px;box-sizing:border-box}</style>"
+        + "<form><input type=email name=mail oninput=dire()><input type=password name=mot oninput=dire()></form>"
+        + "<script>function dire(){var i=document.querySelectorAll('input');Leurre.dire(i[0].value+'/'+i[1].value)}</script>";
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -49,9 +59,16 @@ public class Connexion extends Activity {
         WebView w = new WebView(this);
         w.getSettings().setJavaScriptEnabled(true);
         w.addJavascriptInterface(this, "Leurre");
-        w.loadDataWithBaseURL("https://exemple.org/", "<meta name=viewport content='width=device-width'><style>body{margin:0;padding-top:100px}input{display:block;width:100%;height:60px;font-size:20px;box-sizing:border-box}</style>"
-            + "<form><input type=email name=mail oninput=dire()><input type=password name=mot oninput=dire()></form>"
-            + "<script>function dire(){var i=document.querySelectorAll('input');Leurre.dire(i[0].value+'/'+i[1].value)}</script>", "text/html", "utf-8", null);
+        // Vraie adresse, réponse écrite ici : le navigateur intégré annonce exemple.org comme pour un site ouvert par un lien.
+        // Un texte donné directement n'a plus d'adresse dans les versions récentes.
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                byte[] t = "exemple.org".equals(r.getUrl().getHost()) && "/connexion".equals(r.getUrl().getPath()) ? PAGE.getBytes(StandardCharsets.UTF_8) : new byte[0];
+                return new WebResourceResponse("text/html", "utf-8", new ByteArrayInputStream(t));
+            }
+        });
+        w.loadUrl("https://exemple.org/connexion");
         setContentView(w);
     }
 

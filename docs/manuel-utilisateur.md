@@ -1,6 +1,6 @@
 ---
 title: "Nguba pour ordinateur : mode d'emploi"
-subtitle: "Version 2.1.0 pour Windows"
+subtitle: "Version 2.1.1 pour Windows"
 author: "METSIEM Éric Gabriel"
 lang: fr
 ---
@@ -63,7 +63,7 @@ Au premier lancement, un assistant en quatre étapes vous accueille.
 1. **Bienvenue** : cliquez sur **Commencer**.
 2. **Protection** : l'assistant active la protection en temps réel. Windows demande l'autorisation administrateur : répondez **Oui**.
 3. **Réseau** : l'assistant ajoute votre réseau local (votre box, vos appareils) au périmètre autorisé, pour que la vue Réseau puisse les montrer.
-4. **Préférences** : choisissez si vous voulez les notifications Windows et le lancement avec Windows (recommandé). La case **Aider à améliorer Nguba** est décochée : elle ne concerne que l'envoi facultatif décrit dans [Réglages](#réglages). Cliquez sur **Terminer et lancer une analyse rapide**.
+4. **Préférences** : choisissez si vous voulez les notifications Windows et le lancement avec Windows (recommandé). La case **Aider à améliorer Nguba** est cochée : juste après l'assistant, le premier rapport vous est montré en entier et rien ne part si vous choisissez **Ne rien envoyer**. Pour ne pas le voir, décochez la case. Voir [Réglages](#réglages). Cliquez sur **Terminer et lancer une analyse rapide**.
 
 ![Dernière étape : vos préférences](images/02-assistant-preferences.jpg)
 
@@ -388,7 +388,7 @@ Dans chaque onglet, choisissez une période puis **Créer le rapport** pour obte
 - **Rester actif quand la fenêtre est fermée** : les notifications continuent.
 - **Assistant vocal** : activation, voix, micro et voix du propriétaire.
 - **Thème** : trois thèmes au choix (aussi en bas du menu de gauche).
-- **Envoyer mes activités** (décoché au départ) : une fois par semaine, envoie au créateur de Nguba les alertes, celles que vous avez jugées fausses et les pannes, sans données personnelles, pour corriger les prochaines versions. Le rapport vous est montré en entier avant d'accepter ; décochez la case pour arrêter.
+- **Envoyer mes activités** (seulement si vous l'avez accepté) : une fois par semaine, envoie au créateur de Nguba les alertes, celles que vous avez jugées fausses et les pannes, sans données personnelles, pour corriger les prochaines versions. Le rapport vous est montré en entier avant d'accepter ; décochez la case pour arrêter.
 - **Mise à jour de l'application** : vérifie s'il existe une nouvelle version, la télécharge, contrôle sa signature, puis l'installe (autorisation administrateur). Si le téléchargement est interrompu, **Reprendre la mise à jour** le continue là où il s'était arrêté. Une version plus ancienne que celle installée est toujours refusée.
 - Les réglages de la **protection avancée** sont dans l'onglet **Réglages** de cette vue : garde anti-exploit, niveau d'arrêt automatique, seuil du score de risque, taille du coffre, récupération automatique.
 
@@ -416,7 +416,7 @@ Ouvrez **Que faire ?** sur l'alerte, puis **C'est mon programme**. À chaque nou
 Utilisez l'[analyse hors ligne](#analyse-hors-ligne-pour-un-virus-qui-revient).
 
 **Est-ce que Nguba envoie mes données sur Internet ?**
-Jamais vos fichiers. Au départ, Nguba n'envoie aucun rapport : il télécharge ses mises à jour et des listes publiques. La recherche de failles envoie seulement le nom et la version des logiciels trouvés. Si vous cochez **Envoyer mes activités**, un rapport sans données personnelles part une fois par semaine ; il vous est montré avant. Voir la [politique de confidentialité](confidentialite.md).
+Jamais vos fichiers. Au départ, Nguba n'envoie aucun rapport : il télécharge ses mises à jour et des listes publiques. La recherche de failles envoie seulement le nom et la version des logiciels trouvés. Si vous acceptez d'envoyer vos activités, un rapport sans données personnelles part une fois par semaine ; le premier vous est montré avant. Voir la [politique de confidentialité](confidentialite.md).
 
 **Puis-je garder Microsoft Defender ?**
 Oui, gardez-le actif. Nguba est jeune et aucun antivirus n'arrête tout : les deux se complètent.

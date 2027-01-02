@@ -3,9 +3,11 @@
 //!
 //! Un fichier est considéré comme inchangé si son **identité** est la même :
 //! taille, date de modification, date de changement des métadonnées (que
-//! l'on ne peut pas remettre à une date passée avec les fonctions usuelles)
-//! et numéro de fichier sur le volume (un fichier remplacé par un autre via
-//! un renommage change de numéro).
+//! l'on ne peut pas remettre à une date passée avec les fonctions usuelles),
+//! numéro de fichier sur le volume (un fichier remplacé par un autre via
+//! un renommage change de numéro) et, sous Windows, numéro de son dernier
+//! changement dans le journal du disque : les dates peuvent y être remises par
+//! un programme, pas ce numéro. Sans journal, le verdict dure [`NO_JOURNAL_AGE`].
 //!
 //! Garde-fous :
 //! - seuls les fichiers **sains** sont mis en cache : un fichier détecté est
@@ -28,11 +30,13 @@ use std::sync::RwLock;
 
 /// Durée de validité d'un verdict (30 jours).
 pub const DEFAULT_MAX_AGE: u64 = 30 * 86_400;
+/// Durée de validité sur un disque Windows sans journal des changements (3 jours).
+pub const NO_JOURNAL_AGE: u64 = 3 * 86_400;
 /// Nombre maximal d'entrées gardées (les plus anciennes sont oubliées).
 pub const MAX_ENTRIES: usize = 3_000_000;
 /// Nom du fichier de cache dans le dossier de données.
 pub const FILE_NAME: &str = "verdicts.cache";
-const MAGIC: &str = "NGUBA-VERDICTS 1";
+const MAGIC: &str = "NGUBA-VERDICTS 2";
 
 /// Identité d'un fichier à un instant donné.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +48,8 @@ pub struct Identity {
     pub changed: i64,
     /// Volume + numéro de fichier.
     pub file_id: u128,
+    /// Dernier changement dans le journal du disque (USN, Windows) ; 0 : inconnu.
+    pub usn: i64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -134,6 +140,10 @@ impl VerdictCache {
         self.misses.load(Ordering::Relaxed)
     }
 
+    fn age_limit(&self, id: &Identity) -> u64 {
+        if cfg!(windows) && id.usn == 0 { self.max_age.min(NO_JOURNAL_AGE) } else { self.max_age }
+    }
+
     /// Empreinte SHA-256 connue si le fichier est inchangé depuis son dernier
     /// verdict sain.
     pub fn lookup(&self, path: &Path, id: &Identity) -> Option<[u8; 32]> {
@@ -142,7 +152,7 @@ impl VerdictCache {
             map.get(&k).copied()
         });
         match found {
-            Some(e) if e.id == *id && now_secs().saturating_sub(e.checked) < self.max_age => {
+            Some(e) if e.id == *id && now_secs().saturating_sub(e.checked) < self.age_limit(id) => {
                 self.hits.fetch_add(1, Ordering::Relaxed);
                 Some(e.sha256)
             }
@@ -208,6 +218,7 @@ impl VerdictCache {
                 w.write_all(&e.id.modified.to_le_bytes())?;
                 w.write_all(&e.id.changed.to_le_bytes())?;
                 w.write_all(&e.id.file_id.to_le_bytes())?;
+                w.write_all(&e.id.usn.to_le_bytes())?;
                 w.write_all(&e.sha256)?;
                 w.write_all(&e.checked.to_le_bytes())?;
             }
@@ -240,7 +251,7 @@ fn load(path: &Path, fingerprint: &str) -> std::io::Result<HashMap<String, Entry
             Err(e) => return Err(e),
         }
         let mut kb = vec![0u8; u16::from_le_bytes(lb) as usize];
-        let mut rec = [0u8; 8 + 8 + 8 + 16 + 32 + 8];
+        let mut rec = [0u8; 8 + 8 + 8 + 16 + 8 + 32 + 8];
         if r.read_exact(&mut kb).is_err() || r.read_exact(&mut rec).is_err() {
             return Err(bad());
         }
@@ -251,9 +262,10 @@ fn load(path: &Path, fingerprint: &str) -> std::io::Result<HashMap<String, Entry
             modified: u64_at(8) as i64,
             changed: u64_at(16) as i64,
             file_id: u128::from_le_bytes(rec[24..40].try_into().unwrap()),
+            usn: u64_at(40) as i64,
         };
-        let sha256: [u8; 32] = rec[40..72].try_into().unwrap();
-        map.insert(k, Entry { id, sha256, checked: u64_at(72) });
+        let sha256: [u8; 32] = rec[48..80].try_into().unwrap();
+        map.insert(k, Entry { id, sha256, checked: u64_at(80) });
         if map.len() > MAX_ENTRIES {
             return Err(bad());
         }
@@ -274,6 +286,7 @@ pub fn identity(path: &Path) -> Option<Identity> {
         modified: m.mtime().saturating_mul(1_000_000_000).saturating_add(m.mtime_nsec()),
         changed: m.ctime().saturating_mul(1_000_000_000).saturating_add(m.ctime_nsec()),
         file_id: ((m.dev() as u128) << 64) | m.ino() as u128,
+        usn: 0,
     })
 }
 
@@ -310,6 +323,7 @@ pub fn identity(path: &Path) -> Option<Identity> {
         let ok = GetFileInformationByHandleEx(h, FileBasicInfo, &mut basic as *mut _ as *mut _, std::mem::size_of::<FILE_BASIC_INFO>() as u32) != 0
             && GetFileInformationByHandleEx(h, FileStandardInfo, &mut std_info as *mut _ as *mut _, std::mem::size_of::<FILE_STANDARD_INFO>() as u32) != 0
             && GetFileInformationByHandleEx(h, FileIdInfo, &mut idi as *mut _ as *mut _, std::mem::size_of::<FILE_ID_INFO>() as u32) != 0;
+        let usn = usn(h);
         CloseHandle(h);
         if !ok || basic.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
             return None;
@@ -320,7 +334,39 @@ pub fn identity(path: &Path) -> Option<Identity> {
             modified: basic.LastWriteTime,
             changed: basic.ChangeTime,
             file_id: fid ^ ((idi.VolumeSerialNumber as u128) << 64).rotate_left(17),
+            usn,
         })
+    }
+}
+
+/// Numéro du dernier changement du fichier dans le journal du disque (0 : pas de journal).
+#[cfg(windows)]
+unsafe fn usn(h: windows_sys::Win32::Foundation::HANDLE) -> i64 {
+    use windows_sys::Win32::System::Ioctl::{FSCTL_READ_FILE_USN_DATA, READ_FILE_USN_DATA};
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    let want = READ_FILE_USN_DATA { MinMajorVersion: 2, MaxMajorVersion: 3 };
+    // Aligné sur 8 octets ; une fiche contient au plus un nom de 255 caractères.
+    let mut buf = [0u64; 128];
+    let mut got = 0u32;
+    // SAFETY : handle ouvert par l'appelant, tampons de la taille annoncée.
+    let ok = unsafe {
+        DeviceIoControl(
+            h,
+            FSCTL_READ_FILE_USN_DATA,
+            &want as *const _ as *const _,
+            std::mem::size_of::<READ_FILE_USN_DATA>() as u32,
+            buf.as_mut_ptr() as *mut _,
+            std::mem::size_of_val(&buf) as u32,
+            &mut got,
+            std::ptr::null_mut(),
+        )
+    };
+    // USN_RECORD_V2 : numéro à l'octet 24 ; V3 (numéros de fichier de 128 bits) : octet 40.
+    let major = (buf[0] >> 32) as u16;
+    match (ok != 0, major) {
+        (true, 2) if got >= 32 => buf[3] as i64,
+        (true, 3) if got >= 48 => buf[5] as i64,
+        _ => 0,
     }
 }
 
@@ -375,6 +421,33 @@ mod tests {
         fs::write(&other, b"CONTENU").unwrap();
         fs::rename(&other, &f).unwrap();
         assert!(c.lookup(&f, &identity(&f).unwrap()).is_none());
+    }
+
+    /// A-25 : un programme écrit dans un fichier déjà jugé sain puis remet toutes
+    /// ses dates, même celle de changement : il doit être relu quand même.
+    #[cfg(windows)]
+    #[test]
+    fn restored_dates_do_not_hide_a_change() {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{FileBasicInfo, GetFileInformationByHandleEx, SetFileInformationByHandle, FILE_BASIC_INFO};
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.bin");
+        fs::write(&p, b"contenu").unwrap();
+        let before = identity(&p).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let size = std::mem::size_of::<FILE_BASIC_INFO>() as u32;
+        // SAFETY : structure de la taille annoncée, fichier ouvert.
+        unsafe {
+            let mut b: FILE_BASIC_INFO = std::mem::zeroed();
+            let f = fs::OpenOptions::new().read(true).write(true).open(&p).unwrap();
+            assert_ne!(GetFileInformationByHandleEx(f.as_raw_handle() as _, FileBasicInfo, &mut b as *mut _ as *mut _, size), 0);
+            (&f).write_all(b"CONTENU").unwrap();
+            assert_ne!(SetFileInformationByHandle(f.as_raw_handle() as _, FileBasicInfo, &b as *const _ as *const _, size), 0);
+        }
+        let after = identity(&p).unwrap();
+        assert_eq!((before.size, before.modified, before.changed, before.file_id), (after.size, after.modified, after.changed, after.file_id), "l'attaque n'est pas reproduite");
+        assert!(before.usn != 0, "pas de journal sur ce disque : cas non essayé");
+        assert_ne!(before, after);
     }
 
     #[test]

@@ -51,10 +51,83 @@ pub fn check_standalone(name: &str, exe: &[u8]) -> Result<(), String> {
     if !dlls.iter().any(|d| d.starts_with("kernel32")) {
         return Err(format!("{name} : liste des bibliothèques illisible"));
     }
+    check_delayed(name, exe)?;
     match dlls.iter().find(|d| NOT_IN_WINDOWS.iter().any(|n| d.starts_with(n))) {
         Some(d) => Err(format!("{name} a besoin de {d}, que la mise à jour ne fournit pas")),
         None => Ok(()),
     }
+}
+
+/// Fonctions de Windows chargées au premier usage (`/DELAYLOAD`) : chacune doit
+/// être rangée dans la table de sa bibliothèque. L'éditeur de liens de Microsoft
+/// s'est déjà trompé pour advapi32 : le programme se lançait, puis plantait au
+/// premier appel d'une de ces fonctions.
+fn check_delayed(name: &str, exe: &[u8]) -> Result<(), String> {
+    let u32_at = |o: usize| exe.get(o..o + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let u16_at = |o: usize| exe.get(o..o + 2).map(|b| usize::from(u16::from_le_bytes([b[0], b[1]])));
+    let bad = || format!("{name} : table des bibliothèques illisible");
+    let pe = u32_at(0x3c).ok_or_else(bad)? as usize;
+    let sections = pe + 24 + u16_at(pe + 20).ok_or_else(bad)?;
+    // (adresse, taille lue dans le fichier, position dans le fichier, exécutable)
+    let mut secs = Vec::new();
+    for i in 0..u16_at(pe + 6).ok_or_else(bad)? {
+        let o = sections + i * 40;
+        let f = |d: usize| u32_at(o + d).ok_or_else(bad);
+        secs.push((f(12)?, f(16)?, f(20)? as usize, f(36)? & 0x2000_0000 != 0));
+    }
+    let at = |rva: u32| secs.iter().find(|s| rva >= s.0 && rva - s.0 < s.1).map(|s| s.2 + (rva - s.0) as usize);
+    // Programmes 64 bits seulement ; les autres n'ont pas de chargement différé chez Nguba.
+    if u16_at(pe + 24) != Some(0x20b) || u32_at(pe + 24 + 108).unwrap_or(0) < 14 {
+        return Ok(());
+    }
+    let Some(mut dir) = u32_at(pe + 24 + 112 + 13 * 8).filter(|d| *d != 0) else { return Ok(()) };
+    // Par bibliothèque : (sa description, son nom, le début et la fin de sa table).
+    let mut dlls = Vec::new();
+    loop {
+        let o = at(dir).ok_or_else(bad)?;
+        let f = |d: usize| u32_at(o + d).ok_or_else(bad);
+        if f(4)? == 0 {
+            break;
+        }
+        let n = at(f(4)?).ok_or_else(bad)?;
+        let dll: String = exe[n..].iter().take_while(|b| **b != 0).take(64).map(|b| char::from(*b)).collect();
+        let (iat, names) = (f(12)?, at(f(16)?).ok_or_else(bad)?);
+        let count = exe[names..].as_chunks::<8>().0.iter().take_while(|c| **c != [0; 8]).count() as u32;
+        dlls.push((dir, dll, iat, iat + count * 8));
+        dir += 32;
+    }
+    // Chaque appel passe par « lea rax, [case] ; jmp relais », et le relais contient
+    // « lea rcx, [description] ; call chargement ».
+    let mut calls = Vec::new();
+    for s in secs.iter().filter(|s| s.3) {
+        let code = exe.get(s.2..s.2 + s.1 as usize).ok_or_else(bad)?;
+        let rel = |i: usize| u32::from_le_bytes([code[i], code[i + 1], code[i + 2], code[i + 3]]).wrapping_add(s.0 + i as u32 + 4);
+        for i in 0..code.len().saturating_sub(12) {
+            if code[i..i + 3] != [0x48, 0x8d, 0x05] || code[i + 7] != 0xe9 {
+                continue;
+            }
+            let j = rel(i + 8).wrapping_sub(s.0) as usize;
+            let Some(body) = j.checked_add(0x80).and_then(|e| code.get(j..e)) else { continue };
+            let Some(k) = body.windows(8).position(|w| w[..3] == [0x48, 0x8d, 0x0d] && w[7] == 0xe8) else { continue };
+            if j + k + 12 <= code.len() {
+                calls.push((rel(i + 3), rel(j + k + 3), rel(j + k + 8)));
+            }
+        }
+    }
+    let Some(load) = calls.iter().find(|c| dlls.iter().any(|d| d.0 == c.1)).map(|c| c.2) else {
+        return if dlls.is_empty() { Ok(()) } else { Err(bad()) };
+    };
+    for (slot, desc, _) in calls.iter().filter(|c| c.2 == load) {
+        match dlls.iter().find(|d| d.0 == *desc) {
+            Some(d) if *slot >= d.2 && *slot < d.3 => {}
+            d => {
+                let dll = d.map_or("bibliothèque inconnue", |d| d.1.as_str());
+                return Err(format!("{name} : une fonction de {dll} est mal rangée et ferait planter le programme (/DELAYLOAD)"));
+            }
+        }
+    }
+    println!("{name} : {} fonctions chargées au premier usage, toutes bien rangées.", calls.iter().filter(|c| c.2 == load).count());
+    Ok(())
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -177,24 +250,38 @@ pub fn verify_staged(dir: &Path, public_key_hex: &str, current: &str) -> Result<
 
 /// Installe les programmes vérifiés dans `install_dir`, à partir des octets
 /// en mémoire. Un programme en cours d'exécution (l'interface) est d'abord
-/// renommé en `.old` : Windows le permet.
+/// renommé en `.old` : Windows le permet. Si un seul programme ne peut pas être
+/// remplacé, tous reviennent à l'ancienne version : jamais de mélange.
 pub fn install_files(v: &Verified, install_dir: &Path) -> Result<Vec<String>, String> {
-    let mut done = Vec::new();
+    let mut done: Vec<String> = Vec::new();
     for (name, bytes) in &v.files {
-        let dst = install_dir.join(name);
-        let old = install_dir.join(format!("{name}.old"));
-        nguba_engine::safefs::check_no_links(&dst).map_err(|e| e.to_string())?;
-        let _ = std::fs::remove_file(&old);
-        if std::fs::symlink_metadata(&dst).is_ok() {
-            std::fs::rename(&dst, &old).map_err(|e| format!("{} : {e}", dst.display()))?;
-        }
-        if let Err(e) = nguba_engine::safefs::write_verified(&dst, bytes, false) {
-            let _ = std::fs::rename(&old, &dst); // retour arrière
-            return Err(format!("{} : {e}", dst.display()));
+        if let Err(e) = install_one(install_dir, name, bytes) {
+            for n in &done {
+                let (dst, old) = (install_dir.join(n), install_dir.join(format!("{n}.old")));
+                if std::fs::symlink_metadata(&old).is_ok() {
+                    let _ = std::fs::remove_file(&dst);
+                    let _ = std::fs::rename(&old, &dst);
+                }
+            }
+            return Err(e);
         }
         done.push(name.clone());
     }
     Ok(done)
+}
+
+fn install_one(install_dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+    let dst = install_dir.join(name);
+    let old = install_dir.join(format!("{name}.old"));
+    nguba_engine::safefs::check_no_links(&dst).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&old);
+    if std::fs::symlink_metadata(&dst).is_ok() {
+        std::fs::rename(&dst, &old).map_err(|e| format!("{} : {e}", dst.display()))?;
+    }
+    nguba_engine::safefs::write_verified(&dst, bytes, false).map_err(|e| {
+        let _ = std::fs::rename(&old, &dst); // retour arrière
+        format!("{} : {e}", dst.display())
+    })
 }
 
 #[cfg(test)]

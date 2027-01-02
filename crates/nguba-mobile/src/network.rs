@@ -206,7 +206,7 @@ pub fn answer(packet: &[u8], reply: &[u8]) -> Option<Vec<u8>> {
         return Some(reply_udp(&p, &empty(dns, 0, 2)?));
     }
     let mut r = reply.to_vec();
-    r[..2].copy_from_slice(&dns[..2]);
+    r[..2].copy_from_slice(dns.get(..2)?);
     Some(reply_udp(&p, &r))
 }
 

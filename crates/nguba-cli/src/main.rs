@@ -214,7 +214,10 @@ enum ProtectAction {
         /// Version (1 = la plus ancienne ; par défaut la plus récente)
         #[arg(long)]
         version: Option<usize>,
-        /// Restaurer vers ce fichier au lieu de l'emplacement d'origine
+        /// Contenu voulu : les numéros changent quand une vieille version est oubliée
+        #[arg(long, conflicts_with = "version")]
+        sha256: Option<String>,
+        /// Restaurer vers ce fichier (nouveau) au lieu de l'emplacement d'origine
         #[arg(long)]
         to: Option<PathBuf>,
     },
@@ -597,6 +600,8 @@ enum QuarantineAction {
 struct Summary {
     scanned: u64,
     infected: u64,
+    /// Signature d'éditeur valide, accusée seulement par des règles imprécises : non comptées comme menaces.
+    likely_false: u64,
     quarantined: u64,
     skipped: u64,
     /// Gros fichiers contrôlés rapidement, puis fichiers lus en partie.
@@ -611,6 +616,7 @@ struct Summary {
 }
 
 fn main() -> ExitCode {
+    nguba_engine::trustenv::apply();
     // Reprise des données de l'ancienne version (CUBIC DEFENDER, jusqu'à la 0.16).
     nguba_engine::legacy::migrate_user_data();
     match run() {
@@ -688,9 +694,16 @@ fn run() -> Result<ExitCode> {
                             }
                             return;
                         }
-                        s.infected += 1;
+                        // Comme l'interface et le service : un fichier signé que seule une règle
+                        // imprécise accuse reste montré, mais n'est ni compté ni isolé.
+                        let likely_false = nguba_monitor::hold_back(&report.path, &report.detections).is_some_and(|h| h.kind == nguba_monitor::HeldKind::LikelyFalse);
+                        if likely_false {
+                            s.likely_false += 1;
+                        } else {
+                            s.infected += 1;
+                        }
                         let mut quarantine_id = None;
-                        if let Some(v) = &vault {
+                        if let Some(v) = vault.as_ref().filter(|_| !likely_false) {
                             match v.add(&report.path, &report.detections) {
                                 Ok(entry) => {
                                     s.quarantined += 1;
@@ -708,11 +721,13 @@ fn run() -> Result<ExitCode> {
                                 #[serde(flatten)]
                                 report: &'a nguba_engine::FileReport,
                                 quarantine_id: Option<String>,
+                                likely_false: bool,
                             }
-                            println!("{}", serde_json::to_string(&Line { report: &report, quarantine_id }).unwrap());
+                            println!("{}", serde_json::to_string(&Line { report: &report, quarantine_id, likely_false }).unwrap());
                         } else {
                             let names: Vec<_> = report.detections.iter().map(|d| d.rule.as_str()).collect();
-                            println!("MENACE   {}  [{}]", report.path.display(), names.join(", "));
+                            let label = if likely_false { "FAUSSE ALERTE PROBABLE (signature valide)" } else { "MENACE  " };
+                            println!("{label} {}  [{}]", report.path.display(), names.join(", "));
                             println!("         sha256 {}", report.sha256);
                             if let Some(id) = quarantine_id {
                                 println!("         -> mis en quarantaine (id {id})");
@@ -752,6 +767,9 @@ fn run() -> Result<ExitCode> {
                     s.bytes as f64 / 1_048_576.0 / secs,
                     s.cached
                 );
+                if s.likely_false > 0 {
+                    println!("Fausses alertes probables (signature valide) : {}, laissées en place", s.likely_false);
+                }
                 if s.quick_checks + s.partial_reads > 0 {
                     println!("Gros fichiers : {} contrôlés rapidement (début et fin), {} lus en partie", s.quick_checks, s.partial_reads);
                 }
@@ -908,7 +926,7 @@ fn run() -> Result<ExitCode> {
                 QuarantineAction::Allow { fichier, sha256: expected } => {
                     let data = nguba_engine::data_dir();
                     let path = std::path::absolute(&fichier)?;
-                    let sha256 = nguba_engine::sha256_hex(&std::fs::read(&path).with_context(|| format!("lecture de {}", path.display()))?);
+                    let sha256 = nguba_engine::sha256_file(&path).with_context(|| format!("lecture de {}", path.display()))?;
                     if expected.is_some_and(|x| !x.eq_ignore_ascii_case(&sha256)) {
                         anyhow::bail!("ce fichier a changé depuis que vous l'avez examiné : ouvrez de nouveau sa fiche");
                     }
@@ -1873,18 +1891,20 @@ fn run_offline(action: OfflineAction) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Lit `update_url` dans `config.json` sans dépendre du service.
+/// Lit `config.json` sans dépendre du service (le Bloc-notes peut y ajouter une marque au début).
+fn config_json(data: &std::path::Path) -> Option<serde_json::Value> {
+    let b = std::fs::read(data.join("config.json")).ok()?;
+    serde_json::from_slice(b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b)).ok()
+}
+
 fn config_community_rules(data: &std::path::Path) -> bool {
-    std::fs::read(data.join("config.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+    config_json(data)
         .and_then(|v| v.get("community_rules")?.as_bool())
         .unwrap_or(true)
 }
 
 fn config_update_url(data: &std::path::Path) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(data.join("config.json")).ok()?).ok()?;
-    v.get("update_url")?.as_str().filter(|s| !s.is_empty()).map(str::to_string)
+    config_json(data)?.get("update_url")?.as_str().filter(|s| !s.is_empty()).map(str::to_string)
 }
 
 fn print_vulns(list: &[nguba_osint::vulns::ProductVulns]) {
@@ -1987,13 +2007,17 @@ fn run_protect(action: ProtectAction) -> Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
-        ProtectAction::VaultRestore { path, version, to } => {
+        ProtectAction::VaultRestore { path, version, sha256, to } => {
             let v = vault::Vault::open(&data, Default::default()).context("ouverture du coffre (administrateur requis)")?;
             let h = v.history(&path).with_context(|| format!("{} n'est pas dans le coffre", path.display()))?;
             let ver = match version {
+                _ if sha256.is_some() => h.versions.iter().find(|v| Some(&v.sha256) == sha256.as_ref()).context("cette version n'est plus dans le coffre : actualisez la liste")?,
                 Some(n) => h.versions.get(n.checked_sub(1).context("versions numérotées à partir de 1")?).context("version inexistante")?,
                 None => h.versions.last().context("aucune version")?,
             };
+            if let Some(t) = to.as_ref().filter(|t| t.exists()) {
+                anyhow::bail!("{} existe déjà : renommez-le ou déplacez-le d'abord", t.display());
+            }
             let dest = to.unwrap_or_else(|| path.clone());
             v.restore_to(&ver.sha256, &dest).map_err(anyhow::Error::msg)?;
             println!("Restauré vers {}", dest.display());
@@ -2002,10 +2026,11 @@ fn run_protect(action: ProtectAction) -> Result<ExitCode> {
         ProtectAction::VaultRollback { folder, before } => {
             let v = vault::Vault::open(&data, Default::default()).context("ouverture du coffre (administrateur requis)")?;
             let (hist, _) = vault::read_index(&vault::index_path(&data));
-            let fk = folder.to_string_lossy().to_lowercase();
+            // « C:\Users\Ali » ne doit pas toucher « C:\Users\Alice ».
+            let fk = PathBuf::from(folder.to_string_lossy().to_lowercase());
             let touched: Vec<vault::Touched> = hist
                 .iter()
-                .filter(|h| h.path.to_string_lossy().to_lowercase().starts_with(&fk))
+                .filter(|h| PathBuf::from(h.path.to_string_lossy().to_lowercase()).starts_with(&fk))
                 .map(|h| vault::Touched { op: nguba_behavior::FileOp::Write, path: h.path.clone() })
                 .collect();
             let rep = vault::undo_attack(&v, &touched, before);

@@ -27,6 +27,8 @@ pub mod services;
 pub mod traceroute;
 pub mod udp;
 
+pub use nguba_engine::trustenv::system_tool;
+
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -338,7 +340,7 @@ pub mod ops {
                 return Err(e);
             }
         };
-        let bytes = std::fs::read(&r.file).map_err(|e| format!("lecture de {} impossible : {e}", r.file.display()))?;
+        let bytes = nguba_engine::safefs::read_verified(&r.file).map_err(|e| format!("lecture de {} impossible : {e}", r.file.display()))?;
         let analysis = crate::packets::analyze_file(&bytes)?;
         audit::record(
             &p.audit,
