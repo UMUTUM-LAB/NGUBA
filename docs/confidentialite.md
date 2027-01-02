@@ -9,7 +9,7 @@ lang: fr
 
 Nguba fonctionne **entièrement sur votre ordinateur**. Il n'a pas de compte utilisateur et n'envoie jamais vos fichiers. Les connexions sortantes servent à télécharger des mises à jour et des données publiques, comme décrit ci-dessous.
 
-Une seule exception, **désactivée au départ** : si vous cochez **Réglages › Envoyer mes activités**, Nguba envoie une fois par semaine un rapport sans données personnelles, pour corriger les fausses alertes et les pannes. Le premier rapport vous est montré en entier avant que vous acceptiez.
+Une seule exception, **jamais sans votre accord** : la case **Aider à améliorer Nguba** est cochée dans l'assistant du premier lancement, et vous pouvez la décocher. Si vous la laissez, le premier rapport vous est montré en entier et rien ne part tant que vous ne l'avez pas accepté. Ensuite, ou si vous cochez **Réglages › Envoyer mes activités**, Nguba envoie une fois par semaine un rapport sans données personnelles, pour corriger les fausses alertes et les pannes.
 
 Responsable : METSIEM Éric Gabriel, créateur et éditeur de Nguba.
 

@@ -2535,7 +2535,8 @@ async function closeWizard(quick) {
   document.querySelectorAll("[data-wz]").forEach((c) => { patch[c.dataset.wz] = c.checked; });
   await saveSettings(patch);
   $("#wizard").hidden = true;
-  if ($("#wz-activity").checked) { $("#wz-activity").checked = false; window.askActivity(); }
+  // Case cochée au départ : le rapport est montré à qui a vu la case, et rien ne part sans son accord.
+  if (wzStep === 3 && $("#wz-activity").checked) { $("#wz-activity").checked = false; window.askActivity(); }
   if (quick) { show("scan"); startQuick(); }
 }
 $("#wz-next").addEventListener("click", () => wzShow(Math.min(3, wzStep + 1)));

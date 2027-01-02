@@ -25,6 +25,7 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - **Assistant vocal** : le micro se ferme bien si l'assistant est désactivé pendant son démarrage. Un micro débranché est signalé.
 - **Alertes** : celles arrivées au moment où le journal change de fichier ne sont plus perdues. Une rafale d'alertes donne quelques notifications, pas des centaines.
 - **Horloge fausse** : une date très en avance ne bloque plus les analyses planifiées ni l'apprentissage du réseau.
+- **Aider à améliorer NGUBA** : la case est maintenant cochée dans l'assistant du premier lancement. Le premier rapport est toujours montré en entier, et rien ne part sans votre accord. Les installations existantes ne changent pas.
 - **Clé de secours** : elle vérifie aussi les programmes de démarrage de chaque compte et les dossiers OneDrive. Un registre piégé ne peut plus la bloquer.
 
 ### Android
