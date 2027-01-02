@@ -25,7 +25,7 @@ jobs:
           grep -E '^[0-9a-f]{64}  Nguba-[0-9.]+-(arm64|armv7)\.apk$' android/apk-signees.txt > apk/SHA256SUMS-Android.txt
           cd apk
           while read -r _ NOM; do
-            curl -fsSL --retry 8 --retry-max-time 600 -o "$NOM" "https://raw.githubusercontent.com/UMUTUM-LAB/cubic-defender-updates/$SOURCE/$NOM"
+            curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 -o "$NOM" "https://raw.githubusercontent.com/UMUTUM-LAB/cubic-defender-updates/$SOURCE/$NOM"
           done < SHA256SUMS-Android.txt
           sha256sum -c SHA256SUMS-Android.txt
           SIGNEUR=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
