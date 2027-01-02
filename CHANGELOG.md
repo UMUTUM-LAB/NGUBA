@@ -26,6 +26,7 @@ Format inspiré de « Keep a Changelog » ; numérotation `majeure.mineure.corre
 - **Alertes** : celles arrivées au moment où le journal change de fichier ne sont plus perdues. Une rafale d'alertes donne quelques notifications, pas des centaines.
 - **Horloge fausse** : une date très en avance ne bloque plus les analyses planifiées ni l'apprentissage du réseau.
 - **Aider à améliorer NGUBA** : la case est maintenant cochée dans l'assistant du premier lancement. Le premier rapport est toujours montré en entier, et rien ne part sans votre accord. Les installations existantes ne changent pas.
+- **Commande `nguba scan`** : un fichier à la signature valide, accusé seulement par une règle peu précise (par exemple MRT.exe, l'outil de nettoyage de Microsoft), est montré comme « fausse alerte probable » et n'est plus mis en quarantaine. L'interface le faisait déjà.
 - **Clé de secours** : elle vérifie aussi les programmes de démarrage de chaque compte et les dossiers OneDrive. Un registre piégé ne peut plus la bloquer.
 
 ### Android

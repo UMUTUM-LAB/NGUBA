@@ -600,6 +600,8 @@ enum QuarantineAction {
 struct Summary {
     scanned: u64,
     infected: u64,
+    /// Signature d'éditeur valide, accusée seulement par des règles imprécises : non comptées comme menaces.
+    likely_false: u64,
     quarantined: u64,
     skipped: u64,
     /// Gros fichiers contrôlés rapidement, puis fichiers lus en partie.
@@ -692,9 +694,16 @@ fn run() -> Result<ExitCode> {
                             }
                             return;
                         }
-                        s.infected += 1;
+                        // Comme l'interface et le service : un fichier signé que seule une règle
+                        // imprécise accuse reste montré, mais n'est ni compté ni isolé.
+                        let likely_false = nguba_monitor::hold_back(&report.path, &report.detections).is_some_and(|h| h.kind == nguba_monitor::HeldKind::LikelyFalse);
+                        if likely_false {
+                            s.likely_false += 1;
+                        } else {
+                            s.infected += 1;
+                        }
                         let mut quarantine_id = None;
-                        if let Some(v) = &vault {
+                        if let Some(v) = vault.as_ref().filter(|_| !likely_false) {
                             match v.add(&report.path, &report.detections) {
                                 Ok(entry) => {
                                     s.quarantined += 1;
@@ -712,11 +721,13 @@ fn run() -> Result<ExitCode> {
                                 #[serde(flatten)]
                                 report: &'a nguba_engine::FileReport,
                                 quarantine_id: Option<String>,
+                                likely_false: bool,
                             }
-                            println!("{}", serde_json::to_string(&Line { report: &report, quarantine_id }).unwrap());
+                            println!("{}", serde_json::to_string(&Line { report: &report, quarantine_id, likely_false }).unwrap());
                         } else {
                             let names: Vec<_> = report.detections.iter().map(|d| d.rule.as_str()).collect();
-                            println!("MENACE   {}  [{}]", report.path.display(), names.join(", "));
+                            let label = if likely_false { "FAUSSE ALERTE PROBABLE (signature valide)" } else { "MENACE  " };
+                            println!("{label} {}  [{}]", report.path.display(), names.join(", "));
                             println!("         sha256 {}", report.sha256);
                             if let Some(id) = quarantine_id {
                                 println!("         -> mis en quarantaine (id {id})");
@@ -756,6 +767,9 @@ fn run() -> Result<ExitCode> {
                     s.bytes as f64 / 1_048_576.0 / secs,
                     s.cached
                 );
+                if s.likely_false > 0 {
+                    println!("Fausses alertes probables (signature valide) : {}, laissées en place", s.likely_false);
+                }
                 if s.quick_checks + s.partial_reads > 0 {
                     println!("Gros fichiers : {} contrôlés rapidement (début et fin), {} lus en partie", s.quick_checks, s.partial_reads);
                 }
